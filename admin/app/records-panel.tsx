@@ -6,6 +6,7 @@ import { decodeRecordPage, RECORDS, type RecordPage, type RecordResource } from 
 import { Status } from "./components";
 import {useSearchParams} from "next/navigation";
 import { RecordDetails } from "./record-details";
+import { ReportingCohort } from "./users/reporting-cohort";
 import {ResourceSummary} from "./workspace-panels";
 
 export function RecordsPanel({ resource }: { resource: RecordResource }) {
@@ -63,6 +64,8 @@ export function RecordsPanel({ resource }: { resource: RecordResource }) {
     {page && <div className="table-card"><div className="table-scroll"><table><thead><tr>{definition.columns.map(c=><th key={c}>{c}</th>)}<th><span className="sr-only">Details</span></th></tr></thead><tbody>
       {page.items.length ? page.items.map(row=><tr key={row.id}>{row.cells.map((cell,i)=><td key={i}>{i===definition.statusIndex ? <Status>{cell}</Status> : cell || "—"}</td>)}<td><button type="button" onClick={()=>setSelectedId(row.id)}>View details ↗</button></td></tr>) : <tr><td colSpan={7}>{(filters.current.query || filters.current.status) ? "No records match the current search or status filter." : "No records recorded yet."}</td></tr>}
     </tbody></table></div><footer className="pagination"><span>{page.items.length} records loaded · ordered by ID</span>{page.next_cursor && <button disabled={busy} onClick={()=>void fetchPage(page.next_cursor,true)}>Load more</button>}</footer></div>}
-    {page?.items.filter(row=>row.id===selectedId).map(row=><RecordDetails key={row.id} columns={definition.columns} cells={row.cells} statusIndex={definition.statusIndex} onClose={()=>setSelectedId(null)}/>)}
+    {page?.items.filter(row=>row.id===selectedId).map(row=><RecordDetails key={row.id} columns={definition.columns} cells={row.cells} statusIndex={definition.statusIndex} onClose={()=>setSelectedId(null)}>
+      {resource === 'users' && <ReportingCohort membership={row.id} />}
+    </RecordDetails>)}
   </>;
 }
