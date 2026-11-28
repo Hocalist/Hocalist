@@ -113,8 +113,11 @@ test('finance reads and monthly inputs are restricted and live payout totals exc
   }
 });
 
-test('Stripe reconciliation counts a customer payment once and excludes sandbox and pilot invoices', async () => {
+test('checkout classifies payments and reconciles customer invoices, fees and refunds once', async () => {
   const db = await createDisposableDb();
+  const testCheckout = '10000000-0000-0000-0000-000000000004';
+  const unclassifiedCheckout = '10000000-0000-0000-0000-000000000005';
+  const sandboxCheckout = '10000000-0000-0000-0000-000000000006';
   try {
     await setupReporting(db);
     await db.exec(`
@@ -122,22 +125,40 @@ test('Stripe reconciliation counts a customer payment once and excludes sandbox 
       GRANT USAGE ON SCHEMA hocalist TO service_role;
       ALTER TABLE hocalist.stripe_live_billing_pilot ADD COLUMN stripe_customer_id text;
       UPDATE hocalist.stripe_live_billing_pilot SET stripe_customer_id='cus_pilot';
-      INSERT INTO hocalist.stripe_live_billing_pilot VALUES ('${SYNTHETIC.b}', 'cus_customer');
+      UPDATE auth.users SET raw_app_meta_data='{"hocalist_reporting_cohort":"real"}' WHERE id='${SYNTHETIC.outsider}';
       CREATE TABLE hocalist.stripe_live_billing_checkouts (
         id uuid PRIMARY KEY, user_id uuid, membership_id uuid, kind text, stripe_session_id text
       );
       INSERT INTO hocalist.stripe_live_billing_checkouts VALUES
-        ('${SYNTHETIC.ma}', '${SYNTHETIC.b}', '${SYNTHETIC.b}', 'subscription', 'cs_live_customer'),
         ('${SYNTHETIC.mb}', '${SYNTHETIC.outsider}', '${SYNTHETIC.outsider}', 'subscription', 'cs_live_pilot');
+      ALTER TABLE hocalist.stripe_live_credit_payments ADD COLUMN checkout_id uuid,
+        ADD COLUMN charge_id text, ADD COLUMN payment_intent_id text;
     `);
     await db.exec(await readFile(new URL('./admin_finance_subscription_reconciliation.sql', import.meta.url), 'utf8'));
-    await db.query("UPDATE hocalist.stripe_live_billing_checkouts SET finance_cohort='customer' WHERE id=$1", [SYNTHETIC.ma]);
+    await db.exec(await readFile(new URL('./admin_finance_stripe_costs.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('./admin_reporting_cohorts.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('./admin_finance_checkout_classification.sql', import.meta.url), 'utf8'));
+    await db.exec(`
+      INSERT INTO hocalist.stripe_live_billing_pilot(user_id,stripe_customer_id) VALUES
+        ('${SYNTHETIC.b}', 'cus_customer'), ('${SYNTHETIC.pending}', 'cus_test'),
+        ('${SYNTHETIC.ma}', 'cus_unclassified'), ('${SYNTHETIC.a}', 'cus_sandbox');
+      INSERT INTO auth.users VALUES ('${SYNTHETIC.pending}', '{}', '{"hocalist_reporting_cohort":"test"}');
+      INSERT INTO hocalist.sandbox_reward_credits VALUES ('${SYNTHETIC.a}');
+      INSERT INTO hocalist.stripe_live_billing_checkouts(id,user_id,membership_id,kind,stripe_session_id,finance_cohort) VALUES
+        ('${SYNTHETIC.ma}', '${SYNTHETIC.b}', '${SYNTHETIC.b}', 'subscription', 'cs_live_customer', 'pilot'),
+        ('${testCheckout}', '${SYNTHETIC.pending}', '${SYNTHETIC.pending}', 'subscription', 'cs_live_test', 'customer'),
+        ('${unclassifiedCheckout}', '${SYNTHETIC.ma}', '${SYNTHETIC.ma}', 'subscription', 'cs_unknown', 'customer'),
+        ('${sandboxCheckout}', '${SYNTHETIC.a}', '${SYNTHETIC.a}', 'subscription', 'cs_sandbox', 'customer');
+    `);
+    assert.deepEqual((await db.query(
+      'SELECT finance_cohort FROM hocalist.stripe_live_billing_checkouts ORDER BY id',
+    )).rows.map(row => row.finance_cohort), ['customer', 'pilot', 'pilot', 'pilot', 'pilot']);
     const paidAt = Math.floor(Date.now() / 1000) - 3;
     const rows = {};
-    function fixture(suffix, amount, { pilot = false, live = true, evidence = true } = {}) {
+    function fixture(suffix, amount, { live = true, evidence = true, seller = SYNTHETIC.b,
+      checkout = SYNTHETIC.ma, customer = 'cus_customer' } = {}) {
       const invoice = 'in_' + suffix;
       const sub = 'sub_' + suffix;
-      const customer = pilot ? 'cus_pilot' : 'cus_customer';
       rows['invoices/' + invoice] = {
         id: invoice, livemode: live, parent: { subscription_details: { subscription: sub } },
         billing_reason: 'subscription_cycle', customer, status: 'paid',
@@ -146,8 +167,7 @@ test('Stripe reconciliation counts a customer payment once and excludes sandbox 
       };
       rows['subscriptions/' + sub] = {
         id: sub, livemode: live, customer, metadata: {
-          app: 'hocalist', billing_mode: 'live', checkout_id: pilot ? SYNTHETIC.mb : SYNTHETIC.ma,
-          membership_id: pilot ? SYNTHETIC.outsider : SYNTHETIC.b,
+          app: 'hocalist', billing_mode: 'live', checkout_id: checkout, membership_id: seller,
         },
       };
       rows[invoice] = { has_more: false, data: evidence ? [{
@@ -204,13 +224,19 @@ test('Stripe reconciliation counts a customer payment once and excludes sandbox 
 
     const customer = fixture('customer', 5900);
     const sandbox = fixture('sandbox', 2900, { live: false });
-    const pilot = fixture('pilot', 9900, { pilot: true });
+    const pilot = fixture('pilot', 9900, { seller: SYNTHETIC.outsider, checkout: SYNTHETIC.mb, customer: 'cus_pilot' });
+    const liveTest = fixture('test', 7900, { seller: SYNTHETIC.pending, checkout: testCheckout, customer: 'cus_test' });
+    const unclassified = fixture('unknown', 6900, {
+      seller: SYNTHETIC.ma, checkout: unclassifiedCheckout, customer: 'cus_unclassified',
+    });
     const pending = fixture('pending', 4900, { evidence: false });
     assert.deepEqual(await send(customer, false), { status: 400, state: 'invalid_signature' });
     assert.deepEqual(await send({ ...customer, account: 'acct_other' }), { status: 200, state: 'excluded_account_or_mode' });
     await db.exec('SET ROLE service_role');
     assert.deepEqual(await send(sandbox), { status: 200, state: 'excluded_account_or_mode' });
     assert.deepEqual(await send(pilot), { status: 200, state: 'excluded' });
+    assert.deepEqual(await send(liveTest), { status: 200, state: 'excluded' });
+    assert.deepEqual(await send(unclassified), { status: 200, state: 'excluded' });
     for (const event of [customer, customer, { ...customer, id: 'evt_customerRetry' }]) {
       assert.deepEqual(await send(event), { status: 200, state: 'reconciled' });
     }
@@ -236,14 +262,11 @@ test('Stripe reconciliation counts a customer payment once and excludes sandbox 
 
     await db.exec(`
       DELETE FROM hocalist.admin_finance_subscription_receipts WHERE invoice_id='in_pending';
-      ALTER TABLE hocalist.stripe_live_credit_payments ADD COLUMN checkout_id uuid,
-        ADD COLUMN charge_id text, ADD COLUMN payment_intent_id text;
-      INSERT INTO hocalist.stripe_live_billing_checkouts (id,user_id,membership_id,kind,stripe_session_id,finance_cohort)
-      VALUES ('${SYNTHETIC.pending}','${SYNTHETIC.b}','${SYNTHETIC.b}','credit_deposit','cs_live_credit','customer');
+      INSERT INTO hocalist.stripe_live_billing_checkouts (id,user_id,membership_id,kind,stripe_session_id)
+      VALUES ('${SYNTHETIC.pending}','${SYNTHETIC.b}','${SYNTHETIC.b}','credit_deposit','cs_live_credit');
       UPDATE hocalist.stripe_live_credit_payments SET checkout_id='${SYNTHETIC.pending}',
         charge_id='ch_credit', payment_intent_id='pi_credit' WHERE wallet_batch_id=1;
     `);
-    await db.exec(await readFile(new URL('./admin_finance_stripe_costs.sql', import.meta.url), 'utf8'));
     assert.equal((await read()).months.at(-1).totals.stripeFees, null);
     rows.in_customer.data[0].payment.payment_intent.latest_charge = 'ch_customer';
     function chargeFixture(suffix, amount, fee, refunds, metadata = {}) {
@@ -263,13 +286,16 @@ test('Stripe reconciliation counts a customer payment once and excludes sandbox 
       return { id: 'evt_' + suffix + 'Refund', type: 'refund.updated', livemode: true, account: 'acct_example',
         data: { object: { charge } } };
     }
-    const subRefund = chargeFixture('customer', 5900, 201, [{ id: 're_customer', amount: 1000, fee: -10 }]);
-    const creditRefund = chargeFixture('credit', 2000, 88, [{ id: 're_credit', amount: 500 }]);
+    chargeFixture('customer', 5900, 201, []);
+    const creditPayment = chargeFixture('credit', 2000, 88, []);
     const pilotRefund = chargeFixture('pilot', 9900, 317, [{ id: 're_pilot', amount: 9900 }], {
       app: 'hocalist', billing_mode: 'live', checkout_id: SYNTHETIC.mb,
     });
     const pendingCredit = chargeFixture('unsettled', 2000, 88, [], {
       app: 'hocalist', billing_mode: 'live', checkout_id: SYNTHETIC.pending,
+    });
+    const testRefund = chargeFixture('test', 7900, 235, [{ id: 're_test', amount: 7900 }], {
+      app: 'hocalist', billing_mode: 'live', checkout_id: testCheckout,
     });
     await db.exec('SET ROLE service_role');
     const rpc = async (name, params) => {
@@ -285,16 +311,32 @@ test('Stripe reconciliation counts a customer payment once and excludes sandbox 
     run = createFinanceReconciler({ ...dependencies, costs: createChargeCosts('acct_example', dependencies.stripe, rpc) });
     assert.deepEqual(await send(pendingCredit), { status: 503, state: 'costs_pending' });
     assert.deepEqual(await send(customer), { status: 200, state: 'reconciled' });
+    assert.deepEqual(await send(customer), { status: 200, state: 'reconciled' });
+    assert.deepEqual(await send({ ...creditPayment, type: 'charge.succeeded', data: { object: { id: 'ch_credit' } } }),
+      { status: 200, state: 'recorded' });
+    await db.exec('RESET ROLE');
+    const beforeRefund = (await read()).months.at(-1);
+    assert.equal(beforeRefund.totals.subscriptions, 5900);
+    assert.equal(beforeRefund.totals.stripeFees, 289);
+    assert.equal(beforeRefund.stripeRefunds, 0);
+
+    const subRefund = chargeFixture('customer', 5900, 201, [{ id: 're_customer', amount: 1000, fee: -10 }]);
+    const creditRefund = chargeFixture('credit', 2000, 88, [{ id: 're_credit', amount: 500 }]);
+    await db.exec('SET ROLE service_role');
     assert.deepEqual(await send(creditRefund), { status: 200, state: 'recorded' });
     assert.deepEqual(await send(subRefund), { status: 200, state: 'recorded' });
     assert.deepEqual(await send(subRefund), { status: 200, state: 'recorded' });
     assert.deepEqual(await send(pilotRefund), { status: 200, state: 'excluded' });
+    assert.deepEqual(await send(testRefund), { status: 200, state: 'excluded' });
     assert.deepEqual(await send({ ...subRefund, livemode: false }), { status: 200, state: 'excluded_account_or_mode' });
     await db.exec('RESET ROLE');
     const costs = (await read()).months.at(-1);
     assert.equal(costs.totals.stripeFees, 279);
     assert.equal(costs.stripeRefunds, 1000);
     assert.equal(costs.stripeCreditRefunds, 500);
+    assert.equal(costs.totals.subscriptions, 5900);
+    assert.equal(costs.deposits, 2000);
+    assert.equal(costs.excludedPilotDeposits, 2500);
     assert.equal(Number((await db.query('SELECT count(*) FROM hocalist.admin_finance_stripe_charge_costs')).rows[0].count), 2);
     assert.equal(costs.totals.overhead, null);
   } finally {
