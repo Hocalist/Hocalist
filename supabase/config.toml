@@ -2,6 +2,10 @@
 [functions.hocalist-stripe-test-webhook]
 verify_jwt = false
 
+# Preview candidate. Stripe's signature is verified inside the handler.
+[functions.hocalist-stripe-finance-reconcile]
+verify_jwt = false
+
 # Authenticated inside the handler through Supabase Auth /user (not decoded claims).
 [functions.hocalist-stripe-test-checkout]
 verify_jwt = false

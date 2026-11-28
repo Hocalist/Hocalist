@@ -26,6 +26,8 @@ export type Month = {
   deposits: number;
   excludedPilotDeposits?: number;
   subscriptionReconciled?: boolean;
+  stripeRefunds?: number | null;
+  stripeCreditRefunds?: number | null;
   paidNet: number;
   paidBuyers: number;
   payoutCount: number;
@@ -54,7 +56,8 @@ function sumComplete(values: Array<number | null | undefined>) {
 export function profitFor(month: Month) {
   const { totals, payoutDeductions } = month;
   const revenue = sumComplete([totals?.subscriptions, totals?.targeting, totals?.confirmation, payoutDeductions]);
-  const directCosts = sumComplete([totals?.stripeFees, totals?.refunds, totals?.rewardsEarned]);
+  const directCosts = sumComplete([totals?.stripeFees, totals?.refunds, totals?.rewardsEarned,
+    month.stripeRefunds === undefined ? 0 : month.stripeRefunds]);
   const contribution = revenue === null || directCosts === null ? null : revenue - directCosts;
   const profit = contribution === null || totals?.overhead == null ? null : contribution - totals.overhead;
   return { revenue, directCosts, contribution, profit };
@@ -87,10 +90,12 @@ function isMonth(value: unknown): value is Month {
     [value.deposits, value.paidNet, value.paidBuyers, value.payoutCount, value.payoutDeductions, value.revision].every(count) &&
     (value.excludedPilotDeposits === undefined || count(value.excludedPilotDeposits)) &&
     (value.subscriptionReconciled === undefined || typeof value.subscriptionReconciled === 'boolean') &&
+    [value.stripeRefunds, value.stripeCreditRefunds].every(amount => amount == null || count(amount)) &&
     (value.activity === undefined || validActivity(value.activity)) &&
     (value.note === null || typeof value.note === 'string') &&
     (value.totals === null || (record(value.totals) &&
       financeKeys.every(key => (value.totals as Record<string, unknown>)[key] === null ||
+        (key === 'stripeFees' && Number.isSafeInteger((value.totals as Record<string, unknown>)[key])) ||
         count((value.totals as Record<string, unknown>)[key]))));
 }
 

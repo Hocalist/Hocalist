@@ -46,6 +46,7 @@ function MonthlyInputs({ month, sample, onSaved }: {
 }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const automaticStripe = month.stripeRefunds !== undefined;
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -68,10 +69,13 @@ function MonthlyInputs({ month, sample, onSaved }: {
   return <details className="section finance-inputs">
     <summary>{sample ? 'Try different monthly figures' : 'Record reconciled monthly figures'}</summary>
     <p>Use totals in USD for {monthLabel(month.month)}. Enter 0 only for a verified zero. Leave unknown amounts blank.</p>
-    <p>Enter verified real customer activity and operating costs. Exclude sandbox, pilot testing, and unclassified amounts. Enter gross earned fees before refunds, and only the additional fee for PIN confirmation. Include payout provider fees under Stripe fees. Leave returned credits out of refunds if those credits were never counted as revenue.</p>
+    <p>Enter verified real customer activity and operating costs. Exclude sandbox, pilot testing, and unclassified amounts. Enter gross earned fees before refunds, and only the additional fee for PIN confirmation. {automaticStripe
+      ? 'Stripe payment fees and subscription refunds fill in automatically. Use the other refunds and disputes field for verified amounts outside the Stripe figures. Include any payout provider fees under operating expenses.'
+      : 'Include payout provider fees under Stripe fees. Leave returned credits out of refunds if those credits were never counted as revenue.'}</p>
     <form onSubmit={save}>
-      <div className="finance-form-grid">{financeKeys.filter(key => sample || key !== 'subscriptions').map(key => <label key={key}>
-        {financeFields[key]}
+      <div className="finance-form-grid">{financeKeys.filter(key => (sample || key !== 'subscriptions') &&
+        (!automaticStripe || key !== 'stripeFees')).map(key => <label key={key}>
+        {automaticStripe && key === 'refunds' ? 'Other refunds and disputes' : financeFields[key]}
         <input name={key} inputMode="decimal" placeholder="Unknown"
           defaultValue={month.totals?.[key] == null ? '' : (month.totals[key] / 100).toFixed(2)} />
       </label>)}</div>
@@ -90,8 +94,9 @@ function Profit({ month, previous }: { month: Month; previous?: Month }) {
     ['Earned targeting fees', month.totals?.targeting ?? null],
     ['Additional PIN-confirmation fees', month.totals?.confirmation ?? null],
     ['Withdrawal deductions retained', month.payoutDeductions],
-    ['Stripe fees', month.totals?.stripeFees ?? null],
-    ['Refunds and disputes', month.totals?.refunds ?? null],
+    [month.stripeRefunds === undefined ? 'Stripe fees' : 'Stripe processing fees · automatic', month.totals?.stripeFees ?? null],
+    ...(month.stripeRefunds === undefined ? [['Refunds and disputes', month.totals?.refunds ?? null] as [string, number | null]]
+      : [['Stripe subscription refunds · automatic', month.stripeRefunds], ['Other refunds and disputes', month.totals?.refunds ?? null]] as [string, number | null][]),
     ['Buyer rewards earned', month.totals?.rewardsEarned ?? null],
     ['Operating expenses', month.totals?.overhead ?? null],
   ];
@@ -126,6 +131,7 @@ function Profit({ month, previous }: { month: Month; previous?: Month }) {
         <h3>Cash from HocaCredits</h3>
         <strong>{money(month.deposits)}</strong>
         <p>Credit purchases are cash collected. Earned fees enter revenue when those credits are spent on a qualifying fee.</p>
+        {month.stripeCreditRefunds !== undefined && <p>Stripe HocaCredit refunds · automatic <strong>{money(month.stripeCreditRefunds)}</strong></p>}
         {Boolean(month.excludedPilotDeposits) && <p>{money(month.excludedPilotDeposits ?? 0)} in real-money pilot deposits excluded.</p>}
       </aside>
     </section>
