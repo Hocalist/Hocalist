@@ -24,7 +24,7 @@ async function setupReporting(db) {
         ('${SYNTHETIC.ma}', '{"hocalist_reporting_cohort":"real"}', '{}');
       CREATE TABLE hocalist.credit_batches(id integer PRIMARY KEY, user_id uuid, live_billing boolean);
       CREATE TABLE hocalist.stripe_live_credit_payments(wallet_batch_id integer, amount_minor bigint, verified_at timestamptz);
-      CREATE TABLE hocalist.stripe_live_billing_pilot(user_id uuid);
+      CREATE TABLE hocalist.stripe_live_billing_pilot(user_id uuid PRIMARY KEY);
       CREATE TABLE hocalist.sandbox_reward_credits(buyer_id uuid);
       CREATE TABLE hocalist.requests(created_at timestamptz, buyer_user_id uuid);
       CREATE TABLE hocalist.offers(created_at timestamptz, buyer_user_id uuid, seller_user_id uuid);
@@ -339,6 +339,56 @@ test('checkout classifies payments and reconciles customer invoices, fees and re
     assert.equal(costs.excludedPilotDeposits, 2500);
     assert.equal(Number((await db.query('SELECT count(*) FROM hocalist.admin_finance_stripe_charge_costs')).rows[0].count), 2);
     assert.equal(costs.totals.overhead, null);
+
+    await db.exec(`
+      CREATE FUNCTION hocalist.live_billing_marketplace_enabled(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+      CREATE FUNCTION hocalist.live_billing_wallet_available(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+      CREATE FUNCTION hocalist.stripe_live_pilot_access(uuid) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;
+      CREATE FUNCTION hocalist.stripe_live_begin_checkout(p_user uuid, uuid, text, text, bigint, uuid)
+      RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER AS $$
+      DECLARE access jsonb;
+      BEGIN
+        PERFORM 1 FROM hocalist.stripe_live_billing_pilot WHERE user_id = p_user FOR UPDATE;
+        access := hocalist.stripe_live_pilot_access(p_user);
+        RETURN access;
+      END $$;
+      CREATE FUNCTION hocalist.stripe_live_seller_status()
+      RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER AS $$
+      DECLARE actor uuid := auth.uid();
+      BEGIN
+        RETURN jsonb_build_object(
+          'checkout_available', hocalist.live_billing_marketplace_enabled(actor) AND hocalist.live_billing_wallet_available(actor),
+          'credit_options', CASE WHEN hocalist.live_billing_marketplace_enabled(actor) AND hocalist.live_billing_wallet_available(actor)
+            THEN '[1]'::jsonb ELSE '[]'::jsonb END);
+      END $$;
+    `);
+    await db.exec(await readFile(new URL('./admin_finance_single_checkout_slot.sql', import.meta.url), 'utf8'));
+    await db.exec(`
+      UPDATE hocalist.stripe_live_billing_pilot SET checkout_paused=true WHERE user_id='${SYNTHETIC.outsider}';
+      INSERT INTO hocalist.admin_finance_first_invoice_approvals(user_id,approved_at)
+      VALUES ('${SYNTHETIC.ma}', now() - interval '1 minute');
+    `);
+    const begin = user => db.query(
+      'SELECT hocalist.stripe_live_begin_checkout($1, NULL, NULL, NULL, NULL, NULL)', [user],
+    );
+    await assert.rejects(begin(SYNTHETIC.outsider), /billing_access_denied/);
+    await begin(SYNTHETIC.ma);
+    const oneInvoice = { seller: SYNTHETIC.ma, checkout: unclassifiedCheckout, customer: 'cus_unclassified' };
+    const trial = fixture('firsttrial', 0, oneInvoice);
+    const firstPaid = fixture('firstpaid', 1500, oneInvoice);
+    const renewal = fixture('renewal', 1500, oneInvoice);
+    rows.in_firstpaid.data[0].payment.payment_intent.latest_charge = 'ch_firstpaid';
+    chargeFixture('firstpaid', 1500, 74, []);
+    await db.exec('SET ROLE service_role');
+    assert.deepEqual(await send(trial), { status: 200, state: 'excluded' });
+    assert.deepEqual(await send(firstPaid), { status: 200, state: 'reconciled' });
+    assert.deepEqual(await send(firstPaid), { status: 200, state: 'reconciled' });
+    assert.deepEqual(await send(renewal), { status: 200, state: 'excluded' });
+    await db.exec('RESET ROLE');
+    const approvedCosts = (await read()).months.at(-1);
+    assert.equal(approvedCosts.totals.subscriptions, 7400);
+    assert.equal(approvedCosts.totals.stripeFees, 353);
+    assert.deepEqual(approvedCosts.activity, costs.activity);
   } finally {
     await db.close();
   }
