@@ -91,6 +91,9 @@ class MeetingView {
   final String buyerUserId;
   final String sellerUserId;
 
+  bool matchesParticipantRole(String? userId, {required bool seller}) =>
+      userId != null && userId == (seller ? sellerUserId : buyerUserId);
+
   /// `proposed`, `accepted`, `reschedule_proposed` or `cancelled`.
   final String status;
   final int revision;

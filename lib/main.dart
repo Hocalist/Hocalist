@@ -3871,7 +3871,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final user = widget.accountSession?.userId;
     if (user == null || !_marketplace.isMeetingsBacked) return null;
     final meeting = todayConfirmedMeetup(
-      _marketplace.meetings.where((m) => m.sellerUserId == user &&
+      _marketplace.meetings.where((m) => m.matchesParticipantRole(user, seller: true) &&
           _confirmedMeetingIds?.contains(m.meetingId) != true),
       DateTime.now(),
     );
@@ -6585,9 +6585,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             realMeetings: _marketplace.isMeetingsBacked
                 ? _marketplace.meetings
                       .where(
-                        (meeting) => !_confirmedPurchaseMeetings.contains(
-                          meeting.meetingId,
-                        ),
+                        (meeting) => meeting.matchesParticipantRole(
+                          widget.accountSession?.userId, seller: false,
+                        ) && !_confirmedPurchaseMeetings.contains(meeting.meetingId),
                       )
                       .toList(growable: false)
                 : null,

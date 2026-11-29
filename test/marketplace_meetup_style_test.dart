@@ -21,6 +21,14 @@ final meeting=MeetingView(meetingId:'meeting',conversationId:'chat',requestId:'r
 void main(){
  setUpAll(loadHocalistTestFonts);
 
+ test('a dual-role account sees a meetup only in the matching role', () {
+   expect(meeting.matchesParticipantRole('seller', seller: false), isFalse);
+   expect(meeting.matchesParticipantRole('seller', seller: true), isTrue);
+   expect(meeting.matchesParticipantRole('buyer', seller: false), isTrue);
+   expect(meeting.matchesParticipantRole('buyer', seller: true), isFalse);
+   expect(meeting.matchesParticipantRole(null, seller: false), isFalse);
+ });
+
  for (final seller in [false, true]) {
    testWidgets('confirmed meetup share is inside Manage (seller=$seller)', (tester) async {
      var shares = 0;
