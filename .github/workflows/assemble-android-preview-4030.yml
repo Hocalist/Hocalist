@@ -1,0 +1,43 @@
+name: Verify signed Android preview 4030
+
+on:
+  push:
+    branches: [jons-release/apk-4030-segments]
+    paths: [.github/workflows/assemble-android-preview-4030.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    if: github.repository == 'Hocalist/Hocalist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Assemble and attach the owner-signed APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_SHA: 44f70145c792f8bdd148308ccdff8d3144139907459991d330f997bdcd175d8c
+          APK_BYTES: "118833129"
+        run: |
+          set -euo pipefail
+          release="repos/Hocalist/Hocalist/releases/462455320"
+          gh api "$release" | jq -e '.draft and .tag_name == "marketplace-preview-4030"' >/dev/null
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          cd "$work"
+          git init --quiet
+          gh auth setup-git
+          git -c core.autocrlf=false fetch --quiet --depth=1 https://github.com/Hocalist/Hocalist.git "$GITHUB_SHA"
+          file="Hocalist-Android-Preview-4030.apk"
+          for i in $(seq 1 15); do
+            git cat-file blob "FETCH_HEAD:signed-payload/part-$i" >> "$file"
+          done
+          test "$(stat -c '%s' "$file")" = "$APK_BYTES"
+          printf '%s  %s\n' "$APK_SHA" "$file" | sha256sum -c -
+          curl --fail-with-body --silent --show-error --max-time 150 \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' \
+            --data-binary "@$file" "https://uploads.github.com/repos/Hocalist/Hocalist/releases/462455320/assets?name=$file" > receipt.json
+          jq -e --arg digest "sha256:$APK_SHA" --argjson size "$APK_BYTES" \
+            '.state == "uploaded" and .digest == $digest and .size == $size' receipt.json >/dev/null
