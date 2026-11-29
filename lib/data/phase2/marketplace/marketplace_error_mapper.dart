@@ -169,6 +169,12 @@ class MarketplaceErrorMapper {
     if (_has(message, 'payment_permission_required')) {
       return const ConflictError(conflictCode: 'payment_permission_required');
     }
+    if (_has(message, 'vehicle_details_required')) {
+      return const ConflictError(
+        conflictCode: 'vehicle_details_required',
+        debugMessage: 'Add your vehicle color, make and model in Edit Profile.',
+      );
+    }
     if (_has(message, 'meeting_time_passed')) {
       return const ConflictError(conflictCode: 'meeting_time_passed',
         debugMessage: 'The offered meeting time has passed. Long-press Accept offer and meet to reschedule.');

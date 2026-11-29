@@ -10,12 +10,14 @@ class BuyerMeetupManagePanel extends StatefulWidget {
     required this.canReschedule,
     required this.onClose,
     required this.onContinue,
+    this.onShare,
     super.key,
   });
 
   final bool canReschedule;
   final VoidCallback onClose;
   final ValueChanged<BuyerMeetupChange> onContinue;
+  final VoidCallback? onShare;
 
   @override
   State<BuyerMeetupManagePanel> createState() => _BuyerMeetupManagePanelState();
@@ -79,6 +81,10 @@ class _BuyerMeetupManagePanelState extends State<BuyerMeetupManagePanel> {
             icon: Icon(Icons.close, size: 17, color: muted)),
         ]),
         if (action == null) ...[
+          if (widget.onShare != null) ...[
+            option('Share meetup', widget.onShare),
+            const SizedBox(height: 7),
+          ],
           option('Reschedule meetup', widget.canReschedule
               ? () => setState(() => _action = BuyerMeetupAction.reschedule) : null),
           if (!widget.canReschedule)

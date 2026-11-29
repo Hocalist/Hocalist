@@ -13,6 +13,8 @@ import 'package:hocalist/theme/adaptive_palette.dart';
 import 'package:flutter/material.dart';
 import 'analytics_consent_setting.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../meetings/meetup_safety.dart';
 
 import '../../data/phase2/providers/provider_connections.dart';
 import '../../data/phase2/providers/provider_runtime.dart';
@@ -654,6 +656,14 @@ class _AccountOnboardingPageState extends State<_AccountOnboardingPage> {
                               ),
                             ),
                           ),
+                          if (meetupSafetyEnabled)
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.directions_car_outlined),
+                              label: const Text('Add vehicle details'),
+                              onPressed: () => showMeetupVehicleEditor(
+                                context, MeetupSafety(Supabase.instance.client),
+                              ),
+                            ),
                           const AnalyticsConsentSetting(),
                           if (_error != null) ...[
                             const SizedBox(height: 10),

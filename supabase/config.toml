@@ -28,6 +28,10 @@ verify_jwt = false
 [functions.hocalist-stripe-live-reconcile]
 verify_jwt = false
 
+# The viewer uses a private meetup token and separate access code.
+[functions.hocalist-meetup-share]
+verify_jwt = false
+
 # Dedicated server secret checked inside handler; disabled until explicitly enabled.
 [functions.hocalist-push-worker]
 verify_jwt = false

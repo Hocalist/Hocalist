@@ -142,6 +142,7 @@ import 'features/account/real_account_gate.dart';
 import 'features/approved/offers_chat_pages.dart';
 import 'features/discovery/reopen_flow_coordinator.dart';
 import 'features/approved/onboarding_home_pages.dart';
+import 'features/meetings/meetup_safety.dart';
 import 'features/approved/approved_replica_metrics.dart';
 import 'features/approved/hocalist_map_surface.dart';
 import 'features/approved/place_capture_sheet.dart';
@@ -2306,6 +2307,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
 
   @override
   void dispose() {
+    _meetupSafetyBackend?.dispose();
     _accountHealthTimer?.cancel();
     _chatRefreshTimer?.cancel();
     _buyerOffersRefreshTimer?.cancel();
@@ -2321,6 +2323,46 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   }
 
   bool get _realAccountMode => widget.accountSession != null;
+
+  MeetupSafety? _meetupSafetyBackend;
+  MeetupSafety? get _meetupSafety =>
+      !meetupSafetyEnabled || widget.accountSession?.userId == null
+          ? null
+          : _meetupSafetyBackend ??= MeetupSafety(Supabase.instance.client);
+
+  Future<bool> _requireMeetupVehicle(String action) async {
+    final safety = _meetupSafety;
+    if (safety == null) return true;
+    final user = widget.accountSession?.userId;
+    try {
+      final hasVehicle = await safety.vehicle() != null;
+      if (!mounted || user != widget.accountSession?.userId) return false;
+      if (hasVehicle) return true;
+      final host = appNavigatorKey.currentContext;
+      if (host == null) return false;
+      final saved = await showMeetupVehicleEditor(host, safety, requiredFor: action);
+      return mounted && saved && user == widget.accountSession?.userId;
+    } catch (_) {
+      if (mounted) showMessage('Could not check your vehicle details. Try again.');
+      return false;
+    }
+  }
+
+  void _editMeetupVehicle() {
+    final safety = _meetupSafety;
+    final host = appNavigatorKey.currentContext;
+    if (safety != null && host != null) {
+      unawaited(showMeetupVehicleEditor(host, safety));
+    }
+  }
+
+  void _shareTodayMeetup(MeetingView meeting) {
+    final safety = _meetupSafety;
+    final host = appNavigatorKey.currentContext;
+    if (safety != null && host != null && todayConfirmedMeetup([meeting], DateTime.now()) != null) {
+      unawaited(showMeetupSharing(host, safety, meeting.meetingId));
+    }
+  }
 
   void _onAccountSessionChanged() {
     final session = widget.accountSession;
@@ -3141,6 +3183,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         );
       case NotificationDestinationKind.chat:
         if (!_marketplace.isChatBacked) return;
+        if (role == UserRole.seller && !await _requireMeetupVehicle('chat with this buyer')) return;
+        if (!mounted || generation != _notificationOpenGeneration) return;
         try {
           await _marketplace.openChatConversation(destination.id,offerId:destination.offerId,enquiryId:destination.enquiryId);
         } catch (_) {
@@ -3288,6 +3332,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final userId = widget.accountSession?.userId;
     final epoch = _navigationEpoch;
     if (!repository.isChatBacked) return;
+    if (role == UserRole.seller && !await _requireMeetupVehicle('chat with this buyer')) return;
+    if (!mounted || epoch != _navigationEpoch || userId != widget.accountSession?.userId) return;
     await repository.openChatConversation(meeting.conversationId,offerId:meeting.offerId);
     if (!mounted ||
         repository != _marketplace ||
@@ -3844,6 +3890,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       ),
       onPin: () => unawaited(_showTodayPurchasePin(meeting, seller: true)),
       onOpenManage: () => unawaited(_openMeetingById(meeting.meetingId)),
+      onShare: _meetupSafety == null ? null : () => _shareTodayMeetup(meeting),
       onDirections: () => unawaited(_openMeetingDirections(meeting, true)),
       onChat: () => unawaited(_openMeetingChat(meeting)),
       onCall: () async {
@@ -4192,6 +4239,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       );
       return;
     }
+    final epoch = _navigationEpoch;
+    if (role == UserRole.seller && !await _requireMeetupVehicle('chat with this buyer')) return;
+    if (!mounted || epoch != _navigationEpoch) return;
     setState(() {
       _chatSendError = null;
       _chatCounterpart = (
@@ -4572,6 +4622,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       }
       final host = appNavigatorKey.currentContext;
       if (host == null) return;
+      if (!await _requireMeetupVehicle('accept this offer') || !mounted ||
+          !host.mounted || epoch != _navigationEpoch || user != widget.accountSession?.userId) return;
       final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
       final pending = existing?.pendingSchedule;
       if (!await _ensureBuyerMeetingRequest(offer.requestId) || !mounted ||
@@ -4693,6 +4745,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final conversationId = offer.conversationId;
     _openingSellerOfferChat = true;
     try {
+      if (!await _requireMeetupVehicle('chat with this buyer') ||
+          !mounted || epoch != _navigationEpoch || role != UserRole.seller) return;
       await _marketplace.openChatConversation(conversationId!, offerId: offer.offerId);
       if (!mounted ||
           epoch != _navigationEpoch || role != UserRole.seller ||
@@ -4821,6 +4875,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final sendScope = _chatSendScope;
     final userId = widget.accountSession?.userId;
     if (conversationId == null || userId == null) return;
+    if (role == UserRole.seller && !await _requireMeetupVehicle('chat with this buyer')) return;
+    if (!mounted || userId != widget.accountSession?.userId || sendScope != _chatSendScope) return;
     final upload = configuredImageUpload('chat');
     if (upload == null) {
       showMessage('Photo upload is unavailable. Try again later.');
@@ -4924,6 +4980,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     if (_chatSending) return false;
     final conversationId = _marketplace.activeConversationId;
     final sendScope = _chatSendScope;
+    if (role == UserRole.seller && !await _requireMeetupVehicle('chat with this buyer')) return false;
+    if (!mounted || _chatSending || sendScope != _chatSendScope) return false;
     setState(() {
       _chatSending = true;
       _chatSendError = null;
@@ -5174,6 +5232,14 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final view = _selectedBuyerOffer;
     if (view == null || !_marketplace.isBuyerOffersBacked) return;
     if (_purchaseSelectionBusy) return;
+    final epoch = _navigationEpoch;
+    if (!await _requireMeetupVehicle('accept this offer')) {
+      if (mounted && epoch == _navigationEpoch && _selectedBuyerOffer?.offerId == view.offerId) {
+        setState(() => _purchaseSelectionError = 'Add your vehicle details to accept this offer.');
+      }
+      return;
+    }
+    if (!mounted || epoch != _navigationEpoch || _selectedBuyerOffer?.offerId != view.offerId || _purchaseSelectionBusy) return;
     if (_purchaseSelectionOfferId != view.offerId) {
       _purchaseSelectionOfferId = view.offerId;
       _purchaseSelectionKey = LocalMarketplaceRepository.newStoreOperationKey(
@@ -5471,6 +5537,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       onHistory:()=>go(AppPage.buyerWallet),
       onPayments:()=>go(AppPage.sellerBilling),
       onSettings:()=>go(seller?AppPage.sellerSettings:AppPage.buyerSettings),
+      onVehicle: _meetupSafety == null ? null : _editMeetupVehicle,
     );
   }
 
@@ -6526,6 +6593,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             onManageTodayMeetup: (meeting, seller, change) =>
                 unawaited(_manageBuyerMeetup(meeting, seller, change)),
             onShowTodayPurchasePin: (meeting) => unawaited(_showTodayPurchasePin(meeting)),
+            onShareTodayMeetup: _meetupSafety == null ? null : _shareTodayMeetup,
             realActivity: _marketplace.isNotificationsBacked
                 ? _marketplace.notifications
                       .map(

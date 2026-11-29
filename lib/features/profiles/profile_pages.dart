@@ -30,6 +30,7 @@ class ProfileOverviewPage extends StatelessWidget {
     this.onPayments,
     this.onHistory,
     this.onMeeting,
+    this.onVehicle,
     this.avatarId,
     this.area,
     this.addressSummary,
@@ -60,7 +61,7 @@ class ProfileOverviewPage extends StatelessWidget {
       onVerification,
       onSettings,
       onActivity;
-  final VoidCallback? onPhoto, onCategories, onPayments, onHistory, onMeeting;
+  final VoidCallback? onPhoto, onCategories, onPayments, onHistory, onMeeting, onVehicle;
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -83,6 +84,9 @@ class ProfileOverviewPage extends StatelessWidget {
           ProfileIdentity(name: name, subtitle: seller ? 'Seller' : 'Buyer', avatarId: avatarId, onPhoto: onPhoto),
         SizedBox(height: metrics.spacing(18)),
         if (menuBuilder != null) menuBuilder!(onEdit, onVisibility, onCategories),
+        if (onVehicle != null)
+          ProfileActionRow(icon: Icons.directions_car_outlined, title: 'Vehicle details',
+            subtitle: 'Color, make, model and sharing permissions', onTap: onVehicle),
         SizedBox(height: metrics.spacing(18)),
       ],
     ));

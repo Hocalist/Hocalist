@@ -2927,6 +2927,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
     this.onOpenPinMeeting,
     this.onShowTodayPurchasePin,
     this.onManageTodayMeetup,
+    this.onShareTodayMeetup,
     this.homeOffers = const [],
     this.homeOffersReady = false,
     this.unreadOfferIds = const {},
@@ -2993,6 +2994,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
   final ValueChanged<MeetingView>? onOpenPinMeeting;
   final ValueChanged<MeetingView>? onShowTodayPurchasePin;
   final void Function(MeetingView, String, BuyerMeetupChange)? onManageTodayMeetup;
+  final ValueChanged<MeetingView>? onShareTodayMeetup;
   final List<Offer> homeOffers;
   final bool homeOffersReady;
   final Set<String> unreadOfferIds;
@@ -3229,6 +3231,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                               counterpartProfileId: todayOffer?.sellerProfileId,
                               loadCounterpart: loadDealSeller,
                               onPin: () => todayPin(today),
+                              onShare: onShareTodayMeetup == null ? null : () => onShareTodayMeetup!(today),
                               onManage: onManageTodayMeetup == null
                                   ? null
                                   : (change) => onManageTodayMeetup!(
@@ -10606,6 +10609,7 @@ class TodayMeetupCard extends StatefulWidget {
     required this.onPin,
     this.onManage,
     this.onOpenManage,
+    this.onShare,
     this.onDirections,
     this.onCall,
     this.onChat,
@@ -10626,6 +10630,7 @@ class TodayMeetupCard extends StatefulWidget {
   final VoidCallback onPin;
   final ValueChanged<BuyerMeetupChange>? onManage;
   final VoidCallback? onOpenManage;
+  final VoidCallback? onShare;
   final VoidCallback? onDirections, onCall, onChat;
 
   @override
@@ -10751,8 +10756,9 @@ class _TodayMeetupCardState extends State<TodayMeetupCard> {
           final pin = action(widget.seller ? 'Type buyer’s PIN' : 'Show purchase PIN',
             Icons.key_outlined, () { _closeManage(); widget.onPin(); },
             background: primary, foreground: Colors.white, fontSize: 13);
-          if (widget.onManage == null && widget.onOpenManage == null) return pin;
-          final manage = action('Manage', Icons.tune, widget.onOpenManage ?? _toggleManage,
+          if (widget.onManage == null && widget.onOpenManage == null && widget.onShare == null) return pin;
+          final manage = action('Manage', Icons.tune,
+            widget.onShare != null ? _toggleManage : widget.onOpenManage ?? _toggleManage,
             background: Colors.transparent, foreground: purple,
             border: BorderSide(color: outline), fontSize: 13);
           if (MediaQuery.textScalerOf(context).scale(1) > 1.35) {
@@ -10780,12 +10786,32 @@ class _TodayMeetupCardState extends State<TodayMeetupCard> {
             key: _panelKey,
             canReschedule: !meeting.hasPendingSchedule,
             onClose: _closeManage,
+            onShare: widget.onShare == null ? null : () {
+              _closeManage();
+              widget.onShare?.call();
+            },
             onContinue: (change) {
               _closeManage();
               widget.onManage?.call(change);
             },
           ),
         ],
+        if (_manageOpen && widget.onManage == null && widget.onShare != null)
+          Column(
+            key: _panelKey,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.share_outlined), label: const Text('Share meetup'),
+                onPressed: () { _closeManage(); widget.onShare?.call(); },
+              ),
+              if (widget.onOpenManage != null)
+                TextButton(
+                  onPressed: () { _closeManage(); widget.onOpenManage?.call(); },
+                  child: const Text('Manage meetup details'),
+                ),
+            ],
+          ),
       ]),
     );
   }

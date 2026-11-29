@@ -20,6 +20,33 @@ final meeting=MeetingView(meetingId:'meeting',conversationId:'chat',requestId:'r
 
 void main(){
  setUpAll(loadHocalistTestFonts);
+
+ for (final seller in [false, true]) {
+   testWidgets('confirmed meetup share is inside Manage (seller=$seller)', (tester) async {
+     var shares = 0;
+     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: [
+       TodayMeetupCard(
+         meeting: meeting,
+         seller: seller,
+         counterpartName: 'Meetup partner',
+         onPin: () {},
+         onManage: seller ? null : (_) {},
+         onOpenManage: seller ? () {} : null,
+         onShare: () => shares++,
+       ),
+     ]))));
+     expect(find.text('Share meetup'), findsNothing);
+     expect(find.text(seller ? 'Type buyer’s PIN' : 'Show purchase PIN'), findsOneWidget);
+     await tester.tap(find.text('Manage'));
+     await tester.pumpAndSettle();
+     await tester.ensureVisible(find.text('Share meetup'));
+     await tester.tap(find.text('Share meetup'));
+     await tester.pumpAndSettle();
+     expect(shares, 1);
+     expect(find.text('Share meetup'), findsNothing);
+   });
+ }
+
  for (final seller in [false, true]) {
    testWidgets('dashboard keeps a locked meetup until today is confirmed (seller=$seller)', (
      tester,
