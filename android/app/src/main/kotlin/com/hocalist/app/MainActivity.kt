@@ -29,9 +29,15 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hocalist/meetup_sharing")
             .setMethodCallHandler { call, result ->
                 val link = call.arguments as? String
+                val productionLink = link?.let {
+                    Regex("https://www\\.hocalist\\.com/meetup-share#[0-9a-f]{64}").matches(it)
+                } == true
+                val usbTestLink = packageName.endsWith(".jonsdev") && link?.let {
+                    Regex("http://127\\.0\\.0\\.1:48914/meetup-share#[0-9a-f]{64}").matches(it)
+                } == true
                 if (call.method != "shareLink") {
                     result.notImplemented()
-                } else if (link == null || !Regex("https://www\\.hocalist\\.com/meetup-share#[0-9a-f]{64}").matches(link)) {
+                } else if (!productionLink && !usbTestLink) {
                     result.error("invalid_link", "The meetup link is unavailable.", null)
                 } else {
                     val send = Intent(Intent.ACTION_SEND).apply {

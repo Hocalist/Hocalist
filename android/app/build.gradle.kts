@@ -92,7 +92,11 @@ android {
         debug {
             if (hocalistJonsDev) {
                 applicationIdSuffix = if (isolatedWalletQa) ".walletqa" else ".jonsdev"
-                manifestPlaceholders["HOCALIST_APP_LABEL"] = if (isolatedWalletQa) "Hocalist - Wallet Test" else "Hocalist - Release Check"
+                manifestPlaceholders["HOCALIST_APP_LABEL"] = when {
+                    isolatedWalletQa -> "Hocalist - Wallet Test"
+                    System.getenv("HOCALIST_MEETUP_QA") == "true" -> "Hocalist - Jon’s Dev"
+                    else -> "Hocalist - Release Check"
+                }
                 manifestPlaceholders["HOCALIST_CALLBACK_SCHEME"] = if (isolatedWalletQa) "com.hocalist.app.walletqa" else "com.hocalist.app.jonsdev"
                 manifestPlaceholders["HOCALIST_MAPS_API_KEY"] = ""
             }
