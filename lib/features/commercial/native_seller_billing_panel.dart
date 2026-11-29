@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_stripe/flutter_stripe.dart'
     show FailureCode, StripeException;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,6 +12,11 @@ import 'stripe_test_payment_sheet.dart';
 typedef NativeBillingCall =
     Future<Map<String, dynamic>> Function(Map<String, dynamic> body);
 
+bool get nativeLiveSellerBilling =>
+    const bool.fromEnvironment('HOCALIST_NATIVE_LIVE_BILLING_UI') &&
+    !kIsWeb &&
+    defaultTargetPlatform == TargetPlatform.android;
+
 class NativeSellerBillingPanel extends StatefulWidget {
   const NativeSellerBillingPanel({
     this.call,
@@ -20,6 +26,7 @@ class NativeSellerBillingPanel extends StatefulWidget {
     this.customCreditAmount = false,
     this.showPaymentMethod = true,
     this.onCreditsChanged,
+    this.live = false,
     super.key,
   });
 
@@ -30,6 +37,7 @@ class NativeSellerBillingPanel extends StatefulWidget {
   final bool customCreditAmount;
   final bool showPaymentMethod;
   final VoidCallback? onCreditsChanged;
+  final bool live;
 
   @override
   State<NativeSellerBillingPanel> createState() =>
@@ -37,7 +45,9 @@ class NativeSellerBillingPanel extends StatefulWidget {
 }
 
 class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
-  static const _isolatedWallet = bool.fromEnvironment('HOCALIST_ISOLATED_WALLET_QA');
+  static const _isolatedWallet = bool.fromEnvironment(
+    'HOCALIST_ISOLATED_WALLET_QA',
+  );
   static const _plans = {
     'pro': ('Pro', '\$15.00'),
     'elite': ('Elite', '\$30.00'),
@@ -55,7 +65,9 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
   @override
   void initState() {
     super.initState();
-    if (!widget.paymentMethodOnly) _run(_refresh);
+    if (!widget.paymentMethodOnly && !(widget.live && widget.creditsOnly)) {
+      _run(_refresh);
+    }
   }
 
   Future<Map<String, dynamic>> _server(Map<String, dynamic> body) async {
@@ -63,7 +75,9 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
     final data = injected == null
         ? await _authenticatedCall(body)
         : await injected(body);
-    if (data['test_mode'] != true) throw StateError('Unexpected billing mode');
+    if (data['test_mode'] != !widget.live) {
+      throw StateError('Unexpected billing mode');
+    }
     return data;
   }
 
@@ -73,29 +87,37 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
     final client = Supabase.instance.client;
     final fence = ProviderSessionFence(client);
     final response = await client.functions.invoke(
-      'hocalist-stripe-native-billing-test',
+      widget.live
+          ? 'hocalist-stripe-native-billing'
+          : 'hocalist-stripe-native-billing-test',
       body: body,
       headers: {'Authorization': 'Bearer ${await fence.freshToken()}'},
     );
     fence.check();
     if (response.status != 200 || response.data is! Map) {
-      throw StateError('Stripe test operation unavailable');
+      throw StateError('Stripe operation unavailable');
     }
     return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<void> _collect(Map<String, dynamic> data) =>
-      (widget.collect ?? presentStripeTestPaymentSheet)(data);
+      (widget.collect ??
+      (widget.live
+          ? presentStripeLivePaymentSheet
+          : presentStripeTestPaymentSheet))(data);
 
   Future<void> _refresh() async {
+    if (widget.live && widget.creditsOnly && _creditIntent == null) return;
     final result = await _server({
       'action': widget.creditsOnly ? 'credit_status' : 'status',
       if (widget.creditsOnly) 'intent_id': ?_creditIntent,
     });
     if (!mounted) return;
     setState(() => _status = result);
-    if (widget.creditsOnly && result['credited'] == true &&
-        _creditIntent != null && _reportedCreditIntent != _creditIntent) {
+    if (widget.creditsOnly &&
+        result['credited'] == true &&
+        _creditIntent != null &&
+        _reportedCreditIntent != _creditIntent) {
       _reportedCreditIntent = _creditIntent;
       widget.onCreditsChanged?.call();
     }
@@ -104,7 +126,10 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
   Future<void> _buyTestCredits([int? amount]) async {
     String? quoteVersion;
     if (_isolatedWallet && amount != null) {
-      final quote = await _server({'action': 'credit_quote', 'amount_minor': amount});
+      final quote = await _server({
+        'action': 'credit_quote',
+        'amount_minor': amount,
+      });
       if (!mounted) return;
       final initial = quote['initial_minor'] as int;
       final winning = quote['winning_minor'] as int;
@@ -116,7 +141,9 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
             'Buyer reply: ${_formatCredits(initial)} HC. '
             'Total with a confirmed purchase: ${_formatCredits(winning)} HC.',
         'Continue to test payment',
-      )) return;
+      )) {
+        return;
+      }
       quoteVersion = quote['version'] as String;
     }
     if (_creditRequestAmount != amount) {
@@ -137,6 +164,41 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
       _creditRequestKey = null;
     }
     await _refresh();
+  }
+
+  Future<void> _buyLiveCredits(int amount) async {
+    if (_creditRequestAmount != amount) {
+      _creditRequestKey = null;
+      _creditRequestAmount = amount;
+    }
+    final result = await _server({
+      'action': 'credit_begin',
+      'request_key': _creditRequestKey ??= const Uuid().v4(),
+      'amount_minor': amount,
+    });
+    if (!mounted) return;
+    _creditIntent = result['intent_id'] as String;
+    if (result['kind'] == 'payment') {
+      try {
+        await _collect(result);
+      } on StripeException catch (error) {
+        if (error.error.code != FailureCode.Canceled) rethrow;
+        await _server({'action': 'credit_cancel', 'intent_id': _creditIntent});
+      }
+    }
+    await _refresh();
+    for (var attempt = 0; attempt < 4; attempt++) {
+      if (!mounted ||
+          _status?['credited'] == true ||
+          _status?['state'] != 'open') {
+        break;
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (mounted) await _refresh();
+    }
+    if (_status?['credited'] == true || _status?['state'] == 'expired') {
+      _creditRequestKey = null;
+    }
   }
 
   int? _parseTopUp(String value) {
@@ -163,7 +225,7 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
     } on StripeException catch (error) {
       if (mounted && error.error.code != FailureCode.Canceled) {
         setState(
-          () => _notice = 'Stripe could not complete the test. Try again.',
+          () => _notice = 'Stripe could not complete the payment. Try again.',
         );
       }
       try {
@@ -174,8 +236,7 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
     } catch (_) {
       if (mounted) {
         setState(
-          () =>
-              _notice = 'Could not verify test billing. Refresh and try again.',
+          () => _notice = 'Could not verify billing. Refresh and try again.',
         );
       }
     } finally {
@@ -184,6 +245,37 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
   }
 
   Future<void> _setup(String purpose, [String? plan]) async {
+    if (widget.live) {
+      final update = purpose == 'update_card';
+      final setup = await _server({
+        'action': update ? 'start_card_update' : 'start_subscription',
+        'request_key': const Uuid().v4(),
+        if (!update) 'choice': purpose,
+        if (!update) 'plan': plan,
+      });
+      try {
+        await _collect(setup);
+      } on StripeException catch (error) {
+        if (!update && error.error.code == FailureCode.Canceled) {
+          await _server({
+            'action': 'discard_subscription_setup',
+            'checkout_id': setup['checkout_id'],
+          });
+        }
+        rethrow;
+      }
+      if (!mounted) return;
+      final result = await _server({
+        'action': update ? 'finish_card_update' : 'finish_subscription',
+        'intent_id': setup['intent_id'],
+      });
+      if (result['kind'] == 'payment') await _collect(result);
+      await _refresh();
+      if (mounted && result['card_updated'] == true) {
+        setState(() => _notice = 'Payment method updated.');
+      }
+      return;
+    }
     final setup = await _server({
       'action': 'setup_card',
       'purpose': purpose,
@@ -207,7 +299,9 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
     if (subscription is! Map ||
         !{'active', 'trialing'}.contains(subscription['status'])) {
       setState(() {
-        _notice = 'Start a Stripe test plan above to manage its card.';
+        _notice = widget.live
+            ? 'Choose a subscription before updating its payment method.'
+            : 'Start a Stripe test plan above to manage its card.';
       });
       return;
     }
@@ -272,7 +366,8 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
               ),
               Text('$price due today. Renews monthly unless you cancel.'),
               const SizedBox(height: 8),
-              const Text('Stripe test mode. Use a Stripe test card only.'),
+              if (!widget.live)
+                const Text('Stripe test mode. Use a Stripe test card only.'),
             ],
           ),
         ),
@@ -285,6 +380,53 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.creditsOnly && widget.live) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Add HocaCredits',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              TextField(
+                decoration: const InputDecoration(
+                  labelText: 'Amount (USD)',
+                  prefixText: '\$',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                enabled: !_busy && _status?['state'] != 'open',
+                onChanged: (value) =>
+                    setState(() => _enteredCreditAmount = _parseTopUp(value)),
+              ),
+              if (_busy) const LinearProgressIndicator(),
+              if (_notice != null) Text(_notice!),
+              if (_status?['credited'] == true)
+                const Text('HocaCredits added to your wallet.'),
+              if (_status?['state'] == 'open' && !_busy)
+                const Text('Your payment is awaiting confirmation.'),
+              if (_status?['state'] == 'open')
+                TextButton(
+                  onPressed: _busy ? null : () => _run(_refresh),
+                  child: const Text('Refresh payment status'),
+                )
+              else
+                FilledButton(
+                  onPressed: _busy || _enteredCreditAmount == null
+                      ? null
+                      : () =>
+                            _run(() => _buyLiveCredits(_enteredCreditAmount!)),
+                  child: const Text('Continue to payment'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     if (widget.creditsOnly) {
       final balance = _status?['balance'];
       final balanceMinor = _status?['balance_minor'];
@@ -318,7 +460,8 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
                 ),
               if (_busy) const LinearProgressIndicator(),
               if (_notice != null) Text(_notice!),
-              if ((widget.customCreditAmount || _isolatedWallet) && balanceMinor is int) ...[
+              if ((widget.customCreditAmount || _isolatedWallet) &&
+                  balanceMinor is int) ...[
                 const SizedBox(height: 12),
                 TextField(
                   key: const Key('offerTopUpAmount'),
@@ -370,20 +513,20 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SellerStateNotice(
+          SellerStateNotice(
             icon: Icons.credit_card_outlined,
-            title: 'Manage test payment methods',
-            body:
-                'Update the card for your Stripe test subscription inside '
-                'Hocalist. Use a Stripe test card only.',
+            title: widget.live
+                ? 'Manage payment methods'
+                : 'Manage test payment methods',
+            body: widget.live
+                ? 'Update the card for your current subscription securely in Hocalist.'
+                : 'Update the card for your Stripe test subscription inside Hocalist. Use a Stripe test card only.',
           ),
           const SizedBox(height: 12),
           if (last4 is String) Text('Test card ending in $last4'),
           if (_notice != null) Text(_notice!),
           SellerPrimaryButton(
-            label: _busy
-                ? 'Opening Stripe test billing…'
-                : 'Manage payment method',
+            label: _busy ? 'Opening billing…' : 'Manage payment method',
             onPressed: _busy ? null : () => _run(_managePaymentMethod),
           ),
         ],
@@ -396,12 +539,15 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Seller billing · Stripe test mode',
+              widget.live
+                  ? 'Seller billing'
+                  : 'Seller billing · Stripe test mode',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            const Text(
-              'Test card activity here is separate from your live subscription.',
-            ),
+            if (!widget.live)
+              const Text(
+                'Test card activity here is separate from your live subscription.',
+              ),
             if (_busy) const LinearProgressIndicator(),
             if (_notice != null) Text(_notice!),
             if (_status != null && subscription == null)
@@ -469,7 +615,9 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
                           if (accepted && mounted && !_busy) {
                             await _run(() async {
                               await _server({
-                                'action': 'cancel',
+                                'action': widget.live
+                                    ? 'cancel_subscription'
+                                    : 'cancel',
                                 'request_key': const Uuid().v4(),
                               });
                               await _refresh();
@@ -485,7 +633,11 @@ class _NativeSellerBillingPanelState extends State<NativeSellerBillingPanel> {
                     ? null
                     : () => _run(() async {
                         await _collect(
-                          await _server({'action': 'complete_payment'}),
+                          await _server({
+                            'action': 'complete_payment',
+                            if (widget.live)
+                              'checkout_id': subscription?['checkout_id'],
+                          }),
                         );
                         await _refresh();
                       }),

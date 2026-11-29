@@ -122,9 +122,11 @@ class _CreditWalletPanelState extends State<CreditWalletPanel>
       key: const Key('creditWalletPanel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (const bool.fromEnvironment('HOCALIST_NATIVE_CREDIT_TEST_UI'))
+        if (nativeLiveSellerBilling ||
+            const bool.fromEnvironment('HOCALIST_NATIVE_CREDIT_TEST_UI'))
           NativeSellerBillingPanel(
             creditsOnly: true,
+            live: nativeLiveSellerBilling,
             onCreditsChanged: () => load(showLoading: false),
           )
         else if (_pilotUi)

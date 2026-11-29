@@ -141,6 +141,16 @@ class _SellerPaymentPanelState extends State<SellerPaymentPanel> {
 
   @override
   Widget build(BuildContext context) {
+    if (nativeLiveSellerBilling &&
+        widget.open == null &&
+        widget.plan == null &&
+        widget.label == null) {
+      return NativeSellerBillingPanel(
+        live: true,
+        paymentMethodOnly: !widget.creditPurchase,
+        creditsOnly: widget.creditPurchase,
+      );
+    }
     if (const bool.fromEnvironment('HOCALIST_NATIVE_BILLING_TEST_UI') &&
         !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android &&

@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert';
 import Stripe from 'npm:stripe@22.6.2';
-import {createHandler, account, type Receipt} from './handler.ts';
+import {createHandler, createLiveHandler, account, type Receipt, type LiveReceipt} from './handler.ts';
 const secret='whsec_synthetic_local_test_only';
 const stripe=new Stripe('sk_test_synthetic_local_test_only');
 const event=(changes:Record<string,unknown>={})=>({id:'evt_synthetic1',object:'event',livemode:false,
@@ -59,4 +59,23 @@ Deno.test('paygo signed receipts use their isolated inbox only when enabled',asy
  assert.equal(receipts.length,1,'subscription or unrelated payment intents do not enter paygo inbox');
  const failure=createHandler({signingSecret:secret,receive:async()=>{},receivePaygo:async()=>{throw new Error('unavailable');}});
  assert.equal((await failure(await request(value))).status,503,'provider retries when durable receipt fails');
+});
+
+Deno.test('live billing webhook records only signed Hocalist native top-ups from successful intent events', async () => {
+  const receipts: LiveReceipt[] = [];
+  const handler = createLiveHandler({expectedAccount: account, signingSecret: secret, receive: async r => {
+    receipts.push(r);
+    return true;
+  }});
+  const checkout = '4088d0d8-4217-4732-8340-8d5bdae9331c';
+  for (const kind of ['native_credit_deposit', 'paygo_targeting', 'subscription_invoice']) {
+    const value = event({type: 'payment_intent.succeeded', livemode: true, account,
+      data: {object: {id: 'pi_Native', livemode: true, customer: 'cus_Native', metadata: {
+        app: 'hocalist', billing_mode: 'live', kind, checkout_id: checkout,
+      }}}});
+    assert.equal((await handler(await request(value))).status, 200);
+  }
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].p_checkout_id, checkout);
+  assert.equal(receipts[0].p_object_id, 'pi_Native');
 });

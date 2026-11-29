@@ -144,11 +144,14 @@ class _SellerSubscriptionPanelState extends State<SellerSubscriptionPanel>
   @override
   Widget build(BuildContext context) => PullRefreshAction(
     onRefresh: _loading ? null : _load,
-    child: _nativeBillingTest
+    child: _nativeBillingTest || nativeLiveSellerBilling
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const NativeSellerBillingPanel(showPaymentMethod: false),
+              NativeSellerBillingPanel(
+                showPaymentMethod: false,
+                live: nativeLiveSellerBilling,
+              ),
               _buildContent(context),
             ],
           )
@@ -198,6 +201,7 @@ class _SellerSubscriptionPanelState extends State<SellerSubscriptionPanel>
         focusManagePlans: widget.focusManagePlans,
         showBillingActions:
             !_nativeBillingTest &&
+            !nativeLiveSellerBilling &&
             (!_pilotUi || (_liveStatusLoaded && _liveStatus == null)),
         cancelAtPeriodEnd:
             !billing.reviewRequired &&

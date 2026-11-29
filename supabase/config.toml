@@ -19,6 +19,15 @@ verify_jwt = false
 [functions.hocalist-stripe-test-portal]
 verify_jwt = false
 
+[functions.hocalist-stripe-native-billing]
+verify_jwt = false
+
+[functions.hocalist-stripe-live-webhook]
+verify_jwt = false
+
+[functions.hocalist-stripe-live-reconcile]
+verify_jwt = false
+
 # Dedicated server secret checked inside handler; disabled until explicitly enabled.
 [functions.hocalist-push-worker]
 verify_jwt = false
