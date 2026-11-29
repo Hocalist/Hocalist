@@ -1,3 +1,19 @@
+CREATE TABLE hocalist.meetup_safety_rollout (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  sharing_enabled boolean NOT NULL DEFAULT false,
+  pilot_users uuid[] NOT NULL DEFAULT '{}',
+  require_vehicles boolean NOT NULL DEFAULT false
+);
+INSERT INTO hocalist.meetup_safety_rollout DEFAULT VALUES;
+ALTER TABLE hocalist.meetup_safety_rollout ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON hocalist.meetup_safety_rollout FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION hocalist.meetup_sharing_available(p_user uuid)
+RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
+  SELECT coalesce((SELECT sharing_enabled OR p_user=ANY(pilot_users)
+    FROM hocalist.meetup_safety_rollout WHERE singleton),false)
+$$;
+
 CREATE TABLE hocalist.meetup_vehicle_details (
   user_id uuid PRIMARY KEY REFERENCES hocalist.profiles(id) ON DELETE CASCADE,
   color text NOT NULL CHECK (length(btrim(color)) BETWEEN 1 AND 40),
@@ -54,9 +70,10 @@ BEGIN
 END $$;
 
 CREATE FUNCTION hocalist.require_buyer_vehicle_for_offer() RETURNS trigger
-LANGUAGE plpgsql SET search_path='' AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
-  IF NEW.purchase_offer_id IS NOT NULL AND NEW.purchase_offer_id IS DISTINCT FROM OLD.purchase_offer_id AND
+  IF EXISTS (SELECT 1 FROM hocalist.meetup_safety_rollout WHERE singleton AND require_vehicles) AND
+     NEW.purchase_offer_id IS NOT NULL AND NEW.purchase_offer_id IS DISTINCT FROM OLD.purchase_offer_id AND
      NOT EXISTS(SELECT 1 FROM hocalist.meetup_vehicle_details WHERE user_id=NEW.buyer_user_id) THEN
     RAISE EXCEPTION 'vehicle_details_required' USING ERRCODE='P0001';
   END IF;
@@ -67,9 +84,10 @@ CREATE TRIGGER require_buyer_vehicle_for_offer BEFORE UPDATE OF purchase_offer_i
 FOR EACH ROW EXECUTE FUNCTION hocalist.require_buyer_vehicle_for_offer();
 
 CREATE FUNCTION hocalist.require_seller_vehicle_for_message() RETURNS trigger
-LANGUAGE plpgsql SET search_path='' AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
-  IF NEW.kind IN ('text','attachment') AND EXISTS (
+  IF EXISTS (SELECT 1 FROM hocalist.meetup_safety_rollout WHERE singleton AND require_vehicles) AND
+     NEW.kind IN ('text','attachment') AND EXISTS (
     SELECT 1 FROM hocalist.conversation_members
     WHERE conversation_id=NEW.conversation_id AND user_id=NEW.sender_user_id AND role='seller'
       AND profile_id=NEW.sender_profile_id AND revoked_at IS NULL
@@ -103,7 +121,7 @@ $$;
 
 CREATE FUNCTION hocalist.meetup_share_allowed(p_meeting uuid,p_owner uuid)
 RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
-  SELECT hocalist.meetup_participant_allowed(p_meeting,p_owner)
+  SELECT hocalist.meetup_sharing_available(p_owner) AND hocalist.meetup_participant_allowed(p_meeting,p_owner)
     AND EXISTS(
       SELECT 1 FROM hocalist.meetings m
       JOIN hocalist.meeting_schedule_revisions r ON r.id=m.accepted_revision_id
@@ -115,7 +133,8 @@ $$;
 CREATE FUNCTION hocalist.meetup_share_link_allowed(p_meeting uuid,p_owner uuid,p_live boolean)
 RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
   SELECT hocalist.meetup_share_allowed(p_meeting,p_owner)
-    OR (p_live AND hocalist.meetup_participant_allowed(p_meeting,p_owner) AND EXISTS (
+    OR (p_live AND hocalist.meetup_sharing_available(p_owner)
+      AND hocalist.meetup_participant_allowed(p_meeting,p_owner) AND EXISTS (
       SELECT 1 FROM hocalist.sale_confirmations c
       WHERE c.meeting_id=p_meeting AND c.confirmed_at + interval '10 hours' > now()
     ))
@@ -129,7 +148,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   JOIN hocalist.meeting_schedule_revisions r ON r.id=m.accepted_revision_id
   JOIN hocalist.meetup_vehicle_details v ON v.user_id=CASE
     WHEN auth.uid()=m.buyer_user_id THEN m.seller_user_id ELSE m.buyer_user_id END
-  WHERE m.id=p_meeting AND hocalist.meetup_participant_allowed(m.id,auth.uid())
+  WHERE m.id=p_meeting AND hocalist.meetup_sharing_available(auth.uid())
+    AND hocalist.meetup_participant_allowed(m.id,auth.uid())
     AND r.schedule_date=(now() AT TIME ZONE r.schedule_timezone)::date
 $$;
 
@@ -244,6 +264,7 @@ CREATE TRIGGER clear_completed_meetup_shares AFTER INSERT ON hocalist.sale_confi
 FOR EACH ROW EXECUTE FUNCTION hocalist.clear_ended_meetup_shares();
 
 REVOKE ALL ON FUNCTION hocalist.meetup_vehicle_details_get(),
+  hocalist.meetup_sharing_available(uuid),
   hocalist.meetup_vehicle_details_save(text,text,text,boolean,boolean),
   hocalist.require_buyer_vehicle_for_offer(),hocalist.require_seller_vehicle_for_message(),
   hocalist.meetup_participant_allowed(uuid,uuid),hocalist.meetup_share_allowed(uuid,uuid),
