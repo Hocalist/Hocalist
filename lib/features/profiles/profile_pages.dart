@@ -88,7 +88,7 @@ class ProfileOverviewPage extends StatelessWidget {
         if (menuBuilder != null) menuBuilder!(onEdit, onVisibility, onCategories),
         if (onVehicle != null)
           ProfileActionRow(icon: Icons.directions_car_outlined, title: 'Vehicle details',
-            subtitle: 'Color, make, model and sharing permissions', onTap: onVehicle),
+            subtitle: 'Color, make, model and year', onTap: onVehicle),
         if (onLiveMeetupShares != null)
           ProfileActionRow(icon: Icons.location_on_outlined, title: 'Live meetup sharing',
             subtitle: 'Check or stop an active location link', onTap: onLiveMeetupShares),

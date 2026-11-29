@@ -32,7 +32,7 @@ class MeetupSafety {
   }
 
   Future<Map<String, dynamic>?> counterpartVehicle(String meeting) async {
-    final data = await _rpc('meetup_counterpart_vehicle', {
+    final data = await _rpc('meetup_counterpart_vehicle_info', {
       'p_meeting': meeting,
     });
     return data == null ? null : Map<String, dynamic>.from(data as Map);
@@ -49,15 +49,13 @@ class MeetupSafety {
     required String color,
     required String make,
     required String model,
-    required bool shareVehicle,
-    required bool shareProfile,
+    required int modelYear,
   }) async {
-    await _rpc('meetup_vehicle_details_save', {
+    await _rpc('meetup_vehicle_details_save_with_year', {
       'p_color': color,
       'p_make': make,
       'p_model': model,
-      'p_share_vehicle': shareVehicle,
-      'p_share_profile': shareProfile,
+      'p_model_year': modelYear,
     });
   }
 
@@ -242,9 +240,8 @@ class _MeetupVehicleFormState extends State<MeetupVehicleForm> {
   final _color = TextEditingController();
   final _make = TextEditingController();
   final _model = TextEditingController();
+  final _year = TextEditingController();
   late final String? _editorUser;
-  bool _allowCar = false;
-  bool _allowProfile = false;
   bool _busy = true;
   bool _loaded = false;
   String? _message;
@@ -270,8 +267,7 @@ class _MeetupVehicleFormState extends State<MeetupVehicleForm> {
       _color.text = data?['color'] as String? ?? '';
       _make.text = data?['make'] as String? ?? '';
       _model.text = data?['model'] as String? ?? '';
-      _allowCar = data?['share_vehicle'] == true;
-      _allowProfile = data?['share_profile'] == true;
+      _year.text = data?['model_year']?.toString() ?? '';
       _loaded = true;
     } catch (_) {
       _message = 'Vehicle details couldn’t be loaded.';
@@ -298,8 +294,7 @@ class _MeetupVehicleFormState extends State<MeetupVehicleForm> {
         color: _color.text.trim(),
         make: _make.text.trim(),
         model: _model.text.trim(),
-        shareVehicle: _allowCar,
-        shareProfile: _allowProfile,
+        modelYear: int.parse(_year.text),
       );
       if (!mounted) return;
       if (!widget.embedded) {
@@ -323,6 +318,7 @@ class _MeetupVehicleFormState extends State<MeetupVehicleForm> {
     _color.dispose();
     _make.dispose();
     _model.dispose();
+    _year.dispose();
     super.dispose();
   }
 
@@ -351,30 +347,41 @@ class _MeetupVehicleFormState extends State<MeetupVehicleForm> {
           if (widget.requiredFor case final action?)
             Text('Add your vehicle details before you $action.'),
           if (_loaded) ...[
+            const SizedBox(height: 16),
             field('Color', _color, 40),
+            const SizedBox(height: 12),
             field('Make', _make, 60),
+            const SizedBox(height: 12),
             field('Model', _model, 60),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Include my vehicle in shared meetup links'),
-              subtitle: const Text(
-                'Your meetup partner can see your car details in Manage on meetup day.',
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _year,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              maxLength: 4,
+              decoration: const InputDecoration(
+                labelText: 'Year',
+                counterText: '',
               ),
-              value: _allowCar,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _allowCar = value),
+              validator: (value) {
+                final year = int.tryParse(value ?? '');
+                if (year == null ||
+                    year < 1886 ||
+                    year > DateTime.now().year + 2) {
+                  return 'Enter a valid four-digit model year.';
+                }
+                return null;
+              },
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Allow my profile name and photo in meetup shares',
-              ),
-              value: _allowProfile,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _allowProfile = value),
+            const SizedBox(height: 16),
+            Text(
+              'For both people’s safety, check that the person and vehicle '
+              'that arrive match the Hocalist profile and vehicle details. '
+              'If either doesn’t match, don’t go ahead with the meetup.',
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
+            const SizedBox(height: 16),
             FilledButton(
               onPressed: _busy ? null : _save,
               child: const Text('Save vehicle details'),
@@ -447,7 +454,12 @@ class _MeetupCounterpartVehicleState extends State<MeetupCounterpartVehicle> {
         leading: const Icon(Icons.directions_car_outlined),
         title: Text(label),
         subtitle: Text(
-          '${vehicle['color']} ${vehicle['make']} ${vehicle['model']}',
+          [
+            vehicle['color'],
+            vehicle['model_year'],
+            vehicle['make'],
+            vehicle['model'],
+          ].nonNulls.join(' '),
         ),
       );
     },

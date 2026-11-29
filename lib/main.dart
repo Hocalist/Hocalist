@@ -2335,7 +2335,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     if (safety == null) return true;
     final user = widget.accountSession?.userId;
     try {
-      final hasVehicle = await safety.vehicle() != null;
+      final hasVehicle = (await safety.vehicle())?['model_year'] is int;
       if (!mounted || user != widget.accountSession?.userId) return false;
       if (hasVehicle) return true;
       final host = appNavigatorKey.currentContext;
