@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        WebsiteApkUpdates(this).register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hocalist/meetup_sharing")
             .setMethodCallHandler { call, result ->
                 val link = call.arguments as? String

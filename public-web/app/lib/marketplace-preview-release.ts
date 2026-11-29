@@ -6,6 +6,7 @@ const releaseAsset = {
 } as const;
 
 export const marketplacePreviewRelease = {
+  build: 4040,
   date: '29 November 2026',
   version: '1.0.0',
   sourceCommit: 'd297ce4ef035af93d164d3197729cd1b4182f5c0',

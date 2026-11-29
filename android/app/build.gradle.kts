@@ -58,6 +58,9 @@ android {
     namespace = "com.hocalist.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+    if (System.getenv("HOCALIST_WEBSITE_UPDATES") == "true") {
+        sourceSets.getByName("release").manifest.srcFile("src/websiteUpdates/AndroidManifest.xml")
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

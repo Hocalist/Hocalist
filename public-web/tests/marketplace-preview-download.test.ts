@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { GET } from '../app/download/android-preview/route';
+import { GET as latest } from '../app/download/android-preview/latest/route';
 import { GET as regularDownload } from '../app/download/android/route';
 import { marketplacePreviewRelease as preview } from '../app/lib/marketplace-preview-release';
 import { androidTestRelease } from '../app/lib/android-test-release';
@@ -26,4 +27,19 @@ test('preview assets are complete, versioned and separate from the regular downl
     assert.notEqual(asset.assetUrl, androidTestRelease.assetUrl);
   }
   assert.equal(regularDownload().headers.get('Location'), androidTestRelease.assetUrl);
+});
+
+test('the update check advertises the same signed APK as both website download routes', async () => {
+  const response = latest();
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await response.json(), {
+    build: preview.build,
+    bytes: preview.arm64.bytes,
+    sha256: preview.arm64.sha256,
+  });
+  for (const asset of [preview.arm64, preview.arm32]) {
+    assert.equal(asset.bytes, preview.arm64.bytes);
+    assert.equal(asset.sha256, preview.arm64.sha256);
+    assert.ok(asset.assetUrl.endsWith(`/marketplace-preview-${preview.build}/Hocalist-Android-Preview-${preview.build}.apk`));
+  }
 });

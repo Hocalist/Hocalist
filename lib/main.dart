@@ -18,6 +18,7 @@ import 'data/phase2/accounts/saved_places_backend.dart';
 import 'features/approved/saved_places_sheet.dart';
 import 'platform/android_plugin_configuration.dart';
 import 'features/commercial/competing_offers_panel.dart';
+import 'features/updates/android_update_notice.dart';
 import 'package:hocalist/components/hocalist_loading_indicator.dart';
 import 'domain/phase2/account_contacts.dart';
 import 'dart:async';
@@ -235,6 +236,7 @@ class _GuestShell extends StatefulWidget {
 
 class _GuestShellState extends State<_GuestShell> {
   final store = const _LocalSessionStore();
+  final _navigator = GlobalKey<NavigatorState>();
   AccessibilityPreferences preferences = AccessibilityPreferences.defaults;
 
   @override
@@ -252,7 +254,11 @@ class _GuestShellState extends State<_GuestShell> {
     theme: HocalistTheme.lightFor(preferences),
     darkTheme: HocalistTheme.darkFor(preferences),
     themeMode: ThemeMode.light,
-    builder: (context, child) => _hocalistTextScale(context, child, preferences),
+    navigatorKey: _navigator,
+    builder: (context, child) => AndroidUpdateNotice(
+      navigatorKey: _navigator,
+      child: _hocalistTextScale(context, child, preferences),
+    ),
     home: widget.child,
     routes: {
       '/accessibility': (screen) => Scaffold(body: SafeArea(child: AccessibilityPage(
@@ -6255,9 +6261,13 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             )),
           ),
         );
-        if (widget.accountSession == null) return scaled;
-        return CallInvitationListener(
+        final withUpdates = AndroidUpdateNotice(
+          navigatorKey: appNavigatorKey,
           child: scaled,
+        );
+        if (widget.accountSession == null) return withUpdates;
+        return CallInvitationListener(
+          child: withUpdates,
           canOpen: () => !_callOpen,
           onIncoming: (id, conversation) async {
             if (_callOpen) return;
