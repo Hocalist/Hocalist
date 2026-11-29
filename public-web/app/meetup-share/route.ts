@@ -14,10 +14,7 @@ export function GET() {
 <title>Shared meetup | Hocalist</title><link rel="stylesheet" href="/meetup-viewer.css">
 <script defer src="/meetup-viewer.js"></script></head><body><main>
 <h1>Shared meetup</h1>
-<form id="access"><label for="code">Enter the access code from the person who shared this link.</label>
-<input id="code" type="text" required maxlength="12" autocapitalize="off" autocomplete="off" spellcheck="false">
-<button type="submit">View meetup</button></form>
-<p id="status" role="status"></p>
+<p id="status" role="status">Opening meetup…</p>
 <section id="details" hidden>
 <p id="time"></p><p id="place"></p>
 <img id="photo" width="64" height="64" alt="" hidden>
@@ -33,13 +30,12 @@ export async function POST(request: Request) {
   const length = Number(request.headers.get('Content-Length'));
   if (!Number.isInteger(length) || length < 1 || length > 512) return rejected(400);
   try {
-    const {token, code, photo} = await request.json();
-    if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token) ||
-        typeof code !== 'string' || !/^[0-9a-f]{12}$/.test(code)) return rejected(404);
+    const {token, photo} = await request.json();
+    if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return rejected(404);
     const upstream = await fetch(functionsBase(config) + '/hocalist-meetup-share', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', apikey: config.anonKey},
-      body: JSON.stringify({token, code, photo: photo === true}),
+      body: JSON.stringify({token, photo: photo === true}),
       cache: 'no-store',
       signal: AbortSignal.timeout(10000),
     });

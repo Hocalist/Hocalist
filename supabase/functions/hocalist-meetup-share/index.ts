@@ -10,13 +10,12 @@ Deno.serve(async (request) => {
   try {
     const length = Number(request.headers.get('Content-Length'));
     if (!Number.isInteger(length) || length < 1 || length > 512) return unavailable();
-    const {token, code, photo} = await request.json();
-    if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token) ||
-        typeof code !== 'string' || !/^[0-9a-f]{12}$/.test(code)) return unavailable();
+    const {token, photo} = await request.json();
+    if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return unavailable();
     const headers = {apikey: service, Authorization: 'Bearer ' + service};
     const validation = await fetch(project + '/rest/v1/rpc/meetup_share_view', {
       method: 'POST', headers: {...headers, 'Content-Type': 'application/json', 'Content-Profile': 'hocalist'},
-      body: JSON.stringify({p_token: token, p_code: code}), signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({p_token: token}), signal: AbortSignal.timeout(8000),
     });
     if (!validation.ok) {
       await validation.body?.cancel();

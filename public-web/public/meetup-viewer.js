@@ -1,17 +1,12 @@
 (() => {
   const token = location.hash.slice(1);
-  history.replaceState(null, '', location.pathname);
   const element = (id) => document.getElementById(id);
-  const form = element('access');
-  const codeInput = element('code');
   const status = element('status');
   const panel = element('details');
   const map = element('map');
   const photo = element('photo');
   let photoUrl;
   let timer;
-  let accessCode;
-  let loaded = false;
 
   const clearPhoto = () => {
     photo.hidden = true;
@@ -34,7 +29,7 @@
     return fetch(location.pathname, {
       method: 'POST', cache: 'no-store', referrerPolicy: 'no-referrer',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({token, code: accessCode, photo: photoOnly}),
+      body: JSON.stringify({token, photo: photoOnly}),
       signal: AbortSignal.timeout(12000),
     });
   }
@@ -44,16 +39,12 @@
       const response = await get();
       if (response.status === 404) {
         clearDetails();
-        status.textContent = loaded ? 'This meetup share has ended.' : 'This link or access code is unavailable.';
-        form.hidden = loaded;
+        status.textContent = 'This meetup link is unavailable or has expired.';
         return;
       }
       if (!response.ok) throw Error('unavailable');
       const info = await response.json();
-      form.hidden = true;
-      codeInput.value = '';
       status.textContent = '';
-      loaded = true;
       panel.hidden = false;
       element('time').textContent = 'Meetup time · ' + new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium', timeStyle: 'short', timeZone: info.timezone,
@@ -89,33 +80,24 @@
     } catch {
       clearDetails();
       status.textContent = 'The connection was interrupted.';
-      if (loaded) timer = setTimeout(refresh, 15000);
-      else form.hidden = false;
+      timer = setTimeout(refresh, 15000);
     }
   }
 
   if (!/^[0-9a-f]{64}$/.test(token)) {
-    form.hidden = true;
     status.textContent = 'Open the original meetup link to continue.';
     return;
   }
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const code = codeInput.value.trim().toLowerCase();
-    if (!/^[0-9a-f]{12}$/.test(code)) {
-      status.textContent = 'Enter the 12-character access code.';
-      return;
-    }
-    accessCode = code;
-    const button = form.querySelector('button');
-    button.disabled = true;
-    clearTimeout(timer);
-    await refresh();
-    button.disabled = false;
-  });
+  refresh();
   addEventListener('pagehide', () => {
     clearTimeout(timer);
     clearDetails();
+  });
+  addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      clearTimeout(timer);
+      refresh();
+    }
   });
 })();

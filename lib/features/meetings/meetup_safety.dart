@@ -411,13 +411,12 @@ class _MeetupSharingPanelState extends State<_MeetupSharingPanel> {
   Widget build(BuildContext context) {
     final share = _share;
     final token = share?['token'] as String?;
-    final code = share?['code'] as String?;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Share meetup', style: Theme.of(context).textTheme.titleLarge),
         const Text(
-          'The link shows the meetup time and place, plus the other person’s profile or vehicle details when they allow it. It ends after two hours or when the meetup ends.',
+          'Anyone with this link can view the meetup and any location you share. Send it only to someone you trust. The link ends after two hours or when the meetup ends.',
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -442,7 +441,7 @@ class _MeetupSharingPanelState extends State<_MeetupSharingPanel> {
               _active ? 'Replace current share' : 'Create private link',
             ),
           ),
-        if (token != null && code != null) ...[
+        if (token != null)
           FilledButton.icon(
             icon: const Icon(Icons.share_outlined),
             label: const Text('Send private link'),
@@ -461,17 +460,6 @@ class _MeetupSharingPanelState extends State<_MeetupSharingPanel> {
                     }
                   }),
           ),
-          OutlinedButton(
-            onPressed: _busy
-                ? null
-                : () => _run(() async {
-                    await Clipboard.setData(ClipboardData(text: code));
-                    _message =
-                        'Access code copied. Send it separately from the link.';
-                  }),
-            child: const Text('Copy access code'),
-          ),
-        ],
         if (_active)
           TextButton(
             onPressed: _busy

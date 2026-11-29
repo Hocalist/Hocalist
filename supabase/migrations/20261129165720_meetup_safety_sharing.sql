@@ -13,7 +13,6 @@ CREATE TABLE hocalist.meetup_safety_shares (
   owner_id uuid NOT NULL REFERENCES hocalist.profiles(id) ON DELETE CASCADE,
   revision_id uuid NOT NULL REFERENCES hocalist.meeting_schedule_revisions(id) ON DELETE CASCADE,
   link_hash bytea NOT NULL UNIQUE,
-  access_hash bytea NOT NULL,
   expires_at timestamptz NOT NULL,
   live_location boolean NOT NULL DEFAULT false,
   latitude double precision CHECK (latitude BETWEEN -90 AND 90),
@@ -111,7 +110,6 @@ DECLARE
   accepted uuid;
   next_midnight timestamptz;
   token text:=encode(extensions.gen_random_bytes(32),'hex');
-  code text:=encode(extensions.gen_random_bytes(6),'hex');
   share hocalist.meetup_safety_shares%ROWTYPE;
 BEGIN
   SELECT m.accepted_revision_id,((r.schedule_date+1)::timestamp AT TIME ZONE r.schedule_timezone)
@@ -122,14 +120,14 @@ BEGIN
   IF NOT FOUND OR NOT hocalist.meetup_share_allowed(p_meeting,actor) THEN
     RAISE EXCEPTION 'meetup_share_unavailable' USING ERRCODE='42501';
   END IF;
-  INSERT INTO hocalist.meetup_safety_shares(meeting_id,owner_id,revision_id,link_hash,access_hash,expires_at,live_location)
-  VALUES(p_meeting,actor,accepted,sha256(convert_to(token,'UTF8')),sha256(convert_to(code,'UTF8')),
+  INSERT INTO hocalist.meetup_safety_shares(meeting_id,owner_id,revision_id,link_hash,expires_at,live_location)
+  VALUES(p_meeting,actor,accepted,sha256(convert_to(token,'UTF8')),
     least(now()+interval '2 hours',next_midnight),coalesce(p_live,false))
   ON CONFLICT (meeting_id,owner_id) DO UPDATE SET
-    id=excluded.id,revision_id=excluded.revision_id,link_hash=excluded.link_hash,access_hash=excluded.access_hash,
+    id=excluded.id,revision_id=excluded.revision_id,link_hash=excluded.link_hash,
     expires_at=excluded.expires_at,live_location=excluded.live_location,latitude=null,longitude=null,located_at=null
   RETURNING * INTO share;
-  RETURN jsonb_build_object('id',share.id,'token',token,'code',code,'expires_at',share.expires_at);
+  RETURN jsonb_build_object('id',share.id,'token',token,'expires_at',share.expires_at);
 END $$;
 
 CREATE FUNCTION hocalist.meetup_share_position(p_id uuid,p_lat double precision,p_lon double precision)
@@ -160,7 +158,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   )
 $$;
 
-CREATE FUNCTION hocalist.meetup_share_view(p_token text,p_code text) RETURNS jsonb
+CREATE FUNCTION hocalist.meetup_share_view(p_token text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   SELECT jsonb_strip_nulls(jsonb_build_object(
     'time',r.schedule_instant,'timezone',r.schedule_timezone,'place',coalesce(r.place_label,r.place_address),
@@ -181,8 +179,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
      OR (s.owner_id=m.seller_user_id AND peer.user_id=m.buyer_user_id AND peer.role='buyer'))
   LEFT JOIN hocalist.role_profiles rp ON rp.membership_id=peer.id
   LEFT JOIN hocalist.meetup_vehicle_details v ON v.user_id=peer.user_id
-  WHERE p_token ~ '^[0-9a-f]{64}$' AND p_code ~ '^[0-9a-f]{12}$'
-    AND s.link_hash=sha256(convert_to(p_token,'UTF8')) AND s.access_hash=sha256(convert_to(p_code,'UTF8'))
+  WHERE p_token ~ '^[0-9a-f]{64}$' AND s.link_hash=sha256(convert_to(p_token,'UTF8'))
     AND s.expires_at>now() AND hocalist.meetup_share_allowed(s.meeting_id,s.owner_id)
 $$;
 
@@ -206,14 +203,14 @@ REVOKE ALL ON FUNCTION hocalist.meetup_vehicle_details_get(),
   hocalist.require_buyer_vehicle_for_offer(),hocalist.require_seller_vehicle_for_message(),
   hocalist.meetup_share_allowed(uuid,uuid),hocalist.meetup_share_create(uuid,boolean),
   hocalist.meetup_share_position(uuid,double precision,double precision),
-  hocalist.meetup_share_stop(uuid),hocalist.meetup_share_active(uuid),hocalist.meetup_share_view(text,text),
+  hocalist.meetup_share_stop(uuid),hocalist.meetup_share_active(uuid),hocalist.meetup_share_view(text),
   hocalist.clear_ended_meetup_shares() FROM PUBLIC,anon,authenticated,service_role;
 
 GRANT EXECUTE ON FUNCTION hocalist.meetup_vehicle_details_get(),
   hocalist.meetup_vehicle_details_save(text,text,text,boolean,boolean),
   hocalist.meetup_share_create(uuid,boolean),hocalist.meetup_share_position(uuid,double precision,double precision),
   hocalist.meetup_share_stop(uuid),hocalist.meetup_share_active(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION hocalist.meetup_share_view(text,text) TO service_role;
+GRANT EXECUTE ON FUNCTION hocalist.meetup_share_view(text) TO service_role;
 
 DO $$
 BEGIN
