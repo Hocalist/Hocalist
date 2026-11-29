@@ -26,15 +26,17 @@ export function GET() {
 export async function POST(request: Request) {
   const rejected = (status: number) => new Response(null, {status, headers});
   const config = siteConfig();
-  if (!config) return rejected(503);
+  const previewEdge = process.env.VERCEL_ENV === 'preview' ? process.env.HOCALIST_MEETUP_PREVIEW_EDGE_URL : undefined;
+  const endpoint = previewEdge ?? (config ? functionsBase(config) + '/hocalist-meetup-share' : undefined);
+  if (!endpoint) return rejected(503);
   const length = Number(request.headers.get('Content-Length'));
   if (!Number.isInteger(length) || length < 1 || length > 512) return rejected(400);
   try {
     const {token, photo} = await request.json();
     if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return rejected(404);
-    const upstream = await fetch(functionsBase(config) + '/hocalist-meetup-share', {
+    const upstream = await fetch(endpoint, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', apikey: config.anonKey},
+      headers: {'Content-Type': 'application/json', ...(config && !previewEdge ? {apikey: config.anonKey} : {})},
       body: JSON.stringify({token, photo: photo === true}),
       cache: 'no-store',
       signal: AbortSignal.timeout(10000),
