@@ -1,5 +1,5 @@
 // Server only. Deliberately independent of Flutter and the shared project's other apps.
-import { billingEnvironment, sharedBillingAccount } from "./stripe-test-project.ts";
+import { billingEnvironment, sharedBillingAccount, sharedProject } from "./stripe-test-project.ts";
 export { sharedProject as PROJECT, sharedBillingAccount as ACCOUNT } from "./stripe-test-project.ts";
 export type ObjectMap = Record<string, unknown>;
 export function object(value: unknown): ObjectMap {
@@ -34,14 +34,23 @@ export class BillingError extends Error {
   }
 }
 export function backend(account = Deno.env.get("HOCALIST_SELLER_TEST_ACCOUNT_ID")) {
-  const verifiedEmails = new WeakMap<Request, string>();
-  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const configuration = billingEnvironment(Deno.env.get("SUPABASE_URL"), account);
   const key = Deno.env.get(configuration.keyName) ?? "";
-  if (
-    !service ||
-    !/^(sk|rk)_test_/.test(key)
-  ) throw new Error("configuration_unavailable");
+  if (!/^(sk|rk)_test_/.test(key)) throw new Error("configuration_unavailable");
+  return createBillingTransport(configuration, key, false);
+}
+
+export function liveBackend() {
+  const project = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("HOCALIST_STRIPE_LIVE_BILLING_KEY") ?? "";
+  if (project !== sharedProject || !key.startsWith("rk_live_")) throw new Error("configuration_unavailable");
+  return createBillingTransport({ project, account: sharedBillingAccount }, key, true);
+}
+
+function createBillingTransport(configuration: { project: string; account: string }, key: string, liveMode: boolean) {
+  const verifiedEmails = new WeakMap<Request, string>();
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!service) throw new Error("configuration_unavailable");
   return {
     account: configuration.account,
     async user(request: Request): Promise<string> {
@@ -122,6 +131,7 @@ export function backend(account = Deno.env.get("HOCALIST_SELLER_TEST_ACCOUNT_ID"
         headers: {
           Authorization: `Bearer ${key}`,
           "Stripe-Version": "2022-08-01",
+          ...(liveMode ? { "Stripe-Account": configuration.account } : {}),
           ...(params
             ? { "Content-Type": "application/x-www-form-urlencoded" }
             : {}),
@@ -132,7 +142,7 @@ export function backend(account = Deno.env.get("HOCALIST_SELLER_TEST_ACCOUNT_ID"
       });
       if (!response.ok) throw new Error("provider_unavailable");
       const result = object(await response.json());
-      if (result.livemode === true) throw new Error("review_required");
+      if (typeof result.livemode === "boolean" && result.livemode !== liveMode) throw new Error("review_required");
       return result;
     },
   };
@@ -140,6 +150,18 @@ export function backend(account = Deno.env.get("HOCALIST_SELLER_TEST_ACCOUNT_ID"
 export type Backend = Omit<ReturnType<typeof backend>, "account"> & { account?: string };
 export async function assertAccount(api: Backend): Promise<void> {
   if ((await api.stripe("account")).id !== (api.account ?? sharedBillingAccount)) {
+    throw new Error("configuration_unavailable");
+  }
+}
+
+export const hocalistLiveAccountPrice = "price_1UgaiSDmHEV44E5YuX4z9gD7";
+
+export async function assertLiveAccount(api: Backend): Promise<void> {
+  if (api.account !== sharedBillingAccount) throw new Error("configuration_unavailable");
+  // The live transport addresses this exact Stripe account. Reading its known
+  // live price verifies the binding with the key's existing Prices permission.
+  const price = await api.stripe(`prices/${hocalistLiveAccountPrice}`);
+  if (price.id !== hocalistLiveAccountPrice || price.livemode !== true) {
     throw new Error("configuration_unavailable");
   }
 }

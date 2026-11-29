@@ -38,6 +38,7 @@ export async function snapshot(
   api: Backend,
   customer: string,
   context: ObjectMap,
+  liveMode = false,
 ): Promise<ObjectMap | null> {
   const subscriptions = rows(
     await api.stripe(
@@ -53,12 +54,13 @@ export async function snapshot(
   const selected = current[0] ??
     subscriptions.sort((a, b) => Number(b.created) - Number(a.created))[0];
   if (!selected) return null;
-  if (selected.livemode !== false || id(selected.customer) !== customer) {
+  if (selected.livemode !== liveMode || id(selected.customer) !== customer) {
     throw new Error("review_required");
   }
   const metadata = object(selected.metadata);
   if (
     metadata.app !== "hocalist" ||
+    (liveMode && metadata.billing_mode !== 'live') ||
     metadata.membership_id !== context.membership_id
   ) throw new Error("review_required");
   const checkouts = (context.checkouts as unknown[]).map(object);
@@ -105,7 +107,7 @@ export async function snapshot(
       line.proration === false
     );
     if (
-      invoice.livemode !== false || id(invoice.customer) !== customer ||
+      invoice.livemode !== liveMode || id(invoice.customer) !== customer ||
       id(invoice.subscription) !== selected.id
     ) throw new Error("review_required");
     if (
@@ -140,7 +142,7 @@ export async function snapshot(
         Number.isSafeInteger(periodEnd) && periodEnd * 1000 > Date.now()) {
       const history = rows(await api.stripe(`invoices?subscription=${encodeURIComponent(String(selected.id))}&status=paid&limit=100`));
       const catalogue = (Array.isArray(context.price_options) ? context.price_options : []).map(object);
-      const funded = history.some((paid) => paid.livemode === false && id(paid.customer) === customer &&
+      const funded = history.some((paid) => paid.livemode === liveMode && id(paid.customer) === customer &&
         id(paid.subscription) === selected.id && paid.status === 'paid' && paid.paid === true &&
         paid.currency === 'usd' && typeof paid.amount_paid === 'number' &&
         rows(paid.lines).some((line) => {
