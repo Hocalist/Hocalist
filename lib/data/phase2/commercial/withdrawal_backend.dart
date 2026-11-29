@@ -73,6 +73,7 @@ class WithdrawalStatusView {
     required this.emailVerified,
     required this.phoneVerified,
     required this.requests,
+    this.requestsAllowed = true,
   });
 
   final int minimumMinor;
@@ -85,6 +86,7 @@ class WithdrawalStatusView {
   final bool emailVerified;
   final bool phoneVerified;
   final List<WithdrawalRequestView> requests;
+  final bool requestsAllowed;
 
   bool get contactVerified => emailVerified && phoneVerified;
 
@@ -106,12 +108,21 @@ abstract interface class WithdrawalBackend {
 }
 
 class Phase2WithdrawalBackend implements WithdrawalBackend {
-  Phase2WithdrawalBackend({required this.rpc, required this.identity});
+  Phase2WithdrawalBackend({
+    required this.rpc,
+    required this.identity,
+    this.pilot = false,
+  });
 
   static const String schema = 'hocalist';
   static const String statusFunction = 'withdrawal_status';
+  static const String pilotStatusFunction = 'withdrawal_pilot_status';
   static const String requestFunction = 'withdrawal_request';
-  static const Set<String> allowedFunctions = {statusFunction, requestFunction};
+  static const Set<String> allowedFunctions = {
+    statusFunction,
+    pilotStatusFunction,
+    requestFunction,
+  };
 
   final Future<Map<String, Object?>> Function(
     String function,
@@ -119,10 +130,11 @@ class Phase2WithdrawalBackend implements WithdrawalBackend {
   )
   rpc;
   final String? Function() identity;
+  final bool pilot;
 
   @override
   Future<WithdrawalStatusView> loadStatus() async {
-    final data = await _call(statusFunction, const {});
+    final data = await _call(pilot ? pilotStatusFunction : statusFunction, const {});
     final minimum = data['minimum_minor'];
     final fee = data['fee_minor'];
     final earned = data['earned_minor'];
@@ -161,6 +173,7 @@ class Phase2WithdrawalBackend implements WithdrawalBackend {
       emailVerified: email,
       phoneVerified: phone,
       requests: List.unmodifiable(requests),
+      requestsAllowed: !pilot || data['requests_allowed'] == true,
     );
   }
 
@@ -243,6 +256,12 @@ class Phase2WithdrawalBackend implements WithdrawalBackend {
       }
       return data;
     } on WithdrawalRpcException catch (error) {
+      if (error.code == '42501' &&
+          error.message.contains('withdrawal_pilot_access_required')) {
+        throw const WithdrawalUnavailableException(
+          'Withdrawals are limited to approved pilot buyers.',
+        );
+      }
       if (error.code == 'P0001' &&
           error.message.contains('contact_verification_required')) {
         throw const WithdrawalUnavailableException(
@@ -278,6 +297,7 @@ class Phase2WithdrawalBackend implements WithdrawalBackend {
 /// Set true only after the reviewed upgrade bundle is applied and provider
 /// execution is approved. Payout provider eligibility stays a coordinator gate.
 const bool kWithdrawalsEnabled = bool.fromEnvironment('HOCALIST_REWARD_PAYOUT_SANDBOX');
+const bool kWithdrawalPilotBuild = bool.fromEnvironment('HOCALIST_BUYER_WITHDRAWAL_PILOT_UI');
 
 /// Status reads do not enable withdrawal requests or provider execution.
 const bool kWithdrawalReadsEnabled = bool.fromEnvironment(
@@ -294,12 +314,13 @@ createConfiguredWithdrawalStatusLoader({
 }
 
 WithdrawalBackend? createConfiguredWithdrawalBackend({
-  bool enabled = kWithdrawalsEnabled,
+  bool enabled = kWithdrawalsEnabled || kWithdrawalPilotBuild,
 }) {
   if (!enabled) return null;
   try {
     final client = Supabase.instance.client;
     return Phase2WithdrawalBackend(
+      pilot: kWithdrawalPilotBuild,
       identity: () => client.auth.currentUser?.id,
       rpc: (function, params) async {
         try {

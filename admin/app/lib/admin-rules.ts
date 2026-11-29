@@ -16,6 +16,7 @@ export const ADMIN_RPC_ALLOWLIST = new Set([
   "admin_finance_save_month",
   "admin_reporting_cohort",
   "admin_support_evidence",
+  "admin_chat_report_evidence",
   "support_command",
   "admin_report_credit_targets",
   "admin_report_credit_return",

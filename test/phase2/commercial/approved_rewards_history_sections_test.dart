@@ -159,7 +159,7 @@ void main() {
           find.byKey(const ValueKey('approved-rewards-pending')),
         );
         expect(pending.data, r'$0.45');
-        expect(find.text(r'Available to withdraw: $0.15'), findsOneWidget);
+        expect(find.textContaining('Available to withdraw'), findsNothing);
         expect(
           find.byKey(const ValueKey('approved-rewards-estimate-explanation')),
           findsOneWidget,

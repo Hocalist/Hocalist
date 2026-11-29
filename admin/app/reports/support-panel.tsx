@@ -5,6 +5,7 @@ import { AdminIntent } from '../lib/admin-intent';
 import {WorkspaceDrawer} from '../workspace-drawer';
 import {ReportCreditReturns} from './credit-returns';
 import {CaseScreenshots} from './case-screenshots';
+import {ReportedChatEvidence} from './reported-chat-evidence';
 type Case = {id:string;reason:string;body:string;status:string;response:string|null;revision:number};
 export function SupportPanel(){
  const [cases,setCases]=useState<Case[]>([]),[cursor,setCursor]=useState<string|null>(null);
@@ -45,6 +46,7 @@ export function SupportPanel(){
    <label>Response to reporter<textarea required maxLength={4000} rows={5} disabled={busy||!!retry} value={response} onChange={e=>setResponse(e.target.value)}/></label>
    <div className="form-actions"><button disabled={busy||!response.trim()} className="primary">{retry?'Retry response':'Save response'}</button><button type="button" disabled={busy} onClick={()=>{intent.current.acknowledged();setRetry(null);setSelected(null);void load();}}>{retry?'Discard retry and refresh':'Cancel'}</button></div>
   </form>}
+  {selected&&<ReportedChatEvidence key={selected.id} caseId={selected.id}/>}
   {selected&&<CaseScreenshots key={`screenshots-${selected.id}`} caseId={selected.id}/>}
   {selected&&<ReportCreditReturns key={selected.id} caseId={selected.id} resolved={selected.status==='resolved'}/>}
   {error&&<p role="alert">{error}</p>}</WorkspaceDrawer>{!busy&&!cases.length&&!error&&<p>No reports submitted.</p>}

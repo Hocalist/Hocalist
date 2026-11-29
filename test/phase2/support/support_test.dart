@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hocalist/data/phase2/support/support_adapter.dart';
 import 'package:hocalist/data/phase2/marketplace/marketplace_transport.dart';
 import 'package:hocalist/features/support/support_cases_page.dart';
+import 'package:hocalist/main.dart' show AppFrame;
 import '../marketplace/support/marketplace_fakes.dart';
 
 const caseId = '10000000-0000-4000-8000-000000000001';
@@ -53,6 +54,68 @@ void main() {
     session = FakeMarketplaceSession('a');
     transport = FakeMarketplaceTransport();
     adapter = SupportAdapter(transport: transport, session: session);
+  });
+  testWidgets('a drag on a case scrolls to the full support reply', (tester) async {
+    const body = 'The reporter can read the complete case.';
+    const reply = 'Thanks for reaching out. Our support team is reviewing this case.';
+    const navigation = Key('test-bottom-navigation');
+    tester.view.physicalSize = const Size(360, 670);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    transport.handler = (call) => MarketplaceTransportData({
+      'items': call.function == 'support_list'
+          ? [
+              {
+                'id': caseId,
+                'reason': 'General support',
+                'body': body,
+                'response': reply,
+                'status': 'in_review',
+                'revision': 2,
+                'created_at': '2026-11-29T12:00:00Z',
+              },
+            ]
+          : [
+              {'code': 'general', 'label': 'General support'},
+            ],
+      'next_cursor': null,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        scrollBehavior: const PullRefreshScrollBehavior(),
+        home: Scaffold(
+          body: PullRefreshHost(
+            child: AppFrame(
+              childOwnsScroll: true,
+              child: SupportCasesPage(
+                adapter: adapter,
+                generalHelp: true,
+                onBack: () {},
+              ),
+            ),
+          ),
+          bottomNavigationBar: const SizedBox(key: navigation, height: 56),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final caseBody = find.text(body);
+    final response = find.text(reply);
+    final scroll = tester.state<ScrollableState>(
+      find.ancestor(of: caseBody, matching: find.byType(Scrollable)).first,
+    );
+    final bottom = tester.getTopLeft(find.byKey(navigation)).dy;
+    scroll.position.jumpTo(tester.getCenter(caseBody).dy - (bottom - 22));
+    await tester.pumpAndSettle();
+    expect(caseBody.hitTestable(), findsOneWidget);
+    expect(response.hitTestable(), findsNothing);
+    final beforeDrag = scroll.position.pixels;
+    await tester.dragFrom(tester.getCenter(caseBody), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(beforeDrag));
+    expect(response.hitTestable(), findsOneWidget);
+    expect(tester.getBottomRight(response).dy, lessThan(bottom));
   });
   test(
     'signed out never dispatches; replacement discards in-flight report',
@@ -110,6 +173,35 @@ void main() {
     });
     expect((await adapter.cases()).errorOrNull?.kind.name, 'malformedResponse');
   });
+  testWidgets('a buyer reports seller conduct with the selected offer reference', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    transport.handler = (call) => call.function == 'seller_conduct_report'
+        ? const MarketplaceTransportData({'id': caseId, 'status': 'open', 'revision': 1})
+        : const MarketplaceTransportData({'items': [], 'next_cursor': null});
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SupportCasesPage(
+      adapter: adapter, onBack: () {}, conversationId: 'old-text-reference', sellerOfferId: caseId,
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select report reason'));
+    await tester.pumpAndSettle();
+    expect(find.text('We could not agree on a price'), findsOneWidget);
+    final reason = find.text('Pressured me to bypass Hocalist’s purchase confirmation');
+    await tester.ensureVisible(reason);
+    await tester.tap(reason);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('supportBody')), 'Sample conduct concern.');
+    await tester.ensureVisible(find.text('Send report'));
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+    final call = transport.calls.singleWhere((call) => call.function == 'seller_conduct_report');
+    expect(call.params['p_offer'], caseId);
+    expect(call.params['p_category'], 'off_platform_evasion');
+    expect(call.params['p_body'], 'Sample conduct concern.');
+    expect(find.text('Report received'), findsOneWidget);
+  });
   test('feedback screenshots keep their case and retry identity', () async {
     transport.handler = (_) => const MarketplaceTransportData({'case_id': caseId});
     const media = '10000000-0000-4000-8000-000000000002';
@@ -120,6 +212,95 @@ void main() {
     expect(transport.calls[0].params, transport.calls[1].params);
     expect(transport.calls.first.function, 'report_evidence_attach');
     expect(transport.calls.first.params['p_input'], {'case_id': caseId, 'media_ids': [media]});
+  });
+  for (final seller in [false, true]) {
+    testWidgets('chat quick reports work without notes (seller: $seller)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      transport.handler = (call) => switch (call.function) {
+        'support_reasons' => const MarketplaceTransportData({
+          'items': [
+            {'code': 'safety', 'label': 'Unsafe interaction'},
+            {'code': 'deal', 'label': 'Deal concern'},
+          ],
+        }),
+        'support_command' || 'seller_conduct_report' => const MarketplaceTransportData({
+          'id': caseId, 'status': 'open', 'revision': 1,
+        }),
+        _ => const MarketplaceTransportData({'items': [], 'next_cursor': null}),
+      };
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SupportCasesPage(
+        adapter: adapter, onBack: () {}, conversationId: caseId,
+        sellerOfferId: seller ? null : caseId, seller: seller, fromChat: true,
+      ))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose a reason'));
+      await tester.pumpAndSettle();
+      final label = seller
+          ? 'Buyer missed a confirmed meetup'
+          : 'Offered an illegal product or service';
+      expect(find.text(seller
+          ? 'Offered an illegal product or service'
+          : 'Buyer missed a confirmed meetup'), findsNothing);
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Send report'));
+      await tester.tap(find.text('Send report'));
+      await tester.pumpAndSettle();
+      final call = transport.calls.singleWhere((call) =>
+          call.function == (seller ? 'support_command' : 'seller_conduct_report'));
+      final body = 'Reported reason: $label\n\nConversation reference: $caseId';
+      if (seller) {
+        expect(call.params['p_input'], {'reason_code':'deal', 'body':body});
+      } else {
+        expect(call.params['p_offer'], caseId);
+        expect(call.params['p_category'], 'illegal_listing');
+        expect(call.params['p_body'], body);
+      }
+      expect(find.text('Report received'), findsOneWidget);
+    });
+  }
+
+  testWidgets('Something else preserves written chat reports', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    transport.handler = (call) => switch (call.function) {
+      'support_reasons' => const MarketplaceTransportData({
+        'items': [{'code': 'deal', 'label': 'Deal concern'}],
+      }),
+      'support_command' => const MarketplaceTransportData({'id':caseId, 'status':'open', 'revision':1}),
+      _ => const MarketplaceTransportData({'items': [], 'next_cursor': null}),
+    };
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SupportCasesPage(
+      adapter: adapter, onBack: () {}, conversationId: caseId, fromChat: true,
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose a reason'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Something else'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Send report'));
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add at least 10 characters to explain what happened.'), findsOneWidget);
+    expect(transport.calls.where((call) => call.function == 'support_command'), isEmpty);
+    const notes = 'Please review what happened during this interaction.';
+    await tester.enterText(find.byKey(const Key('supportBody')), notes);
+    await tester.ensureVisible(find.text('Send report'));
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+    final call = transport.calls.singleWhere((call) => call.function == 'support_command');
+    expect(call.params['p_input'], {
+      'reason_code': 'deal',
+      'body': '$notes\n\nConversation reference: $caseId',
+    });
   });
   testWidgets(
     'validation keeps case state visible and does not claim a loading failure',
@@ -209,7 +390,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('supportAcknowledged')), findsNothing);
       expect(find.text('Retry report'), findsOneWidget);
-      expect(find.text('Report not confirmed'), findsOneWidget);
+      expect(find.text('Couldn’t verify your report'), findsOneWidget);
       expect(find.text('Support could not be loaded'), findsNothing);
       expect(find.text('No reports submitted yet.'), findsOneWidget);
       await tester.ensureVisible(find.text('Retry report'));
@@ -230,7 +411,7 @@ void main() {
         tester
             .widget<TextField>(find.byKey(const Key('supportBody')))
             .maxLength,
-        4000 - '\n\nConversation reference: $caseId'.length,
+        3700 - '\n\nConversation reference: $caseId'.length,
       );
       expect(tester.takeException(), isNull);
     },

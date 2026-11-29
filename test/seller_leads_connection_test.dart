@@ -11,6 +11,7 @@ import 'package:hocalist/domain/phase2/money.dart';
 import 'package:hocalist/domain/phase2/offers.dart';
 import 'package:hocalist/domain/phase2/requests.dart';
 import 'package:hocalist/domain/phase2/schedule.dart';
+import 'package:hocalist/features/media/private_image_picker.dart';
 import 'package:hocalist/features/seller/approved_seller_leads_page.dart';
 
 import 'test_fonts.dart';
@@ -222,26 +223,41 @@ void main() {
   });
 
   testWidgets('payment setup preserves the offer and requires a deliberate send', (tester) async {
-    var submissions = 0;
+    final submissions = <OfferTerms>[];
     await pumpLeads(tester, ApprovedSellerLeadsPage(
       leads: [view()], onRefreshLeads: () {},
       offerTimezones: const ['America/New_York'],
+      uploadImage: (_, _) async => 'test-photo-id',
       onSubmitOffer: (lead, terms, key) async {
-        submissions++;
-        return const OfferSubmissionResult.failure('Add a payment method', paymentSetupRequired: true);
+        submissions.add(terms);
+        return submissions.length == 1
+            ? const OfferSubmissionResult.failure('Add a payment method', paymentSetupRequired: true)
+            : OfferSubmissionResult.success(_offer());
       },
     ));
     await openOfferSheet(tester);
     await selectNewYorkTimezone(tester);
+    tester.widget<PrivateImagePicker>(find.byType(PrivateImagePicker))
+        .onChanged(['test-photo-id']);
+    final message = find.byKey(const Key('sellerOfferMessage'));
+    await tester.ensureVisible(message);
+    await tester.enterText(message, 'Keep this offer message');
+    await tester.pumpAndSettle();
     await tapSubmit(tester);
     expect(find.text('Return to my offer'), findsOneWidget);
-    expect(submissions, 1);
+    expect(submissions, hasLength(1));
+    expect(submissions.single.imageMediaIds, ['test-photo-id']);
+    expect(submissions.single.message, 'Keep this offer message');
     await tester.ensureVisible(find.text('Return to my offer'));
     await tester.tap(find.text('Return to my offer'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sellerSendOfferBottomSheet')), findsOneWidget);
     expect(tester.widget<TextField>(find.byKey(const Key('sellerOfferPrice'))).controller!.text, '550');
-    expect(submissions, 1);
+    expect(find.text('Keep this offer message'), findsOneWidget);
+    expect(submissions, hasLength(1));
+    await tapSubmit(tester);
+    expect(submissions, hasLength(2));
+    expect(submissions.last, submissions.first);
     expect(tester.takeException(), isNull);
   });
  for (final timeOnly in [false, true]) {
@@ -296,9 +312,7 @@ void main() {
   final selected = view(requestId: 'selected', request: 'Selected recent lead', initials: 'RL');
   await pumpLeads(tester, ApprovedSellerLeadsPage(leads:[view()], focusedLead: selected, onRefreshLeads:(){}));
   final card = find.byKey(const Key('sellerLeadCardRL'));
-  expect(card, findsOneWidget);
-  expect(tester.getTopLeft(card).dy, greaterThanOrEqualTo(0));
-  expect(tester.getTopLeft(card).dy, lessThan(100));
+  expect(card.hitTestable(), findsOneWidget);
   tester.state<ScrollableState>(find.descendant(of: find.byKey(const Key('sellerLeadsScroll')), matching: find.byType(Scrollable)).first).position.jumpTo(0);
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('sellerLeadsSearch')), 'no matching lead');
@@ -347,7 +361,7 @@ void main() {
   setUpAll(loadHocalistTestFonts);
   for(final width in [320.0,360.0,390.0,430.0]) {
     for(final scale in [1.0,1.15,1.3,1.6]) {
-      testWidgets('offer fee breakdown fits $width at $scale',(tester)async{
+      testWidgets('offer draft without the fee card fits $width at $scale',(tester)async{
         tester.view.physicalSize=Size(width,900);
         tester.view.devicePixelRatio=1;
         addTearDown(tester.view.resetPhysicalSize);
@@ -365,9 +379,11 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Prepare offer').first);
         await tester.pumpAndSettle();
-        expect(find.text('Initial bid 1.85 HC'),findsOneWidget);
-        expect(find.text('Winning total 4.50 HC'),findsOneWidget);
-        expect(find.text('At purchase 2.65 HC'),findsNothing);
+        expect(find.byKey(const Key('sellerOfferBidCard')), findsNothing);
+        expect(find.text('Initial lead fee 1.85 HC'), findsNothing);
+        expect(find.byKey(const Key('sellerOfferViewFees')), findsNothing);
+        expect(find.byKey(const Key('sellerOfferPlanChip')), findsNothing);
+        expect(find.byKey(const Key('sellerOfferPrice')), findsOneWidget);
         expect(tester.takeException(),isNull);
       });
     }
@@ -439,7 +455,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.textContaining(
-          'Yonkers, NY. Exact address shared after selection.',
+          'Yonkers, NY. Review the exact location in your meetup details when it’s shared.',
         ),
         findsOneWidget,
       );

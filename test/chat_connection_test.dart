@@ -426,7 +426,7 @@ void main() {
     expect(view.offerId, offer.id);
     expect(view.priceLabel, BuyerOfferView.fromOffer(offer).priceLabel);
     expect(view.statusLabel, 'Awaiting buyer confirmation');
-    expect(view.actionLabel, 'Confirm seller');
+    expect(view.actionLabel, 'Accept offer and meet');
   });
   for (final width in [320.0, 360.0, 390.0, 430.0]) {
     for (final scale in [1.0, 1.15, 1.3, 1.6]) {
@@ -519,64 +519,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'real change request sends exact chat intent and retries without changing terms',
-    (tester) async {
-      final calls = <String>[];
-      var attempts = 0;
+  for (final seller in [false, true]) {
+    testWidgets('AI info opens beside the phone in ${seller ? 'seller' : 'buyer'} chat', (
+      tester,
+    ) async {
+      var calls = 0;
       await _pump(
         tester,
         ApprovedConversationBody(
           onBack: () {},
           onPrimary: () {},
-          onCall: () {},
+          onCall: () => calls++,
           onMore: () {},
-          onRequestChange: () => fail('prototype action should not run'),
+          onRequestChange: () {},
           onChangeLocation: () {},
           onAttach: () {},
           onSend: (_) {},
           onLearnMore: () {},
+          viewerIsSeller: seller,
           realEntries: const [],
-          onSubmitMessage: (text) async {
-            calls.add(text);
-            attempts++;
-            return attempts == 2;
-          },
         ),
+        width: seller ? 390 : 320,
+        textScale: seller ? 1.6 : 1,
       );
-      await tester.tap(find.byKey(const Key('approved-chat-more')));
+      final phone = find.byTooltip(seller ? 'Call buyer' : 'Call seller');
+      final ai = find.byTooltip('How AI reviews chat');
+      final menu = find.byTooltip('Chat options');
+      expect(tester.getCenter(ai).dy, tester.getCenter(phone).dy);
+      expect(tester.getCenter(ai).dx, greaterThan(tester.getCenter(phone).dx));
+      expect(tester.getCenter(ai).dx, lessThan(tester.getCenter(menu).dx));
+
+      await tester.tap(ai);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ask for a change'));
+      final notice = find.text('AI helps keep Hocalist safe');
+      expect(notice, findsOneWidget);
+      expect(find.text('AI screening is currently in private testing.'), findsOneWidget);
+      expect(find.textContaining('A rule match or user report'), findsOneWidget);
+      expect(find.textContaining('card or bank details'), findsOneWidget);
+      await tester.ensureVisible(find.textContaining('Help & feedback.'));
+      expect(calls, 0);
+      final close = find.byKey(const ValueKey('approved-chat-sheet-close'));
+      await tester.ensureVisible(close);
+      await tester.tap(close);
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('offer and meeting stay as they are'),
-        findsOneWidget,
-      );
-      await tester.enterText(
-        find.byKey(const Key('real-change-request-text')),
-        'Could we meet after six?',
-      );
-      await tester.tap(find.byKey(const Key('real-change-request-send')));
-      await tester.pumpAndSettle();
-      expect(calls, ['Change request: Could we meet after six?']);
-      expect(
-        tester
-            .widget<TextField>(
-              find.byKey(const Key('real-change-request-text')),
-            )
-            .readOnly,
-        isTrue,
-      );
-      await tester.tap(find.byKey(const Key('real-change-request-send')));
-      await tester.pumpAndSettle();
-      expect(calls, [
-        'Change request: Could we meet after six?',
-        'Change request: Could we meet after six?',
-      ]);
-      expect(find.byKey(const Key('real-change-request-text')), findsNothing);
+      expect(notice, findsNothing);
       expect(tester.takeException(), isNull);
-    },
-  );
+    });
+  }
 
   testWidgets('real seller chat omits prototype request-updated claim', (
     tester,

@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_stripe/flutter_stripe.dart'
+    show FailureCode, StripeException;
+import 'seller_fee_copy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../components/hocalist_loading_indicator.dart';
 import 'package:uuid/uuid.dart';
@@ -10,13 +13,22 @@ import 'offer_funding_window_stub.dart'
 import 'seller_payment_panel.dart';
 import '../approved/approved_replica_metrics.dart';
 import '../../theme/adaptive_palette.dart';
+import '../../data/phase2/providers/provider_runtime.dart';
+import 'stripe_test_payment_sheet.dart';
+import 'native_seller_billing_panel.dart';
 
 enum OfferFundingResult { ready, canceled }
 
 class OfferFundingSheet extends StatefulWidget {
-  const OfferFundingSheet({required this.planLabel, this.request, super.key});
+  const OfferFundingSheet({
+    required this.planLabel,
+    this.request,
+    this.presentTestCardForm,
+    super.key,
+  });
   final String planLabel;
   final Future<Map<String, dynamic>> Function(Map<String, dynamic>)? request;
+  final Future<void> Function(Map<String, dynamic>)? presentTestCardForm;
   @override
   State<OfferFundingSheet> createState() => _OfferFundingSheetState();
 }
@@ -37,6 +49,12 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
       checking = false,
       inspected = false;
 
+  bool get _nativeCardSetup =>
+      widget.presentTestCardForm != null ||
+      (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          const bool.fromEnvironment('HOCALIST_NATIVE_OFFER_FUNDING_TEST_UI'));
+
   @override
   void initState() {
     super.initState();
@@ -46,13 +64,19 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
 
   Future<Map> call(Map<String, dynamic> body) async {
     if (widget.request != null) return widget.request!(body);
-    if (owner == null || client.auth.currentUser?.id != owner)
+    if (owner == null || client.auth.currentUser?.id != owner) {
       throw StateError('session');
+    }
+    final fence = ProviderSessionFence(client);
+    final operation = body['operation'];
     final response = await client.functions.invoke(
-      'hocalist-offer-funding',
+      operation == 'begin_native' || operation == 'confirm_native'
+          ? 'hocalist-native-offer-card-test'
+          : 'hocalist-offer-funding',
       body: body,
+      headers: {'Authorization': 'Bearer ${await fence.freshToken()}'},
     );
-    if (client.auth.currentUser?.id != owner) throw StateError('session');
+    fence.check();
     return response.data as Map;
   }
 
@@ -86,7 +110,7 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
 
   Future<void> start() async {
     if (!consent || loading) return;
-    if (card == null && !window.open()) {
+    if (card == null && !_nativeCardSetup && !window.open()) {
       setState(
         () => error = 'Allow the Stripe window to open, then try again.',
       );
@@ -98,7 +122,11 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
     });
     try {
       final response = await call({
-        'operation': card == null ? 'begin' : 'authorize',
+        'operation': card != null
+            ? 'authorize'
+            : _nativeCardSetup
+            ? 'begin_native'
+            : 'begin',
         'idempotency_key': key,
         'consent_version': 'paygo-v1',
         if (card != null) 'method': card!['id'],
@@ -106,6 +134,19 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
       if (!mounted) return;
       if (response['state'] == 'authorised') {
         finish(OfferFundingResult.ready);
+        return;
+      }
+      if (_nativeCardSetup) {
+        if (response['test_mode'] != true || response['kind'] != 'setup') {
+          throw StateError('Unexpected card setup mode');
+        }
+        final intent = response['intent_id'] as String;
+        await (widget.presentTestCardForm ?? presentStripeTestPaymentSheet)(
+          Map<String, dynamic>.from(response),
+        );
+        if (!mounted) return;
+        setState(() => setup = intent);
+        await verify();
         return;
       }
       setup = response['setup_id'] as String;
@@ -127,6 +168,16 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
             verify();
           }
         });
+    } on StripeException catch (exception) {
+      if (!mounted) return;
+      if (exception.error.code == FailureCode.Canceled) {
+        finish(OfferFundingResult.canceled);
+      } else {
+        setState(
+          () => error =
+              'Card setup did not finish. Try again or return to your offer.',
+        );
+      }
     } catch (_) {
       window.close();
       if (mounted)
@@ -147,8 +198,15 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
     if (checking || setup == null) return;
     checking = true;
     try {
-      final state = await call({'operation': 'confirm', 'setup_id': setup});
+      final state = await call(
+        _nativeCardSetup
+            ? {'operation': 'confirm_native', 'setup_intent_id': setup}
+            : {'operation': 'confirm', 'setup_id': setup},
+      );
       if (!mounted) return;
+      if (_nativeCardSetup && state['test_mode'] != true) {
+        throw StateError('Unexpected card verification mode');
+      }
       finish(
         state['state'] == 'authorised'
             ? OfferFundingResult.ready
@@ -167,8 +225,12 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!kIsWeb && state == AppLifecycleState.resumed && setup != null)
+    if (!kIsWeb &&
+        !_nativeCardSetup &&
+        state == AppLifecycleState.resumed &&
+        setup != null) {
       verify();
+    }
   }
 
   @override
@@ -199,15 +261,21 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
       title: !inspected
           ? 'Payment for offers'
           : alreadyAuthorized
-          ? 'Offer funding'
+          ? _nativeCardSetup
+                ? 'Add HocaCredits'
+                : 'Offer funding'
           : card != null
           ? 'Authorize targeting fees'
           : 'Set up a card for offers',
       icon: Icons.credit_card_outlined,
       subtitle: alreadyAuthorized
-          ? 'Your card is authorized. Check your wallet balance to continue.'
+          ? _nativeCardSetup
+                ? 'Choose how much to add. Your offer draft stays here.'
+                : 'Your card is authorized. Check your wallet balance to continue.'
           : card == null
-          ? 'Add a card securely in Stripe. Your draft stays here.'
+          ? _nativeCardSetup
+                ? 'Add a Stripe test card here. Your offer and photos stay in the draft.'
+                : 'Add a card securely in Stripe. Your draft stays here.'
           : 'Choose whether to use this card for targeting fees.',
       onClose: () => finish(OfferFundingResult.canceled),
       child: Column(
@@ -232,9 +300,18 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
               label: 'Check payment method',
               onPressed: inspect,
             )
-          else if (alreadyAuthorized)
-            const SellerPaymentPanel(preserveDraft: true, creditPurchase: true)
-          else if (setup != null)
+          else if (alreadyAuthorized) ...[
+            if (_nativeCardSetup)
+              const NativeSellerBillingPanel(
+                creditsOnly: true,
+                customCreditAmount: true,
+              )
+            else
+              const SellerPaymentPanel(
+                preserveDraft: true,
+                creditPurchase: true,
+              ),
+          ] else if (setup != null)
             SellerPrimaryButton(
               label: 'Check setup and return to offer',
               onPressed: verify,
@@ -250,12 +327,12 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
             ],
             SellerStateNotice(
               icon: Icons.receipt_long_outlined,
-              title: 'Sending an offer is free',
+              title: 'When offer fees apply',
               body: elite
-                  ? 'Targeting fees stay pending until a PIN-confirmed purchase or the seven-day deadline. Eligible no-purchase fees are waived.'
+                  ? '$eliteLeadFeeTiming $eliteNoPurchaseWaiver'
                   : freeOrPro
                   ? 'The initial fee applies when the buyer replies. A confirmed purchase can add the remaining winning fee.'
-                  : 'Free and Pro initial fees apply when the buyer replies. Elite fees wait until purchase confirmation or the seven-day deadline.',
+                  : 'Free and Pro initial lead fees apply when the buyer replies. $eliteLeadFeeTiming $eliteNoPurchaseWaiver',
             ),
             gap,
             Material(
@@ -292,7 +369,11 @@ class _OfferFundingSheetState extends State<OfferFundingSheet>
             ),
             gap,
             SellerPrimaryButton(
-              label: card == null ? 'Continue to Stripe' : 'Authorize fees',
+              label: card != null
+                  ? 'Authorize fees'
+                  : _nativeCardSetup
+                  ? 'Add test card'
+                  : 'Continue to Stripe',
               onPressed: consent ? start : null,
             ),
           ],
