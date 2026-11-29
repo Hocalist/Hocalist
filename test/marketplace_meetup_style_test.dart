@@ -33,12 +33,19 @@ void main(){
          onManage: seller ? null : (_) {},
          onOpenManage: seller ? () {} : null,
          onShare: () => shares++,
+         loadVehicle: () async => {
+           'color': 'Blue', 'make': 'Honda', 'model': 'Civic',
+           'visible_until': now.add(const Duration(hours: 1)).toIso8601String(),
+         },
        ),
      ]))));
      expect(find.text('Share meetup'), findsNothing);
+     expect(find.text('Blue Honda Civic'), findsNothing);
      expect(find.text(seller ? 'Type buyer’s PIN' : 'Show purchase PIN'), findsOneWidget);
      await tester.tap(find.text('Manage'));
      await tester.pumpAndSettle();
+     expect(find.text(seller ? 'Buyer’s vehicle' : 'Seller’s vehicle'), findsOneWidget);
+     expect(find.text('Blue Honda Civic'), findsOneWidget);
      await tester.ensureVisible(find.text('Share meetup'));
      await tester.tap(find.text('Share meetup'));
      await tester.pumpAndSettle();

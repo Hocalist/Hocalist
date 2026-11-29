@@ -2364,6 +2364,17 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     }
   }
 
+  void _openLiveMeetupShares() {
+    final safety = _meetupSafety;
+    final host = appNavigatorKey.currentContext;
+    if (safety != null && host != null) {
+      unawaited(showActiveMeetupShares(host, safety));
+    }
+  }
+
+  Future<Map<String, dynamic>?> _loadTodayMeetupVehicle(MeetingView meeting) async =>
+      await _meetupSafety?.counterpartVehicle(meeting.meetingId);
+
   void _onAccountSessionChanged() {
     final session = widget.accountSession;
     if (!mounted || session == null) return;
@@ -3891,6 +3902,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       onPin: () => unawaited(_showTodayPurchasePin(meeting, seller: true)),
       onOpenManage: () => unawaited(_openMeetingById(meeting.meetingId)),
       onShare: _meetupSafety == null ? null : () => _shareTodayMeetup(meeting),
+      loadVehicle: _meetupSafety == null ? null : () => _loadTodayMeetupVehicle(meeting),
       onDirections: () => unawaited(_openMeetingDirections(meeting, true)),
       onChat: () => unawaited(_openMeetingChat(meeting)),
       onCall: () async {
@@ -5538,6 +5550,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       onPayments:()=>go(AppPage.sellerBilling),
       onSettings:()=>go(seller?AppPage.sellerSettings:AppPage.buyerSettings),
       onVehicle: _meetupSafety == null ? null : _editMeetupVehicle,
+      onLiveMeetupShares: _meetupSafety == null ? null : _openLiveMeetupShares,
     );
   }
 
@@ -6594,6 +6607,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
                 unawaited(_manageBuyerMeetup(meeting, seller, change)),
             onShowTodayPurchasePin: (meeting) => unawaited(_showTodayPurchasePin(meeting)),
             onShareTodayMeetup: _meetupSafety == null ? null : _shareTodayMeetup,
+            loadTodayMeetupVehicle: _meetupSafety == null ? null : _loadTodayMeetupVehicle,
             realActivity: _marketplace.isNotificationsBacked
                 ? _marketplace.notifications
                       .map(

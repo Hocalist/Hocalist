@@ -18,7 +18,10 @@ class MeetupSafety {
 
   final SupabaseClient client;
   final _tracking =
-      <String, ({StreamSubscription<Position> stream, Timer timer})>{};
+      <
+        String,
+        ({String shareId, StreamSubscription<Position> stream, Timer timer})
+      >{};
 
   Future<dynamic> _rpc(String name, [Map<String, dynamic>? params]) =>
       client.schema('hocalist').rpc(name, params: params);
@@ -26,6 +29,20 @@ class MeetupSafety {
   Future<Map<String, dynamic>?> vehicle() async {
     final data = await _rpc('meetup_vehicle_details_get');
     return data == null ? null : Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<Map<String, dynamic>?> counterpartVehicle(String meeting) async {
+    final data = await _rpc('meetup_counterpart_vehicle', {
+      'p_meeting': meeting,
+    });
+    return data == null ? null : Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> liveShares() async {
+    final data = await _rpc('meetup_active_live_shares') as List;
+    return data
+        .map((share) => Map<String, dynamic>.from(share as Map))
+        .toList();
   }
 
   Future<void> saveVehicle({
@@ -83,7 +100,8 @@ class MeetupSafety {
               intervalDuration: const Duration(seconds: 15),
               foregroundNotificationConfig: const ForegroundNotificationConfig(
                 notificationTitle: 'Hocalist meetup location is on',
-                notificationText: 'Open Manage in Hocalist to stop sharing.',
+                notificationText:
+                    'Open Edit profile → Live meetup sharing to stop.',
                 notificationChannelName: 'Meetup location sharing',
                 setOngoing: true,
                 enableWakeLock: true,
@@ -94,47 +112,80 @@ class MeetupSafety {
               distanceFilter: 15,
             );
       final expiry = DateTime.parse(data['expires_at'] as String);
+      final shareId = data['id'] as String;
       DateTime? latest;
       var sending = false;
       final stream = Geolocator.getPositionStream(locationSettings: settings)
-          .listen((point) async {
-            if (client.auth.currentUser?.id != user) {
-              endTracking(meeting);
-              return;
-            }
-            final now = DateTime.now();
-            if (sending ||
-                now.difference(point.timestamp) > const Duration(minutes: 1) ||
-                (latest != null &&
-                    now.difference(latest!) < const Duration(seconds: 12))) {
-              return;
-            }
-            latest = now;
-            sending = true;
-            try {
-              final allowed = await _rpc('meetup_share_position', {
-                'p_id': data['id'],
-                'p_lat': point.latitude,
-                'p_lon': point.longitude,
-              });
-              if (allowed != true) endTracking(meeting);
-            } catch (_) {
-              // Keep the last server point until it goes stale. The stream can
-              // recover on the next position when the connection comes back.
-            } finally {
-              sending = false;
-            }
-          }, onError: (Object error) => endTracking(meeting));
+          .listen(
+            (point) async {
+              if (client.auth.currentUser?.id != user) {
+                if (_tracking[meeting]?.shareId == shareId)
+                  endTracking(meeting);
+                return;
+              }
+              final now = DateTime.now();
+              if (sending ||
+                  now.difference(point.timestamp) >
+                      const Duration(minutes: 1) ||
+                  (latest != null &&
+                      now.difference(latest!) < const Duration(seconds: 12))) {
+                return;
+              }
+              latest = now;
+              sending = true;
+              try {
+                final allowed = await _rpc('meetup_share_position', {
+                  'p_id': data['id'],
+                  'p_lat': point.latitude,
+                  'p_lon': point.longitude,
+                });
+                if (allowed != true && _tracking[meeting]?.shareId == shareId) {
+                  endTracking(meeting);
+                }
+              } catch (_) {
+                // Keep the last server point until it goes stale. The stream can
+                // recover on the next position when the connection comes back.
+              } finally {
+                sending = false;
+              }
+            },
+            onError: (Object error) {
+              if (_tracking[meeting]?.shareId == shareId) endTracking(meeting);
+            },
+          );
       _tracking[meeting] = (
+        shareId: shareId,
         stream: stream,
-        timer: Timer(
-          expiry.difference(DateTime.now()),
-          () => endTracking(meeting),
-        ),
+        timer: _trackingTimer(meeting, shareId, expiry),
       );
     }
     return data;
   }
+
+  Timer _trackingTimer(
+    String meeting,
+    String shareId,
+    DateTime expiry,
+  ) => Timer(expiry.difference(DateTime.now()), () async {
+    try {
+      final shares = await liveShares().timeout(const Duration(seconds: 10));
+      final active = _tracking[meeting];
+      if (active?.shareId != shareId) return;
+      final next = shares.where((share) => share['id'] == shareId).firstOrNull;
+      final expires = DateTime.tryParse(next?['expires_at'] as String? ?? '');
+      if (expires != null && expires.isAfter(DateTime.now())) {
+        _tracking[meeting] = (
+          shareId: shareId,
+          stream: active!.stream,
+          timer: _trackingTimer(meeting, shareId, expires),
+        );
+        return;
+      }
+    } catch (_) {
+      // Fail closed if the extended sharing window cannot be confirmed.
+    }
+    if (_tracking[meeting]?.shareId == shareId) endTracking(meeting);
+  });
 
   Future<void> stop(String meeting) async {
     endTracking(meeting);
@@ -305,7 +356,10 @@ class _MeetupVehicleFormState extends State<MeetupVehicleForm> {
             field('Model', _model, 60),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Allow my vehicle details in meetup shares'),
+              title: const Text('Include my vehicle in shared meetup links'),
+              subtitle: const Text(
+                'Your meetup partner can see your car details in Manage on meetup day.',
+              ),
               value: _allowCar,
               onChanged: _busy
                   ? null
@@ -333,6 +387,145 @@ class _MeetupVehicleFormState extends State<MeetupVehicleForm> {
       ),
     );
   }
+}
+
+class MeetupCounterpartVehicle extends StatefulWidget {
+  const MeetupCounterpartVehicle({
+    required this.load,
+    required this.seller,
+    super.key,
+  });
+
+  final Future<Map<String, dynamic>?> Function() load;
+  final bool seller;
+
+  @override
+  State<MeetupCounterpartVehicle> createState() =>
+      _MeetupCounterpartVehicleState();
+}
+
+class _MeetupCounterpartVehicleState extends State<MeetupCounterpartVehicle> {
+  late final _vehicle = _load();
+  Timer? _hideAtMidnight;
+
+  Future<Map<String, dynamic>?> _load() async {
+    final vehicle = await widget.load();
+    if (!mounted || vehicle == null) return vehicle;
+    final until = DateTime.parse(vehicle['visible_until'] as String);
+    _hideAtMidnight = Timer(until.difference(DateTime.now()), () {
+      if (mounted) setState(() {});
+    });
+    return vehicle;
+  }
+
+  @override
+  void dispose() {
+    _hideAtMidnight?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _vehicle,
+    builder: (context, snapshot) {
+      final vehicle = snapshot.data;
+      final label = widget.seller ? 'Buyer’s vehicle' : 'Seller’s vehicle';
+      if (snapshot.hasError) {
+        return ListTile(
+          leading: const Icon(Icons.directions_car_outlined),
+          title: Text(label),
+          subtitle: const Text('Vehicle details couldn’t be loaded.'),
+        );
+      }
+      if (vehicle == null ||
+          !DateTime.parse(
+            vehicle['visible_until'] as String,
+          ).isAfter(DateTime.now())) {
+        return const SizedBox.shrink();
+      }
+      return ListTile(
+        leading: const Icon(Icons.directions_car_outlined),
+        title: Text(label),
+        subtitle: Text(
+          '${vehicle['color']} ${vehicle['make']} ${vehicle['model']}',
+        ),
+      );
+    },
+  );
+}
+
+Future<void> showActiveMeetupShares(BuildContext context, MeetupSafety safety) {
+  var shares = safety.liveShares();
+  String? stopping;
+  String? error;
+  return showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (_) => _SheetBody(
+      child: StatefulBuilder(
+        builder: (context, setState) {
+          return FutureBuilder(
+            future: shares,
+            builder: (context, snapshot) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Live meetup sharing',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                if (snapshot.connectionState == ConnectionState.waiting)
+                  const LinearProgressIndicator()
+                else if (snapshot.hasError)
+                  const Text(
+                    'Couldn’t check active links. Try reopening this screen.',
+                  )
+                else if (snapshot.data?.isEmpty != false)
+                  const Text('You have no active live location links.')
+                else
+                  for (final share in snapshot.data!)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(share['place'] as String? ?? 'Shared meetup'),
+                      subtitle: Text(
+                        'Link expires ${MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(share['expires_at'] as String).toLocal())} at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(DateTime.parse(share['expires_at'] as String).toLocal()))}',
+                      ),
+                      trailing: TextButton(
+                        onPressed: stopping != null
+                            ? null
+                            : () async {
+                                setState(() {
+                                  stopping = share['id'] as String;
+                                  error = null;
+                                });
+                                try {
+                                  await safety.stop(share['meeting'] as String);
+                                  if (context.mounted)
+                                    setState(
+                                      () => shares = safety.liveShares(),
+                                    );
+                                } catch (_) {
+                                  if (context.mounted)
+                                    setState(
+                                      () => error =
+                                          'Couldn’t revoke the link. Try again.',
+                                    );
+                                } finally {
+                                  if (context.mounted)
+                                    setState(() => stopping = null);
+                                }
+                              },
+                        child: const Text('Stop sharing'),
+                      ),
+                    ),
+                if (error != null) Text(error!),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+  );
 }
 
 Future<void> showMeetupSharing(
@@ -416,7 +609,7 @@ class _MeetupSharingPanelState extends State<_MeetupSharingPanel> {
       children: [
         Text('Share meetup', style: Theme.of(context).textTheme.titleLarge),
         const Text(
-          'Anyone with this link can view the meetup and any location you share. Send it only to someone you trust. The link ends after two hours or when the meetup ends.',
+          'Anyone with this link can view what you share. Send it only to someone you trust. The link ends in up to two hours unless the purchase PIN is confirmed while live location is on. Then it ends 10 hours after confirmation. You can stop sharing anytime.',
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

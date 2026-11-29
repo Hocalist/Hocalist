@@ -5,6 +5,7 @@ import '../../domain/phase2/schedule.dart';
 import 'offers_chat_pages.dart' show BuyerOfferView;
 import '../meetings/sale_confirmation_panel.dart' show PurchasePinCard;
 import '../meetings/buyer_meetup_manage.dart' show BuyerMeetupManagePanel;
+import '../meetings/meetup_safety.dart' show MeetupCounterpartVehicle;
 import '../../data/phase2/meetings/meeting_adapter.dart' show BuyerMeetupChange;
 import '../../components/pull_refresh.dart';
 import '../../components/hocalist_section_tabs.dart';
@@ -2928,6 +2929,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
     this.onShowTodayPurchasePin,
     this.onManageTodayMeetup,
     this.onShareTodayMeetup,
+    this.loadTodayMeetupVehicle,
     this.homeOffers = const [],
     this.homeOffersReady = false,
     this.unreadOfferIds = const {},
@@ -2995,6 +2997,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
   final ValueChanged<MeetingView>? onShowTodayPurchasePin;
   final void Function(MeetingView, String, BuyerMeetupChange)? onManageTodayMeetup;
   final ValueChanged<MeetingView>? onShareTodayMeetup;
+  final Future<Map<String, dynamic>?> Function(MeetingView)? loadTodayMeetupVehicle;
   final List<Offer> homeOffers;
   final bool homeOffersReady;
   final Set<String> unreadOfferIds;
@@ -3232,6 +3235,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                               loadCounterpart: loadDealSeller,
                               onPin: () => todayPin(today),
                               onShare: onShareTodayMeetup == null ? null : () => onShareTodayMeetup!(today),
+                              loadVehicle: loadTodayMeetupVehicle == null ? null : () => loadTodayMeetupVehicle!(today),
                               onManage: onManageTodayMeetup == null
                                   ? null
                                   : (change) => onManageTodayMeetup!(
@@ -10610,6 +10614,7 @@ class TodayMeetupCard extends StatefulWidget {
     this.onManage,
     this.onOpenManage,
     this.onShare,
+    this.loadVehicle,
     this.onDirections,
     this.onCall,
     this.onChat,
@@ -10631,6 +10636,7 @@ class TodayMeetupCard extends StatefulWidget {
   final ValueChanged<BuyerMeetupChange>? onManage;
   final VoidCallback? onOpenManage;
   final VoidCallback? onShare;
+  final Future<Map<String, dynamic>?> Function()? loadVehicle;
   final VoidCallback? onDirections, onCall, onChat;
 
   @override
@@ -10640,6 +10646,11 @@ class TodayMeetupCard extends StatefulWidget {
 class _TodayMeetupCardState extends State<TodayMeetupCard> {
   bool _manageOpen = false;
   final _panelKey = GlobalKey();
+
+  Widget? _vehicleDetails() {
+    final load = widget.loadVehicle;
+    return load == null ? null : MeetupCounterpartVehicle(load: load, seller: widget.seller);
+  }
 
   void _closeManage() {
     if (_manageOpen) setState(() => _manageOpen = false);
@@ -10786,6 +10797,7 @@ class _TodayMeetupCardState extends State<TodayMeetupCard> {
             key: _panelKey,
             canReschedule: !meeting.hasPendingSchedule,
             onClose: _closeManage,
+            vehicleDetails: _vehicleDetails(),
             onShare: widget.onShare == null ? null : () {
               _closeManage();
               widget.onShare?.call();
@@ -10801,6 +10813,7 @@ class _TodayMeetupCardState extends State<TodayMeetupCard> {
             key: _panelKey,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_vehicleDetails() case final vehicle?) vehicle,
               TextButton.icon(
                 icon: const Icon(Icons.share_outlined), label: const Text('Share meetup'),
                 onPressed: () { _closeManage(); widget.onShare?.call(); },

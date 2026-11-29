@@ -11,6 +11,7 @@ class BuyerMeetupManagePanel extends StatefulWidget {
     required this.onClose,
     required this.onContinue,
     this.onShare,
+    this.vehicleDetails,
     super.key,
   });
 
@@ -18,6 +19,7 @@ class BuyerMeetupManagePanel extends StatefulWidget {
   final VoidCallback onClose;
   final ValueChanged<BuyerMeetupChange> onContinue;
   final VoidCallback? onShare;
+  final Widget? vehicleDetails;
 
   @override
   State<BuyerMeetupManagePanel> createState() => _BuyerMeetupManagePanelState();
@@ -81,6 +83,7 @@ class _BuyerMeetupManagePanelState extends State<BuyerMeetupManagePanel> {
             icon: Icon(Icons.close, size: 17, color: muted)),
         ]),
         if (action == null) ...[
+          if (widget.vehicleDetails != null) widget.vehicleDetails!,
           if (widget.onShare != null) ...[
             option('Share meetup', widget.onShare),
             const SizedBox(height: 7),

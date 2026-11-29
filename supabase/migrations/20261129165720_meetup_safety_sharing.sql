@@ -81,7 +81,7 @@ END $$;
 CREATE TRIGGER require_seller_vehicle_for_message BEFORE INSERT ON hocalist.conversation_messages
 FOR EACH ROW EXECUTE FUNCTION hocalist.require_seller_vehicle_for_message();
 
-CREATE FUNCTION hocalist.meetup_share_allowed(p_meeting uuid,p_owner uuid)
+CREATE FUNCTION hocalist.meetup_participant_allowed(p_meeting uuid,p_owner uuid)
 RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
   SELECT EXISTS(
     SELECT 1 FROM hocalist.meetings m
@@ -92,8 +92,6 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
         SELECT 1 FROM hocalist.memberships a WHERE a.user_id=p_owner AND a.status='active'
           AND ((p_owner=m.buyer_user_id AND a.role='buyer') OR (p_owner=m.seller_user_id AND a.role='seller'))
       )
-      AND r.schedule_date=(now() AT TIME ZONE r.schedule_timezone)::date
-      AND NOT EXISTS(SELECT 1 FROM hocalist.sale_confirmations WHERE meeting_id=m.id)
       AND NOT EXISTS(
         SELECT 1 FROM hocalist.conversation_blocks b WHERE b.revoked_at IS NULL
           AND (b.conversation_id=m.conversation_id OR b.account_wide)
@@ -101,6 +99,38 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
             OR (b.blocker_user_id=m.seller_user_id AND b.blocked_user_id=m.buyer_user_id))
       )
   )
+$$;
+
+CREATE FUNCTION hocalist.meetup_share_allowed(p_meeting uuid,p_owner uuid)
+RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
+  SELECT hocalist.meetup_participant_allowed(p_meeting,p_owner)
+    AND EXISTS(
+      SELECT 1 FROM hocalist.meetings m
+      JOIN hocalist.meeting_schedule_revisions r ON r.id=m.accepted_revision_id
+      WHERE m.id=p_meeting AND r.schedule_date=(now() AT TIME ZONE r.schedule_timezone)::date
+        AND NOT EXISTS(SELECT 1 FROM hocalist.sale_confirmations WHERE meeting_id=m.id)
+    )
+$$;
+
+CREATE FUNCTION hocalist.meetup_share_link_allowed(p_meeting uuid,p_owner uuid,p_live boolean)
+RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
+  SELECT hocalist.meetup_share_allowed(p_meeting,p_owner)
+    OR (p_live AND hocalist.meetup_participant_allowed(p_meeting,p_owner) AND EXISTS (
+      SELECT 1 FROM hocalist.sale_confirmations c
+      WHERE c.meeting_id=p_meeting AND c.confirmed_at + interval '10 hours' > now()
+    ))
+$$;
+
+CREATE FUNCTION hocalist.meetup_counterpart_vehicle(p_meeting uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT jsonb_build_object('color',v.color,'make',v.make,'model',v.model,
+    'visible_until',(r.schedule_date+1)::timestamp AT TIME ZONE r.schedule_timezone)
+  FROM hocalist.meetings m
+  JOIN hocalist.meeting_schedule_revisions r ON r.id=m.accepted_revision_id
+  JOIN hocalist.meetup_vehicle_details v ON v.user_id=CASE
+    WHEN auth.uid()=m.buyer_user_id THEN m.seller_user_id ELSE m.buyer_user_id END
+  WHERE m.id=p_meeting AND hocalist.meetup_participant_allowed(m.id,auth.uid())
+    AND r.schedule_date=(now() AT TIME ZONE r.schedule_timezone)::date
 $$;
 
 CREATE FUNCTION hocalist.meetup_share_create(p_meeting uuid,p_live boolean)
@@ -139,7 +169,7 @@ BEGIN
   UPDATE hocalist.meetup_safety_shares s SET latitude=p_lat,longitude=p_lon,located_at=now()
   FROM hocalist.meetings m
   WHERE s.id=p_id AND s.owner_id=auth.uid() AND m.id=s.meeting_id AND m.accepted_revision_id=s.revision_id
-    AND s.live_location AND s.expires_at>now() AND hocalist.meetup_share_allowed(s.meeting_id,s.owner_id);
+    AND s.live_location AND s.expires_at>now() AND hocalist.meetup_share_link_allowed(s.meeting_id,s.owner_id,true);
   RETURN FOUND;
 END $$;
 
@@ -154,8 +184,19 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
     SELECT 1 FROM hocalist.meetup_safety_shares s JOIN hocalist.meetings m ON m.id=s.meeting_id
     WHERE s.meeting_id=p_meeting AND s.owner_id=auth.uid()
       AND s.revision_id=m.accepted_revision_id AND s.expires_at>now()
-      AND hocalist.meetup_share_allowed(s.meeting_id,s.owner_id)
+      AND hocalist.meetup_share_link_allowed(s.meeting_id,s.owner_id,s.live_location)
   )
+$$;
+
+CREATE FUNCTION hocalist.meetup_active_live_shares()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',s.id,'meeting',m.id,'expires_at',s.expires_at,
+    'place',coalesce(r.place_label,r.place_address),'time',r.schedule_instant) ORDER BY r.schedule_instant),'[]'::jsonb)
+  FROM hocalist.meetup_safety_shares s
+  JOIN hocalist.meetings m ON m.id=s.meeting_id AND m.accepted_revision_id=s.revision_id
+  JOIN hocalist.meeting_schedule_revisions r ON r.id=s.revision_id
+  WHERE s.owner_id=auth.uid() AND s.live_location AND s.expires_at>now()
+    AND hocalist.meetup_share_link_allowed(s.meeting_id,s.owner_id,true)
 $$;
 
 CREATE FUNCTION hocalist.meetup_share_view(p_token text) RETURNS jsonb
@@ -167,7 +208,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
     'longitude',CASE WHEN s.located_at>now()-interval '2 minutes' THEN s.longitude END,
     'counterpart_role',peer.role,
     'display_name',CASE WHEN v.share_profile THEN rp.display_name END,
-    'vehicle',CASE WHEN v.share_vehicle THEN jsonb_build_object('color',v.color,'make',v.make,'model',v.model) END,
+    'vehicle',CASE WHEN v.share_vehicle AND r.schedule_date=(now() AT TIME ZONE r.schedule_timezone)::date
+      THEN jsonb_build_object('color',v.color,'make',v.make,'model',v.model) END,
     'photo_owner',CASE WHEN v.share_profile AND rp.image_media_id IS NOT NULL THEN peer.user_id END,
     'photo_media',CASE WHEN v.share_profile THEN rp.image_media_id END
   ))
@@ -180,14 +222,17 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   LEFT JOIN hocalist.role_profiles rp ON rp.membership_id=peer.id
   LEFT JOIN hocalist.meetup_vehicle_details v ON v.user_id=peer.user_id
   WHERE p_token ~ '^[0-9a-f]{64}$' AND s.link_hash=sha256(convert_to(p_token,'UTF8'))
-    AND s.expires_at>now() AND hocalist.meetup_share_allowed(s.meeting_id,s.owner_id)
+    AND s.expires_at>now() AND hocalist.meetup_share_link_allowed(s.meeting_id,s.owner_id,s.live_location)
 $$;
 
 CREATE FUNCTION hocalist.clear_ended_meetup_shares() RETURNS trigger
 LANGUAGE plpgsql SET search_path='' AS $$
 BEGIN
   IF TG_TABLE_NAME='sale_confirmations' THEN
-    DELETE FROM hocalist.meetup_safety_shares WHERE meeting_id=NEW.meeting_id;
+    UPDATE hocalist.meetup_safety_shares SET expires_at=NEW.confirmed_at + interval '10 hours'
+    WHERE meeting_id=NEW.meeting_id AND live_location AND expires_at>NEW.confirmed_at;
+    DELETE FROM hocalist.meetup_safety_shares
+    WHERE meeting_id=NEW.meeting_id AND (NOT live_location OR expires_at<=NEW.confirmed_at);
   ELSIF NEW.status NOT IN ('accepted','reschedule_proposed') OR NEW.accepted_revision_id IS DISTINCT FROM OLD.accepted_revision_id THEN
     DELETE FROM hocalist.meetup_safety_shares WHERE meeting_id=NEW.id;
   END IF;
@@ -201,7 +246,9 @@ FOR EACH ROW EXECUTE FUNCTION hocalist.clear_ended_meetup_shares();
 REVOKE ALL ON FUNCTION hocalist.meetup_vehicle_details_get(),
   hocalist.meetup_vehicle_details_save(text,text,text,boolean,boolean),
   hocalist.require_buyer_vehicle_for_offer(),hocalist.require_seller_vehicle_for_message(),
-  hocalist.meetup_share_allowed(uuid,uuid),hocalist.meetup_share_create(uuid,boolean),
+  hocalist.meetup_participant_allowed(uuid,uuid),hocalist.meetup_share_allowed(uuid,uuid),
+  hocalist.meetup_share_link_allowed(uuid,uuid,boolean),hocalist.meetup_counterpart_vehicle(uuid),
+  hocalist.meetup_share_create(uuid,boolean),hocalist.meetup_active_live_shares(),
   hocalist.meetup_share_position(uuid,double precision,double precision),
   hocalist.meetup_share_stop(uuid),hocalist.meetup_share_active(uuid),hocalist.meetup_share_view(text),
   hocalist.clear_ended_meetup_shares() FROM PUBLIC,anon,authenticated,service_role;
@@ -209,7 +256,8 @@ REVOKE ALL ON FUNCTION hocalist.meetup_vehicle_details_get(),
 GRANT EXECUTE ON FUNCTION hocalist.meetup_vehicle_details_get(),
   hocalist.meetup_vehicle_details_save(text,text,text,boolean,boolean),
   hocalist.meetup_share_create(uuid,boolean),hocalist.meetup_share_position(uuid,double precision,double precision),
-  hocalist.meetup_share_stop(uuid),hocalist.meetup_share_active(uuid) TO authenticated;
+  hocalist.meetup_share_stop(uuid),hocalist.meetup_share_active(uuid),
+  hocalist.meetup_counterpart_vehicle(uuid),hocalist.meetup_active_live_shares() TO authenticated;
 GRANT EXECUTE ON FUNCTION hocalist.meetup_share_view(text) TO service_role;
 
 DO $$

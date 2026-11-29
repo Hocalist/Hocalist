@@ -31,6 +31,7 @@ class ProfileOverviewPage extends StatelessWidget {
     this.onHistory,
     this.onMeeting,
     this.onVehicle,
+    this.onLiveMeetupShares,
     this.avatarId,
     this.area,
     this.addressSummary,
@@ -62,6 +63,7 @@ class ProfileOverviewPage extends StatelessWidget {
       onSettings,
       onActivity;
   final VoidCallback? onPhoto, onCategories, onPayments, onHistory, onMeeting, onVehicle;
+  final VoidCallback? onLiveMeetupShares;
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -87,6 +89,9 @@ class ProfileOverviewPage extends StatelessWidget {
         if (onVehicle != null)
           ProfileActionRow(icon: Icons.directions_car_outlined, title: 'Vehicle details',
             subtitle: 'Color, make, model and sharing permissions', onTap: onVehicle),
+        if (onLiveMeetupShares != null)
+          ProfileActionRow(icon: Icons.location_on_outlined, title: 'Live meetup sharing',
+            subtitle: 'Check or stop an active location link', onTap: onLiveMeetupShares),
         SizedBox(height: metrics.spacing(18)),
       ],
     ));
