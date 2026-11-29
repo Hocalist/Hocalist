@@ -1,5 +1,10 @@
 import 'package:flutter_stripe/flutter_stripe.dart'
-    show LinkDisplay, LinkDisplayParams, SetupPaymentSheetParameters, Stripe;
+    show SetupPaymentSheetParameters, Stripe;
+
+const _stripeReturnScheme = String.fromEnvironment(
+  'HOCALIST_STRIPE_RETURN_SCHEME',
+  defaultValue: 'com.hocalist.app',
+);
 
 Future<void> presentStripeTestPaymentSheet(Map<String, dynamic> data) =>
     _presentStripePaymentSheet(data, live: false);
@@ -30,17 +35,15 @@ Future<void> _presentStripePaymentSheet(
     throw StateError('Invalid Stripe payment session');
   }
   Stripe.publishableKey = key;
+  Stripe.urlScheme = _stripeReturnScheme;
+  Stripe.setReturnUrlSchemeOnAndroid = true;
   await Stripe.instance.applySettings();
   await Stripe.instance.initPaymentSheet(
     paymentSheetParameters: SetupPaymentSheetParameters(
       merchantDisplayName: live ? 'Hocalist' : 'Hocalist Test',
       setupIntentClientSecret: kind == 'setup' ? secret : null,
       paymentIntentClientSecret: kind == 'payment' ? secret : null,
-      // The Android live checkout uses Stripe's native card entry. Link opens
-      // a separate browser flow whose return failed in the release pilot.
-      linkDisplayParams: live
-          ? const LinkDisplayParams(linkDisplay: LinkDisplay.never)
-          : null,
+      returnURL: '$_stripeReturnScheme://safepay',
       allowsDelayedPaymentMethods: false,
     ),
   );
