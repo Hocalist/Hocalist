@@ -1,5 +1,5 @@
 import 'package:flutter_stripe/flutter_stripe.dart'
-    show SetupPaymentSheetParameters, Stripe;
+    show LinkDisplay, LinkDisplayParams, SetupPaymentSheetParameters, Stripe;
 
 Future<void> presentStripeTestPaymentSheet(Map<String, dynamic> data) =>
     _presentStripePaymentSheet(data, live: false);
@@ -36,6 +36,11 @@ Future<void> _presentStripePaymentSheet(
       merchantDisplayName: live ? 'Hocalist' : 'Hocalist Test',
       setupIntentClientSecret: kind == 'setup' ? secret : null,
       paymentIntentClientSecret: kind == 'payment' ? secret : null,
+      // The Android live checkout uses Stripe's native card entry. Link opens
+      // a separate browser flow whose return failed in the release pilot.
+      linkDisplayParams: live
+          ? const LinkDisplayParams(linkDisplay: LinkDisplay.never)
+          : null,
       allowsDelayedPaymentMethods: false,
     ),
   );
