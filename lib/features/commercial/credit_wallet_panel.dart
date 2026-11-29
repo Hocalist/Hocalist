@@ -9,6 +9,8 @@ import '../../domain/phase2/commercial/commercial.dart';
 import '../../components/hocalist_choice_sheet.dart';
 import '../../theme/seller_ui_foundation.dart';
 import 'seller_payment_panel.dart';
+import 'live_billing_pilot_panel.dart';
+import 'native_seller_billing_panel.dart';
 import 'wallet_history_list.dart';
 import 'money_help.dart';
 import 'seller_offer_presentation.dart';
@@ -41,7 +43,10 @@ String _targetLabel(CreditTargetStatus status) => switch (status) {
   CreditTargetStatus.refunded => 'Refunded',
 };
 
-class _CreditWalletPanelState extends State<CreditWalletPanel> {
+class _CreditWalletPanelState extends State<CreditWalletPanel>
+    with WidgetsBindingObserver {
+  static const _pilotUi = bool.fromEnvironment('HOCALIST_LIVE_BILLING_PILOT_UI');
+  String? _lastFundedPurchase;
   CreditWalletView? data;
   String? error;
   bool loading = true;
@@ -58,13 +63,27 @@ class _CreditWalletPanelState extends State<CreditWalletPanel> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     generation++;
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) load(showLoading: false);
+  }
+
+  void _refreshForFundedPayment(Map<String, dynamic>? status) {
+    final fundedPurchase = latestFundedLiveCreditPurchase(status);
+    if (fundedPurchase == null || fundedPurchase == _lastFundedPurchase) return;
+    _lastFundedPurchase = fundedPurchase;
+    load(showLoading: false);
   }
 
   Future<CreditWalletView> _defaultLoad() async {
@@ -77,10 +96,10 @@ class _CreditWalletPanelState extends State<CreditWalletPanel> {
     return backend.loadCreditWallet();
   }
 
-  Future<void> load() async {
+  Future<void> load({bool showLoading = true}) async {
     final run = ++generation;
     setState(() {
-      loading = true;
+      if (showLoading) loading = true;
       error = null;
     });
     try {
@@ -103,6 +122,16 @@ class _CreditWalletPanelState extends State<CreditWalletPanel> {
       key: const Key('creditWalletPanel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (const bool.fromEnvironment('HOCALIST_NATIVE_CREDIT_TEST_UI'))
+          NativeSellerBillingPanel(
+            creditsOnly: true,
+            onCreditsChanged: () => load(showLoading: false),
+          )
+        else if (_pilotUi)
+          LiveBillingPilotPanel(
+            showCredits: true,
+            onStatusChanged: _refreshForFundedPayment,
+          ),
         if (loading) const SellerProgressStrip(label: 'Loading your credits…'),
         if (error != null) ...[
           SellerStateNotice(
@@ -367,8 +396,8 @@ class _WalletBody extends StatelessWidget {
             icon: Icons.track_changes_rounded,
             title: 'Weekly targeting capacity',
             body:
-                'This allowance is separate from your prepaid credits. '
-                'A winning adjustment never consumes another slot.',
+                'Your plan sets this limit. HocaCredits pay eligible offer fees. '
+                'Completing a sale doesn’t use another slot.',
             tone: SellerNoticeTone.neutral,
             trailing: Text(
               '${value.weekly.used} / ${value.weekly.limit}',
@@ -481,7 +510,7 @@ class _CurrentSellerFees extends StatelessWidget {
         if (quote.remainingWinningBid != null)
           Wrap(spacing: 24, runSpacing: 8, children: [
             SellerMetricTile(label: 'Initial fee', value: quote.initialBid),
-            SellerMetricTile(label: 'Winning total', value: quote.winningBid),
+            SellerMetricTile(label: 'Total fee if you win', value: quote.winningBid),
           ]),
         TextButton.icon(
           style: TextButton.styleFrom(
@@ -535,12 +564,16 @@ class _CreditPackDetailsState extends State<_CreditPackDetails> {
                     )
                   else ...[
                     _WalletFeeTable(options: widget.value.depositOptions),
-                    const SizedBox(height: 14),
-                    const SellerPaymentPanel(
-                      creditPurchase: true,
-                      compact: true,
-                      label: 'Add credits',
-                    ),
+                    if (!const bool.fromEnvironment(
+                      'HOCALIST_NATIVE_CREDIT_TEST_UI',
+                    )) ...[
+                      const SizedBox(height: 14),
+                      const SellerPaymentPanel(
+                        creditPurchase: true,
+                        compact: true,
+                        label: 'Add credits',
+                      ),
+                    ],
                   ],
                 ],
               )
@@ -661,13 +694,13 @@ class _TargetActivityState extends State<_TargetActivity> {
                   ),
                   status: _targetLabel(target.status),
                   facts: {
-                    'Initial bid': _hc(target.initialMinor),
-                    'Winning total': _hc(target.winningMinor),
+                    'Initial lead fee': _hc(target.initialMinor),
+                    'Total fee if you win': _hc(target.winningMinor),
                     'Total charged': _hc(target.chargedMinor),
                     'Still reserved': _hc(target.reservedMinor),
                   },
                   note:
-                      'The winning total includes the initial bid. Your deposit’s saved rates apply.',
+                      'The total fee if you win includes the initial lead fee. Your deposit’s saved rates apply.',
                 ),
             ],
           ),
@@ -720,8 +753,8 @@ class _DepositBatchDetailsState extends State<_DepositBatchDetails> {
                         'Reserved': _hc(batch.reservedMinor),
                         'Remaining': _hc(batch.balanceMinor),
                         'Charged': _hc(batch.chargedMinor),
-                        'Initial bid': _hc(batch.initialFeeMinor),
-                        'Winning total': _hc(batch.winningTotalMinor),
+                        'Initial lead fee': _hc(batch.initialFeeMinor),
+                        'Total fee if you win': _hc(batch.winningTotalMinor),
                       },
                       note:
                           'These rates were saved with this deposit and stay attached to its credits.',
@@ -772,8 +805,8 @@ class _WalletFeeTable extends StatelessWidget {
             ),
             children: [
               cell('Wallet', heading: true),
-              cell('Initial bid', heading: true),
-              cell('Winning total', heading: true),
+              cell('Initial lead fee', heading: true),
+              cell('Total fee if you win', heading: true),
             ],
           ),
           for (final option in options)

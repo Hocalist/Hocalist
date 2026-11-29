@@ -12,17 +12,19 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: SingleChildScrollView(child: SellerSubscriptionPanel(
-            loadEntitlement: () async => SellerEntitlementView.fromJson(
-              entitlementJson(
-                effectivePlan: 'pro',
-                effectiveSource: 'earned',
-                calendarConfigured: true,
-                overlapConfigured: true,
-                earnedApplied: true,
+          body: SingleChildScrollView(
+            child: SellerSubscriptionPanel(
+              loadEntitlement: () async => SellerEntitlementView.fromJson(
+                entitlementJson(
+                  effectivePlan: 'pro',
+                  effectiveSource: 'earned',
+                  calendarConfigured: true,
+                  overlapConfigured: true,
+                  earnedApplied: true,
+                ),
               ),
             ),
-          )),
+          ),
         ),
       ),
     );
@@ -49,6 +51,53 @@ void main() {
     expect(find.text('Free Seller plan'), findsNothing);
     expect(find.textContaining('private'), findsNothing);
   });
+
+  for (final (providerStatus, copy) in [
+    (
+      'trialing',
+      'Your trial won’t renew. Pro Seller benefits stay active until the trial ends.',
+    ),
+    (
+      'active',
+      'Your subscription won’t renew. Pro Seller benefits stay active until the paid period ends.',
+    ),
+  ]) {
+    testWidgets(
+      'shows verified nonrenewal for $providerStatus on the paid card',
+      (tester) async {
+        final data = entitlementJson(
+          effectivePlan: 'pro',
+          effectiveSource: 'billing',
+          billingPlan: 'pro',
+        );
+        final verified = data['verified'] as Map<String, Object?>;
+        (verified['billing'] as Map<String, Object?>)['provider_status'] =
+            providerStatus;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SellerSubscriptionPanel(
+                  loadEntitlement: () async =>
+                      SellerEntitlementView.fromJson(data),
+                  load: () async => {
+                    'plan': 'pro',
+                    'provider_status': providerStatus,
+                    'requires_review': false,
+                    'cancel_at_period_end': true,
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(copy), findsOneWidget);
+        expect(find.text('Manage Pro Seller'), findsOneWidget);
+      },
+    );
+  }
+
   Future<void> show(
     WidgetTester tester,
     Future<Map<String, dynamic>?> Function() load,

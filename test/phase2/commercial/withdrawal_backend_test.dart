@@ -79,6 +79,21 @@ void main() {
     );
   });
 
+  test('pilot status requires an explicit server grant', () async {
+    final data = _statusJson();
+    final backend = Phase2WithdrawalBackend(
+      pilot: true,
+      identity: () => 'user-a',
+      rpc: (function, params) async {
+        expect(function, 'withdrawal_pilot_status');
+        return data;
+      },
+    );
+    expect((await backend.loadStatus()).requestsAllowed, isFalse);
+    data['requests_allowed'] = true;
+    expect((await backend.loadStatus()).requestsAllowed, isTrue);
+  });
+
   test('requestWithdrawal sends the client key and amount', () async {
     final calls = <(String, Map<String, Object?>)>[];
     final backend = Phase2WithdrawalBackend(

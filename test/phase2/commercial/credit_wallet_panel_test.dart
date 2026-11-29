@@ -64,6 +64,22 @@ void main() {
     expect(find.textContaining('winning total includes the initial fee'), findsOneWidget);
   });
 
+  testWidgets('returning to the app rereads the spendable wallet balance', (tester) async {
+    var balance = 0;
+    await pump(tester, () async => CreditWalletView.fromJson(creditWalletJson(
+      balance: balance, reserved: 0, charged: 0, deposited: balance,
+      batches: balance == 0 ? [] : [batchJson(original: balance, balance: balance, charged: 0)],
+      targets: [],
+    )));
+    final available = find.byKey(const Key('creditWalletAvailable'));
+    expect(tester.widget<Text>(available).data, '0.00 HC');
+    balance = 2000;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(available).data, '20.00 HC');
+  });
+
   testWidgets('activity help explains every displayed status, including on an empty ledger', (tester) async {
     await pump(tester, () async => CreditWalletView.fromJson(creditWalletJson(targets: [])), width: 320);
     final help = find.byTooltip('What do these statuses mean?');
@@ -121,7 +137,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('creditBatch-bt-1')));
     await tester.tap(find.byKey(const Key('creditBatch-bt-1')));
     await tester.pumpAndSettle();
-    expect(find.text('Winning total'), findsOneWidget);
+    expect(find.text('Total fee if you win'), findsOneWidget);
     expect(find.textContaining('These rates were saved'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
@@ -223,7 +239,7 @@ void main() {
     expect(find.byKey(const Key('creditOption-opt-1')), findsOneWidget);
     expect(find.text('40.00 HC'), findsWidgets);
     expect(find.text('1.45 HC'), findsOneWidget);
-    expect(find.text('Winning total'), findsOneWidget);
+    expect(find.text('Total fee if you win'), findsOneWidget);
     expect(find.byKey(const Key('creditWalletNoPacks')), findsNothing);
   });
 

@@ -84,6 +84,31 @@ void main() {
       }
     },
   );
+  for (final page in [AppPage.sellerProfileSetup, AppPage.editProfile]) {
+    testWidgets('swiping the seller editor reaches Save profile on ${page.name}', (
+      t,
+    ) async {
+      t.view.physicalSize = const Size(390, 720);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.pumpWidget(const HocalistApp());
+      await t.pumpAndSettle();
+      final dynamic state = t.state(find.byType(HocalistPrototype));
+      state.completeAuthentication(UserRole.seller, page);
+      await t.pumpAndSettle();
+
+      final save = find.byKey(const Key('sellerSaveProfile'));
+      expect(save.hitTestable(), findsNothing);
+      for (var swipe = 0;
+          swipe < 5 && save.hitTestable().evaluate().isEmpty;
+          swipe++) {
+        await t.dragFrom(const Offset(24, 540), const Offset(0, -410));
+        await t.pumpAndSettle();
+      }
+      expect(save.hitTestable(), findsOneWidget);
+    });
+  }
   testWidgets('general help and safety entry points are separate', (t) async {
     size(t);
     var general = 0, safety = 0;
@@ -98,7 +123,7 @@ void main() {
         ),
       ),
     );
-    await tap(t, find.text('Ask for help'));
+    await tap(t, find.text('Get help or send feedback'));
     expect(general, 1);
     expect(safety, 0);
     await tap(t, find.text('Report a safety concern'));
@@ -145,7 +170,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(find.text('Help & support'), findsOneWidget);
+    expect(find.text('Help & feedback'), findsOneWidget);
     expect(find.text('General support'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'A general account question.');
     await tap(t, find.text('Send question'));

@@ -2,9 +2,18 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("com.google.gms.google-services")
+    id("com.google.gms.google-services") apply false
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val hocalistJonsDev = System.getenv("HOCALIST_JONS_DEV") == "true"
+val isolatedWalletQa = System.getenv("HOCALIST_ISOLATED_WALLET_QA") == "true"
+if (isolatedWalletQa && !hocalistJonsDev) {
+    throw GradleException("The isolated wallet APK requires a private debug build.")
+}
+if (!hocalistJonsDev) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 // Maps SDK for Android credential injection contract.
@@ -41,6 +50,9 @@ val hocalistReleaseRequested = gradle.startParameter.taskNames.any {
 if (hocalistReleaseRequested && !hocalistReleaseSigningReady) {
     throw GradleException("Hocalist release signing is not configured. Supply all HOCALIST_RELEASE_* signing variables; use a debug build for local testing.")
 }
+if (hocalistJonsDev && hocalistReleaseRequested) {
+    throw GradleException("Release Check is a debug-only build.")
+}
 
 android {
     namespace = "com.hocalist.app"
@@ -61,6 +73,8 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["HOCALIST_MAPS_API_KEY"] = hocalistMapsApiKey
+        manifestPlaceholders["HOCALIST_APP_LABEL"] = "Hocalist"
+        manifestPlaceholders["HOCALIST_CALLBACK_SCHEME"] = "com.hocalist.app"
     }
 
     signingConfigs {
@@ -75,6 +89,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (hocalistJonsDev) {
+                applicationIdSuffix = if (isolatedWalletQa) ".walletqa" else ".jonsdev"
+                manifestPlaceholders["HOCALIST_APP_LABEL"] = if (isolatedWalletQa) "Hocalist - Wallet Test" else "Hocalist - Release Check"
+                manifestPlaceholders["HOCALIST_CALLBACK_SCHEME"] = if (isolatedWalletQa) "com.hocalist.app.walletqa" else "com.hocalist.app.jonsdev"
+                manifestPlaceholders["HOCALIST_MAPS_API_KEY"] = ""
+            }
+        }
         release {
             signingConfig = signingConfigs.findByName("hocalistRelease")
         }
@@ -92,6 +114,9 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.0")
     // Keep aligned with the existing firebase_core Android SDK version.
     implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
     implementation("com.google.firebase:firebase-analytics")

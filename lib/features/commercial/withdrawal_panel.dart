@@ -103,7 +103,7 @@ class _WithdrawalPanelState extends State<WithdrawalPanel> {
   Future<void> request() async {
     if (submitting) return;
     final current = status;
-    if (!widget.requestsEnabled || current == null || !current.contactVerified || !widget.destinationReady) return;
+    if (!widget.requestsEnabled || current == null || !current.requestsAllowed || !current.contactVerified || !widget.destinationReady) return;
     final parsed = enteredMinor;
     if (parsed == null || parsed < current.minimumMinor) {
       setState(
@@ -143,6 +143,7 @@ class _WithdrawalPanelState extends State<WithdrawalPanel> {
           emailVerified: current.emailVerified,
           phoneVerified: current.phoneVerified,
           requests: [created, ...current.requests],
+          requestsAllowed: current.requestsAllowed,
         );
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -328,9 +329,11 @@ class _WithdrawalPanelState extends State<WithdrawalPanel> {
             SizedBox(height: metrics.spacing(10)),
             if (!widget.requestsEnabled)
               const Text('Withdrawal requests are currently unavailable.'),
+            if (widget.requestsEnabled && !current.requestsAllowed)
+              const Text('Withdrawals are limited to approved pilot buyers.'),
             BuyerPrimaryButton(
               key: const Key('withdrawalSubmit'),
-              onPressed: submitting || busy || !widget.destinationReady || !widget.requestsEnabled || current.availableMinor < current.minimumMinor ? null : request,
+              onPressed: submitting || busy || !widget.destinationReady || !widget.requestsEnabled || !current.requestsAllowed || current.availableMinor < current.minimumMinor ? null : request,
               label: submitting ? 'Submitting…' : 'Request withdrawal',
             ),
           ],

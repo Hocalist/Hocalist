@@ -29,7 +29,8 @@ final RegExp _notificationIdPattern = RegExp(r'^[0-9a-fA-F-]{36}$');
 /// Registers the Android background handler. Call once from `main()` before
 /// `runApp`. Safe to call before `Firebase.initializeApp`.
 void registerHocalistPushBackgroundHandler() {
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+  if (!const bool.fromEnvironment('HOCALIST_ISOLATED_WALLET_QA') &&
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     FirebaseMessaging.onBackgroundMessage(hocalistPushBackgroundHandler);
   }
 }
