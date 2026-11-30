@@ -4837,12 +4837,14 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       return null;
     }
     final viewerId = widget.accountSession?.userId;
-    final offerId = _marketplace.activeChatOfferId;
+    final conversationId = _marketplace.activeConversationId;
+    final offerId = _marketplace.activeChatOfferId ??
+        (_conversationDealsFor == conversationId ? _selectedConversationDeal?.offerId : null);
     final pitchRevision = includeOfferPitch && offerId != null &&
             _marketplace.activeChatEnquiryId == null
         ? [
             if (_selectedMeetingOffer case final selected?)
-              if (selected.conversationId == _marketplace.activeConversationId)
+              if (selected.conversationId == conversationId)
                 selected.offer,
             ..._conversationOfferRecords,
             ..._marketplace.buyerOffers,
