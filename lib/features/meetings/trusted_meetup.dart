@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../media/private_remote_image.dart';
 
 const trustedMeetupEnabled = bool.fromEnvironment('HOCALIST_TRUSTED_MEETUP');
 const _channel = MethodChannel('hocalist/meetup_sos');
@@ -35,8 +36,23 @@ class TrustedMeetup {
     return row == null ? null : Map<String, dynamic>.from(row as Map);
   }
 
-  Future<void> invite(String code) => _rpc('invite', {'p_code': code.trim()});
+  Future<Map<String, dynamic>?> username([String? value]) async {
+    final row = await _rpc('username', {'p_username': value});
+    return row == null ? null : Map<String, dynamic>.from(row as Map);
+  }
 
+  Future<Map<String, dynamic>?> lookup(String username) async {
+    final row = await _rpc('lookup', {'p_username': username});
+    return row == null ? null : Map<String, dynamic>.from(row as Map);
+  }
+
+  Future<void> invite(Map<String, dynamic> match) => _rpc('invite_username', {
+    'p_contact': match['id'],
+    'p_username': match['username'],
+  });
+
+  Future<void> allowInvites(bool allowed) =>
+      _rpc('allow_invites', {'p_allowed': allowed});
   Future<void> contactAction({
     required String owner,
     required String contact,
@@ -311,19 +327,21 @@ Future<void> showTrustedMeetup(
   BuildContext context,
   TrustedMeetup service, {
   String? alert,
+  String? inviter,
 }) => showModalBottomSheet<void>(
   context: context,
   useSafeArea: true,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => _TrustedMeetupPanel(service: service, alert: alert),
+  builder: (_) =>
+      _TrustedMeetupPanel(service: service, alert: alert, inviter: inviter),
 );
 
 class _TrustedMeetupPanel extends StatefulWidget {
-  const _TrustedMeetupPanel({required this.service, this.alert});
+  const _TrustedMeetupPanel({required this.service, this.alert, this.inviter});
 
   final TrustedMeetup service;
-  final String? alert;
+  final String? alert, inviter;
 
   @override
   State<_TrustedMeetupPanel> createState() => _TrustedMeetupPanelState();
@@ -331,7 +349,47 @@ class _TrustedMeetupPanel extends StatefulWidget {
 
 class _TrustedMeetupPanelState extends State<_TrustedMeetupPanel>
     with WidgetsBindingObserver {
-  final _code = TextEditingController();
+  final _handle = TextEditingController();
+  Timer? _lookupTimer;
+  int _lookupRevision = 0;
+  bool _searching = false;
+  bool _noMatch = false;
+  bool _selected = false;
+  Map<String, dynamic>? _match;
+
+  void _search(String value) {
+    _lookupTimer?.cancel();
+    final revision = ++_lookupRevision;
+    final valid = RegExp(r'^@?[a-zA-Z0-9_]{3,24}$').hasMatch(value.trim());
+    setState(() {
+      _match = null;
+      _selected = false;
+      _noMatch = false;
+      _searching = valid;
+    });
+    if (!valid) return;
+    _lookupTimer = Timer(const Duration(milliseconds: 450), () async {
+      try {
+        final result = await widget.service.lookup(value);
+        if (!mounted ||
+            revision != _lookupRevision ||
+            widget.service.client.auth.currentUser?.id != _user)
+          return;
+        setState(() {
+          _match = result;
+          _searching = false;
+          _noMatch = result == null;
+        });
+      } catch (_) {
+        if (!mounted || revision != _lookupRevision) return;
+        setState(() {
+          _searching = false;
+          _noMatch = true;
+        });
+      }
+    });
+  }
+
   Map<String, dynamic>? _data;
   late final String? _user = widget.service.client.auth.currentUser?.id;
   late String? _alert = widget.alert;
@@ -436,7 +494,8 @@ class _TrustedMeetupPanelState extends State<_TrustedMeetupPanel>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
-    _code.dispose();
+    _lookupTimer?.cancel();
+    _handle.dispose();
     super.dispose();
   }
 
@@ -473,7 +532,11 @@ class _TrustedMeetupPanelState extends State<_TrustedMeetupPanel>
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    _alert == null ? 'Trusted contacts' : 'Meetup safety alert',
+                    widget.inviter != null
+                        ? 'Trusted Contacts invitation'
+                        : _alert == null
+                        ? 'Trusted contacts'
+                        : 'Meetup safety alert',
                     style: theme.textTheme.titleLarge,
                   ),
                 ),
@@ -494,7 +557,11 @@ class _TrustedMeetupPanelState extends State<_TrustedMeetupPanel>
             if (!_loading && data == null && _error != null)
               TextButton(onPressed: _refresh, child: const Text('Try again')),
             if (data != null)
-              ...(_alert == null ? _settings(data) : _detail(data)),
+              ...(widget.inviter != null
+                  ? _inviteDetails(data, widget.inviter!)
+                  : _alert == null
+                  ? _settings(data)
+                  : _detail(data)),
             if (_alert != null && widget.alert == null)
               TextButton(
                 onPressed: () => _open(null),
@@ -539,31 +606,73 @@ class _TrustedMeetupPanelState extends State<_TrustedMeetupPanel>
           'To receive alerts on this account, enable device notifications in Hocalist and allow them in Android settings.',
         ),
       const SizedBox(height: 16),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.copy),
-        label: const Text('Copy my contact code'),
-        onPressed: () async {
-          await Clipboard.setData(ClipboardData(text: data['code'] as String));
-          if (mounted)
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Contact code copied')),
-            );
-        },
+      Text('${data['slots_used']} of 3 contact slots used'),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Allow new invitations'),
+        subtitle: const Text(
+          'Keep your current contacts when invitations are paused.',
+        ),
+        value: data['allow_invites'] == true,
+        onChanged: _busy
+            ? null
+            : (value) => _change(() => service.allowInvites(value)),
       ),
+      TrustedUsername(
+        service: service,
+        key: ValueKey(_user),
+        initialUsername: data['username'] as String?,
+        onChanged: _refresh,
+      ),
+      const SizedBox(height: 8),
       TextField(
-        controller: _code,
+        controller: _handle,
+        onChanged: _search,
+        enabled: !_busy && (data['slots_used'] as int) < 3,
         autocorrect: false,
         enableSuggestions: false,
         decoration: const InputDecoration(
-          labelText: 'Their Hocalist contact code',
+          labelText: 'Their @username',
+          hintText: '@username',
         ),
       ),
+      if (_searching) const LinearProgressIndicator(),
+      if (_noMatch)
+        const Text(
+          'No matching username found. Check the spelling and try again.',
+        ),
+      if (_match case final match?)
+        Card(
+          child: ListTile(
+            selected: _selected,
+            leading: match['avatar'] is String
+                ? ClipOval(
+                    child: PrivateRemoteImage(
+                      id: match['avatar'] as String,
+                      size: 40,
+                    ),
+                  )
+                : const CircleAvatar(child: Icon(Icons.person_outline)),
+            title: Text(match['name'] as String),
+            subtitle: Text('@${match['username']}'),
+            trailing: Icon(
+              _selected ? Icons.check_circle : Icons.add_circle_outline,
+            ),
+            onTap: () => setState(() => _selected = true),
+          ),
+        ),
       TextButton(
-        onPressed: _busy || contacts.length >= 3
+        onPressed:
+            !_selected ||
+                _match == null ||
+                _busy ||
+                (data['slots_used'] as int) >= 3
             ? null
             : () => _change(() async {
-                await service.invite(_code.text);
-                if (mounted) _code.clear();
+                await service.invite(_match!);
+                if (!mounted) return;
+                _handle.clear();
+                _search('');
               }),
         child: const Text('Invite trusted contact'),
       ),
@@ -589,32 +698,14 @@ class _TrustedMeetupPanelState extends State<_TrustedMeetupPanel>
           contentPadding: EdgeInsets.zero,
           title: Text(contact['name'] as String),
           subtitle: const Text('Invited you to receive meetup safety alerts'),
-          trailing: Wrap(
-            children: [
-              IconButton(
-                tooltip: 'Decline invitation',
-                onPressed: _busy
-                    ? null
-                    : () => _contact(
-                        contact['id'] as String,
-                        incoming: true,
-                        action: 'remove',
-                      ),
-                icon: const Icon(Icons.close),
-              ),
-              IconButton(
-                tooltip: 'Accept invitation',
-                onPressed: _busy
-                    ? null
-                    : () => _contact(
-                        contact['id'] as String,
-                        incoming: true,
-                        action: 'accept',
-                      ),
-                icon: const Icon(Icons.check_circle_outline),
-              ),
-            ],
-          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _busy
+              ? null
+              : () => showTrustedMeetup(
+                  context,
+                  service,
+                  inviter: contact['id'] as String,
+                ).then((_) => _refresh()),
         ),
       for (final contact in accepted)
         ListTile(
@@ -645,6 +736,78 @@ class _TrustedMeetupPanelState extends State<_TrustedMeetupPanel>
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _open(alert['id'] as String),
         ),
+    ];
+  }
+
+  List<Widget> _inviteDetails(Map<String, dynamic> data, String inviter) {
+    final matches = (data['invitations'] as List).where(
+      (item) => item['id'] == inviter,
+    );
+    if (matches.isEmpty)
+      return [const Text('This invitation is no longer pending.')];
+    final name = matches.first['name'] as String;
+    Future<void> respond(String action) async {
+      await _change(() async {
+        await widget.service.contactAction(
+          owner: inviter,
+          contact: _user!,
+          action: action,
+        );
+        if (!mounted) return;
+        if (action == 'report') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invitation reported to Hocalist.')),
+          );
+        }
+        Navigator.of(context).pop();
+      });
+    }
+
+    return [
+      Text(
+        '$name wants to add you as a trusted contact.',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'If you accept, Hocalist can send you their meetup safety alerts. An alert may include their meetup details and latest available location.',
+      ),
+      const SizedBox(height: 16),
+      FilledButton(
+        onPressed: _busy ? null : () => respond('accept'),
+        child: const Text('Accept'),
+      ),
+      OutlinedButton(
+        onPressed: _busy ? null : () => respond('remove'),
+        child: const Text('Decline'),
+      ),
+      TextButton(
+        onPressed: _busy
+            ? null
+            : () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Report invitation?'),
+                    content: const Text(
+                      'Hocalist will review this invitation. It will also be declined.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text('Report'),
+                      ),
+                    ],
+                  ),
+                );
+                if (mounted && confirmed == true) await respond('report');
+              },
+        child: const Text('Report invitation'),
+      ),
     ];
   }
 
@@ -733,4 +896,177 @@ class _TrustedMeetupPanelState extends State<_TrustedMeetupPanel>
       ),
     ];
   }
+}
+
+/// The user's own handle, reused on the profile and in the expanded avatar.
+class TrustedUsername extends StatefulWidget {
+  const TrustedUsername({
+    required this.service,
+    this.initialUsername,
+    this.onChanged,
+    this.onDark = false,
+    this.readOnly = false,
+    super.key,
+  });
+
+  final TrustedMeetup service;
+  final String? initialUsername;
+  final VoidCallback? onChanged;
+  final bool onDark, readOnly;
+
+  @override
+  State<TrustedUsername> createState() => _TrustedUsernameState();
+}
+
+class _TrustedUsernameState extends State<TrustedUsername> {
+  String? _name;
+  bool _available = false;
+  late final String? _user = widget.service.client.auth.currentUser?.id;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = widget.initialUsername;
+    _available = widget.initialUsername != null;
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final row = await widget.service.username();
+      if (!mounted || _user != widget.service.client.auth.currentUser?.id)
+        return;
+      setState(() {
+        _available = row != null;
+        _name = row?['username'] as String?;
+      });
+    } catch (_) {
+      // The handle is optional when the pilot is unavailable.
+    }
+  }
+
+  Future<void> _edit() async {
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (_) =>
+          _TrustedUsernameEditor(service: widget.service, initial: _name),
+    );
+    if (!mounted || saved == null) return;
+    setState(() => _name = saved);
+    widget.onChanged?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_available || (widget.readOnly && _name == null))
+      return const SizedBox.shrink();
+    final name = _name;
+    final color = widget.onDark
+        ? Colors.white
+        : Theme.of(context).colorScheme.primary;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (name != null)
+          Text(
+            '@$name',
+            style: TextStyle(color: color, fontWeight: FontWeight.w700),
+          ),
+        if (name != null)
+          IconButton(
+            tooltip: 'Copy username',
+            color: color,
+            icon: const Icon(Icons.copy, size: 18),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: '@$name'));
+              if (!context.mounted) return;
+              ScaffoldMessenger.maybeOf(
+                context,
+              )?.showSnackBar(const SnackBar(content: Text('Username copied')));
+            },
+          ),
+        if (!widget.readOnly)
+          TextButton(
+            onPressed: _edit,
+            child: Text(name == null ? 'Create @username' : 'Edit'),
+          ),
+      ],
+    );
+  }
+}
+
+class _TrustedUsernameEditor extends StatefulWidget {
+  const _TrustedUsernameEditor({required this.service, this.initial});
+
+  final TrustedMeetup service;
+  final String? initial;
+
+  @override
+  State<_TrustedUsernameEditor> createState() => _TrustedUsernameEditorState();
+}
+
+class _TrustedUsernameEditorState extends State<_TrustedUsernameEditor> {
+  late final _input = TextEditingController(text: widget.initial);
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final row = await widget.service.username(_input.text);
+      if (!mounted) return;
+      final name = row?['username'] as String?;
+      if (name != null) {
+        Navigator.of(context).pop(name);
+      } else {
+        setState(() => _error = 'This account can’t set a username right now.');
+      }
+    } on PostgrestException catch (error) {
+      if (mounted)
+        setState(
+          () => _error = error.code == 'P0001'
+              ? error.message
+              : 'Couldn’t save your username.',
+        );
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Couldn’t save your username.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Your Hocalist username'),
+    content: TextField(
+      controller: _input,
+      enabled: !_saving,
+      autofocus: true,
+      autocorrect: false,
+      decoration: InputDecoration(
+        prefixText: '@',
+        helperText: '3–24 letters, numbers, or underscores',
+        errorText: _error,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _saving ? null : () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _saving ? null : _save,
+        child: const Text('Save'),
+      ),
+    ],
+  );
 }

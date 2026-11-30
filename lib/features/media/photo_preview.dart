@@ -4,10 +4,17 @@ import 'package:flutter/material.dart';
 
 /// Views bytes already authorised by the owning media reader; no public URLs.
 class PhotoPreview extends StatelessWidget {
-  const PhotoPreview({required this.bytes, required this.child, this.showWholeImage = false, super.key});
+  const PhotoPreview({
+    required this.bytes,
+    required this.child,
+    this.showWholeImage = false,
+    this.footer,
+    super.key,
+  });
   final Uint8List bytes;
   final Widget child;
   final bool showWholeImage;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -34,10 +41,16 @@ class PhotoPreview extends StatelessWidget {
                   ColoredBox(color: Colors.black.withValues(alpha: .65)),
                   SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 72, 24, 48),
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        72,
+                        24,
+                        footer == null ? 48 : 96,
+                      ),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          final side = constraints.maxWidth < constraints.maxHeight
+                          final side =
+                              constraints.maxWidth < constraints.maxHeight
                               ? constraints.maxWidth
                               : constraints.maxHeight;
                           final image = Image.memory(
@@ -50,18 +63,31 @@ class PhotoPreview extends StatelessWidget {
                               minScale: 1,
                               maxScale: 5,
                               child: showWholeImage
-                                  ? SizedBox(width: constraints.maxWidth, height: constraints.maxHeight, child: image)
+                                  ? SizedBox(
+                                      width: constraints.maxWidth,
+                                      height: constraints.maxHeight,
+                                      child: image,
+                                    )
                                   : SizedBox.square(
                                       dimension: side.clamp(0, 440),
                                       child: ClipOval(child: image),
-                                    )
-                                  ,
+                                    ),
                             ),
                           );
                         },
                       ),
                     ),
                   ),
+                  if (footer != null)
+                    SafeArea(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: footer!,
+                        ),
+                      ),
+                    ),
                   SafeArea(
                     child: Align(
                       alignment: Alignment.topRight,
@@ -70,7 +96,9 @@ class PhotoPreview extends StatelessWidget {
                         child: IconButton.filled(
                           tooltip: 'Close photo preview',
                           style: IconButton.styleFrom(
-                            backgroundColor: Colors.black.withValues(alpha: .35),
+                            backgroundColor: Colors.black.withValues(
+                              alpha: .35,
+                            ),
                             foregroundColor: Colors.white,
                           ),
                           onPressed: () => Navigator.pop(context),

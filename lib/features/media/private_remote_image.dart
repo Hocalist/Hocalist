@@ -12,6 +12,7 @@ class PrivateRemoteImage extends StatefulWidget {
     this.height,
     this.read,
     this.showWholeImage = false,
+    this.previewFooter,
     super.key,
   });
   final String id;
@@ -19,6 +20,7 @@ class PrivateRemoteImage extends StatefulWidget {
   final double? height;
   final Future<Uint8List> Function(String id)? read;
   final bool showWholeImage;
+  final Widget? previewFooter;
   @override
   State<PrivateRemoteImage> createState() => _PrivateRemoteImageState();
 }
@@ -82,6 +84,7 @@ class _PrivateRemoteImageState extends State<PrivateRemoteImage> {
           return PhotoPreview(
             bytes: snapshot.data!,
             showWholeImage: widget.showWholeImage,
+            footer: widget.previewFooter,
             child: Image.memory(snapshot.data!, fit: BoxFit.cover),
           );
         }

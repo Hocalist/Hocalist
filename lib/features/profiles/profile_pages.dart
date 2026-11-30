@@ -24,6 +24,7 @@ class ProfileOverviewPage extends StatelessWidget {
     required this.onSettings,
     required this.onActivity,
     this.photoEditor,
+    this.username,
     this.menuBuilder,
     this.onPhoto,
     this.onCategories,
@@ -43,7 +44,7 @@ class ProfileOverviewPage extends StatelessWidget {
     this.about,
   });
   final Widget Function(VoidCallback, VoidCallback, VoidCallback?)? menuBuilder;
-  final Widget? photoEditor;
+  final Widget? photoEditor, username;
   final bool seller;
   final String name;
   final String? avatarId,
@@ -85,6 +86,7 @@ class ProfileOverviewPage extends StatelessWidget {
           photoEditor!
         else
           ProfileIdentity(name: name, subtitle: seller ? 'Seller' : 'Buyer', avatarId: avatarId, onPhoto: onPhoto),
+        if (username != null) username!,
         SizedBox(height: metrics.spacing(18)),
         if (menuBuilder != null) menuBuilder!(onEdit, onVisibility, onCategories),
         if (onVehicle != null)

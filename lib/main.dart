@@ -2359,11 +2359,11 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           ? null
           : _trustedMeetupBackend ??= TrustedMeetup(Supabase.instance.client);
 
-  Future<void> _openTrustedMeetup({String? alert}) async {
+  Future<void> _openTrustedMeetup({String? alert, String? inviter}) async {
     final host = appNavigatorKey.currentContext;
     final trustedMeetup = _trustedMeetup;
     if (host == null || trustedMeetup == null) return;
-    await showTrustedMeetup(host, trustedMeetup, alert: alert);
+    await showTrustedMeetup(host, trustedMeetup, alert: alert, inviter: inviter);
   }
 
   MeetupSafety? _meetupSafetyBackend;
@@ -3313,9 +3313,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         });
         go(AppPage.buyerOfferDetail);
       case NotificationDestinationKind.trustedMeetup:
+        await _openTrustedMeetup(inviter: destination.id);
       case NotificationDestinationKind.safetyAlert:
         await _openTrustedMeetup(
-          alert: destination.kind == NotificationDestinationKind.safetyAlert ? destination.id : null,
+          alert: destination.id,
         );
       case NotificationDestinationKind.billing:
         go(
@@ -5587,6 +5588,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final account = widget.accountSession!;
     final host = appNavigatorKey.currentContext!;
     final profile = account.profile;
+    final trusted = _trustedMeetup;
+    final usernameFooter = trusted == null ? null : TrustedUsername(
+      service: trusted, onDark: true, readOnly: true,
+    );
     final categoryBackend = createConfiguredProfileCategoriesBackend();
     void popup(String title, Widget child) => showProfileEditor(host, title, child, seller: seller);
     Widget details() => ProfileDetailsEditor(seller: seller, readCurrent: () => account.profile,
@@ -5606,9 +5611,11 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         ? [if(_accountHealth!.emailVerified)'Email confirmed',if(_accountHealth!.phoneVerified)'Phone confirmed',if(seller && _accountHealth!.reviewStatus=='approved')'Admin reviewed'].join(' · ')
         : 'Manage your verification steps',
       onBack:back,
+      username: trusted == null ? null : TrustedUsername(service: trusted),
       photoEditor: seller
           ? SellerProfilePhotoEditor(
               sellerName: sellerName, avatarMediaId: _profileAvatarMediaId,
+              avatarFooter: usernameFooter,
               onProfilePhotoAction: _changeSellerProfileAvatar,
               avatarPending: _profileAvatarIntents.containsKey('seller') || _profileAvatarUploads.containsKey('seller'),
               onRetryAvatar: () => unawaited(_retryProfileAvatar('seller')),
@@ -5616,6 +5623,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             )
           : BuyerProfilePhotoEditor(
               avatarMediaId: _profileAvatarMediaId,
+              avatarFooter: usernameFooter,
               onProfilePhotoAction: _changeBuyerProfileAvatar,
               avatarPending: _profileAvatarIntents.containsKey('buyer') || _profileAvatarUploads.containsKey('buyer'),
               onRetryAvatar: () => unawaited(_retryProfileAvatar('buyer')),

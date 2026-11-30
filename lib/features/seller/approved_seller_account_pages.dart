@@ -4257,6 +4257,7 @@ class SellerProfilePhotoEditor extends StatelessWidget {
     required this.sellerName,
     this.onProfilePhotoAction,
     this.avatarMediaId,
+    this.avatarFooter,
     this.avatarPending = false,
     this.onRetryAvatar,
     this.onDiscardAvatar,
@@ -4265,6 +4266,7 @@ class SellerProfilePhotoEditor extends StatelessWidget {
   final String sellerName;
   final ValueChanged<SellerProfilePhotoAction>? onProfilePhotoAction;
   final String? avatarMediaId;
+  final Widget? avatarFooter;
   final bool avatarPending;
   final VoidCallback? onRetryAvatar;
   final VoidCallback? onDiscardAvatar;
@@ -4289,6 +4291,7 @@ class SellerProfilePhotoEditor extends StatelessWidget {
                 initial: initial,
                 metrics: metrics,
                 avatarMediaId: avatarMediaId,
+                avatarFooter: avatarFooter,
               ),
               SizedBox(width: metrics.spacing(12)),
               Expanded(
@@ -4426,6 +4429,7 @@ class _SellerProfileAvatar extends StatelessWidget {
     this.onChangePhoto,
     this.actionKey,
     this.avatarMediaId,
+    this.avatarFooter,
   });
 
   final String initial;
@@ -4435,6 +4439,7 @@ class _SellerProfileAvatar extends StatelessWidget {
 
   /// Server-issued avatar media id. Null keeps the approved initial avatar.
   final String? avatarMediaId;
+  final Widget? avatarFooter;
 
   @override
   Widget build(BuildContext context) {
@@ -4465,6 +4470,7 @@ class _SellerProfileAvatar extends StatelessWidget {
                     child: PrivateRemoteImage(
                       key: ValueKey('sellerAvatar-$avatarMediaId'),
                       id: avatarMediaId!,
+                            previewFooter: avatarFooter,
                       size: metrics.artSize(62),
                     ),
                   ),
