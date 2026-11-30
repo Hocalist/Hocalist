@@ -1,5 +1,7 @@
 -- Run only on the isolated Android meetup QA database. All fixture changes roll back.
 BEGIN;
+-- Production ordinary queueing skips safety alerts. Prove this path is independent.
+ALTER TABLE hocalist.notifications DISABLE TRIGGER hocalist_notification_queue_insert;
 DO $$
 DECLARE
   meeting uuid:='4e52b521-9ef3-43a7-b9fe-11d6b56a5387';
@@ -20,6 +22,11 @@ BEGIN
   END IF;
   SELECT buyer_user_id,seller_user_id,accepted_revision_id INTO STRICT buyer,seller,revision
     FROM hocalist.meetings WHERE id=meeting;
+  DELETE FROM hocalist.trusted_meetup_contacts c WHERE c.owner_id IN (buyer,seller,trusted,stranger,spare,extra)
+    AND c.contact_id IN (buyer,seller,trusted,stranger,spare,extra);
+  DELETE FROM hocalist.trusted_meetup_invite_history c WHERE c.owner_id IN (buyer,seller,trusted,stranger,spare,extra)
+    AND c.contact_id IN (buyer,seller,trusted,stranger,spare,extra);
+  DELETE FROM hocalist.trusted_meetup_rollout WHERE user_id=stranger;
   PERFORM set_config('request.jwt.claim.sub',stranger::text,true);
   BEGIN
     PERFORM hocalist.trusted_meetup_settings();
@@ -27,7 +34,7 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN NULL;
   END;
   INSERT INTO hocalist.trusted_meetup_rollout(user_id)
-    SELECT unnest(ARRAY[buyer,seller,trusted,spare,extra]);
+    SELECT unnest(ARRAY[buyer,seller,trusted,spare,extra]) ON CONFLICT DO NOTHING;
   INSERT INTO hocalist.push_devices(id,user_id,installation_secret_hash,token,platform,enabled)
     SELECT gen_random_uuid(),u,md5(u::text),'synthetic-local-trusted-test-'||u,'android',true
     FROM unnest(ARRAY[trusted,buyer,seller]) AS u;
