@@ -20,6 +20,14 @@ BEGIN
   END IF;
   SELECT buyer_user_id,seller_user_id,accepted_revision_id INTO STRICT buyer,seller,revision
     FROM hocalist.meetings WHERE id=meeting;
+  PERFORM set_config('request.jwt.claim.sub',stranger::text,true);
+  BEGIN
+    PERFORM hocalist.trusted_meetup_settings();
+    RAISE EXCEPTION 'A user outside the pilot accessed settings' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN NULL;
+  END;
+  INSERT INTO hocalist.trusted_meetup_rollout(user_id)
+    SELECT unnest(ARRAY[buyer,seller,trusted,spare,extra]);
   INSERT INTO hocalist.push_devices(id,user_id,installation_secret_hash,token,platform,enabled)
     SELECT gen_random_uuid(),u,md5(u::text),'synthetic-local-trusted-test-'||u,'android',true
     FROM unnest(ARRAY[trusted,buyer,seller]) AS u;

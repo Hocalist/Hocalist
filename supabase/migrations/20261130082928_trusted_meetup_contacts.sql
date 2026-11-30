@@ -1,5 +1,17 @@
 BEGIN;
 
+CREATE TABLE hocalist.trusted_meetup_rollout (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE
+);
+ALTER TABLE hocalist.trusted_meetup_rollout ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON hocalist.trusted_meetup_rollout FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION hocalist.trusted_meetup_available(p_user uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path='' AS $$
+  SELECT hocalist.notification_recipient_allowed(p_user)
+    AND EXISTS(SELECT 1 FROM hocalist.trusted_meetup_rollout WHERE user_id=p_user)
+$$;
+
 CREATE TABLE hocalist.trusted_meetup_settings_data (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   code uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
@@ -53,8 +65,8 @@ $$;
 
 CREATE FUNCTION hocalist.trusted_meetup_pair_allowed(p_owner uuid,p_contact uuid) RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $$
-  SELECT hocalist.notification_recipient_allowed(p_owner)
-    AND hocalist.notification_recipient_allowed(p_contact)
+  SELECT hocalist.trusted_meetup_available(p_owner)
+    AND hocalist.trusted_meetup_available(p_contact)
     AND NOT EXISTS (
       SELECT 1 FROM hocalist.conversation_blocks b WHERE b.revoked_at IS NULL AND b.account_wide
         AND ((b.blocker_user_id=p_owner AND b.blocked_user_id=p_contact)
@@ -83,7 +95,7 @@ CREATE FUNCTION hocalist.trusted_meetup_settings() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE me uuid:=auth.uid();
 BEGIN
-  IF me IS NULL OR NOT hocalist.notification_recipient_allowed(me) THEN
+  IF me IS NULL OR NOT hocalist.trusted_meetup_available(me) THEN
     RAISE EXCEPTION 'Trusted contacts are unavailable for this account.';
   END IF;
   INSERT INTO hocalist.trusted_meetup_settings_data(user_id) VALUES(me) ON CONFLICT DO NOTHING;
@@ -125,7 +137,7 @@ CREATE FUNCTION hocalist.trusted_meetup_invite(p_code text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE me uuid:=auth.uid(); recipient uuid;
 BEGIN
-  IF me IS NULL OR NOT hocalist.notification_recipient_allowed(me) THEN
+  IF me IS NULL OR NOT hocalist.trusted_meetup_available(me) THEN
     RAISE EXCEPTION 'Trusted contacts are unavailable for this account.';
   END IF;
   IF p_code ~ '^[a-fA-F0-9]{32}$' THEN
@@ -167,7 +179,7 @@ CREATE FUNCTION hocalist.trusted_meetup_enable(p_enabled boolean) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE me uuid:=auth.uid();
 BEGIN
-  IF me IS NULL OR NOT hocalist.notification_recipient_allowed(me) THEN
+  IF me IS NULL OR NOT hocalist.trusted_meetup_available(me) THEN
     RAISE EXCEPTION 'Trusted contacts are unavailable for this account.';
   END IF;
   INSERT INTO hocalist.trusted_meetup_settings_data(user_id) VALUES(me) ON CONFLICT DO NOTHING;
@@ -186,11 +198,11 @@ $$;
 
 CREATE FUNCTION hocalist.trusted_meetup_windows() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
-  SELECT jsonb_build_object('enabled',coalesce((SELECT enabled FROM hocalist.trusted_meetup_settings_data WHERE user_id=auth.uid()),false),
+  SELECT jsonb_build_object('enabled',hocalist.trusted_meetup_available(auth.uid()) AND coalesce((SELECT enabled FROM hocalist.trusted_meetup_settings_data WHERE user_id=auth.uid()),false),
     'windows',coalesce(jsonb_agg(jsonb_build_object('meeting',m.id,
       'start',r.schedule_instant-interval '1 hour','end',r.schedule_instant+interval '2 hours')),'[]'::jsonb))
   FROM hocalist.meetings m JOIN hocalist.meeting_schedule_revisions r ON r.id=m.accepted_revision_id
-  WHERE auth.uid() IN (m.buyer_user_id,m.seller_user_id)
+  WHERE hocalist.trusted_meetup_available(auth.uid()) AND auth.uid() IN (m.buyer_user_id,m.seller_user_id)
     AND r.schedule_instant BETWEEN now()-interval '2 hours' AND now()+interval '2 hours'
     AND hocalist.meetup_participant_allowed(m.id,auth.uid())
 $$;
@@ -202,7 +214,7 @@ DECLARE
   peer uuid; revision uuid; recipient uuid; targets uuid[]; emitted uuid; count_sent int:=0;
 BEGIN
   PERFORM 1 FROM hocalist.trusted_meetup_settings_data WHERE user_id=me AND enabled FOR UPDATE;
-  IF NOT FOUND OR NOT hocalist.meetup_participant_allowed(p_meeting,me) THEN
+  IF NOT FOUND OR NOT hocalist.trusted_meetup_available(me) OR NOT hocalist.meetup_participant_allowed(p_meeting,me) THEN
     RAISE EXCEPTION 'The safety alert is unavailable for this meetup.';
   END IF;
   SELECT CASE WHEN m.buyer_user_id=me THEN m.seller_user_id ELSE m.buyer_user_id END,r.id
@@ -277,7 +289,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   FROM hocalist.trusted_meetup_alerts a JOIN hocalist.meeting_schedule_revisions s ON s.id=a.revision_id
   LEFT JOIN hocalist.trusted_meetup_recipients r ON r.alert_id=a.id AND r.user_id=auth.uid()
   WHERE a.id=p_alert AND a.stopped_at IS NULL AND a.expires_at>now()
-    AND (a.owner_id=auth.uid() OR hocalist.trusted_meetup_recipient_allowed(a.id,auth.uid()))
+    AND ((a.owner_id=auth.uid() AND hocalist.trusted_meetup_available(auth.uid()))
+      OR hocalist.trusted_meetup_recipient_allowed(a.id,auth.uid()))
 $$;
 
 CREATE FUNCTION hocalist.trusted_meetup_push_delivery_target(p_id uuid,p_lease uuid) RETURNS jsonb
