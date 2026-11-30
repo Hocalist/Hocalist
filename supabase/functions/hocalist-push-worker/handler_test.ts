@@ -37,6 +37,8 @@ const credential = JSON.stringify({
 
 function fixture(options: {
   enabled?: boolean;
+  safetyAlert?: boolean;
+  targetedDelivery?: string;
   emptyFinish?: boolean;
   missingTarget?: boolean;
   missingJob?: boolean;
@@ -66,6 +68,14 @@ function fixture(options: {
           Response.json({ access_token: "synthetic-access", expires_in: 3600 }),
         );
       }
+      if (url.endsWith("trusted_meetup_push_claim")) {
+        equal(JSON.parse(String(init?.body)), {
+          p_delivery: options.targetedDelivery,
+        });
+        return Promise.resolve(
+          Response.json({ id: options.targetedDelivery, lease: "lease" }),
+        );
+      }
       if (url.endsWith("push_claim")) {
         return Promise.resolve(
           options.malformedClaim ? new Response("") : Response.json(
@@ -73,11 +83,13 @@ function fixture(options: {
           ),
         );
       }
-      if (url.endsWith("push_delivery_target")) {
+      if (url.endsWith("trusted_meetup_push_delivery_target")) {
         return Promise.resolve(Response.json(
-          options.missingTarget
-            ? null
-            : { token: "synthetic-device", notification_id: "notification" },
+          options.missingTarget ? null : {
+            token: "synthetic-device",
+            notification_id: "notification",
+            safety_alert: options.safetyAlert,
+          },
         ));
       }
       if (url.endsWith("push_finish")) {
@@ -92,7 +104,24 @@ function fixture(options: {
       }
       if (url.includes("fcm.googleapis.com")) {
         const body = JSON.parse(String(init?.body));
-        equal(body.message.data, { notification_id: "notification" });
+        if (options.safetyAlert) {
+          equal(body.message.data, {
+            notification_id: "notification",
+            safety_alert: "true",
+          });
+          equal(body.message.notification, {
+            title: "Hocalist safety alert",
+            body: "Open Hocalist to view the alert.",
+          });
+          equal(
+            body.message.android.notification.channel_id,
+            "hocalist_safety",
+          );
+          equal(body.message.android.priority, "HIGH");
+          equal(body.message.android.ttl, "60s");
+        } else {
+          equal(body.message.data, { notification_id: "notification" });
+        }
         equal(body.message.android.restricted_package_name, "com.hocalist.app");
         return Promise.resolve(
           Response.json(
@@ -174,4 +203,22 @@ for (
 Deno.test("failed finish acknowledgement is not reported as success", async () => {
   const f = fixture({ finishFails: true });
   equal((await f.handler(request())).status, 503);
+});
+
+Deno.test("safety push has no meetup details and uses high priority", async () => {
+  const f = fixture({ safetyAlert: true });
+  equal(await (await f.handler(request())).json(), { status: "accepted" });
+});
+Deno.test("a safety wake-up claims only the named safety delivery", async () => {
+  const delivery = "11111111-1111-4111-8111-111111111111";
+  const f = fixture({ safetyAlert: true, targetedDelivery: delivery });
+  const wakeup = new Request("https://worker.test", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}` },
+    body: JSON.stringify({ safety_delivery: delivery }),
+  });
+  equal(await (await f.handler(wakeup)).json(), { status: "accepted" });
+  equal(f.calls.includes("push_claim"), false);
+  equal(f.calls.includes("trusted_meetup_push_claim"), true);
+  equal(f.finishes[0].p_id, delivery);
 });

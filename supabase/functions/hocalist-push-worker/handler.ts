@@ -116,6 +116,20 @@ export function createPushWorkerHandler(deps: PushWorkerDependencies) {
     if (deps.env("SUPABASE_URL") !== PROJECT || !service) {
       return response({ error: "configuration_unavailable" }, 503);
     }
+    const body = await request.text();
+    let delivery: string | undefined;
+    if (body.trim()) {
+      try {
+        delivery = JSON.parse(body)?.safety_delivery;
+      } catch {
+        return response({ error: "invalid_request" }, 400);
+      }
+      if (
+        delivery !== undefined &&
+        (typeof delivery !== "string" ||
+          !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(delivery))
+      ) return response({ error: "invalid_request" }, 400);
+    }
     const rpc = async (name: string, input: unknown = {}) => {
       const result = await deps.fetch(`${PROJECT}/rest/v1/rpc/${name}`, {
         method: "POST",
@@ -139,9 +153,11 @@ export function createPushWorkerHandler(deps: PushWorkerDependencies) {
     try {
       // Obtain short-lived authorization before acquiring a database lease.
       const access = await googleToken();
-      job = await rpc("push_claim");
+      job = delivery
+        ? await rpc("trusted_meetup_push_claim", { p_delivery: delivery })
+        : await rpc("push_claim");
       if (!job) return response({ status: "idle" });
-      const target = await rpc("push_delivery_target", {
+      const target = await rpc("trusted_meetup_push_delivery_target", {
         p_id: job.id,
         p_lease: job.lease,
       });
@@ -153,6 +169,7 @@ export function createPushWorkerHandler(deps: PushWorkerDependencies) {
         });
         return response({ status: "skipped" });
       }
+      const safety = target.safety_alert === true;
       const sent = await deps.fetch(
         "https://fcm.googleapis.com/v1/projects/hocalist/messages:send",
         {
@@ -165,14 +182,23 @@ export function createPushWorkerHandler(deps: PushWorkerDependencies) {
             message: {
               token: target.token,
               notification: {
-                title: "Hocalist",
-                body: "You have an update. Open Hocalist to view it.",
+                title: safety ? "Hocalist safety alert" : "Hocalist",
+                body: safety
+                  ? "Open Hocalist to view the alert."
+                  : "You have an update. Open Hocalist to view it.",
               },
-              data: { notification_id: target.notification_id },
+              data: {
+                notification_id: target.notification_id,
+                ...(safety ? { safety_alert: "true" } : {}),
+              },
               android: {
                 restricted_package_name: "com.hocalist.app",
-                ttl: "300s",
-                notification: { tag: target.notification_id },
+                ttl: safety ? "60s" : "300s",
+                ...(safety ? { priority: "HIGH" } : {}),
+                notification: {
+                  tag: target.notification_id,
+                  ...(safety ? { channel_id: "hocalist_safety" } : {}),
+                },
               },
             },
           }),

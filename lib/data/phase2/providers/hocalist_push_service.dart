@@ -116,7 +116,11 @@ class HocalistPushService {
     // The consumer must call fetchNotification; payloads never authorize
     // routes. Emitting while signed out is deliberate: the inbox router retains
     // the tap and replays it after authentication.
-    _signals.add(PushInboxSignal(id, opened: opened));
+    _signals.add(PushInboxSignal(
+      id,
+      opened: opened,
+      safetyHint: message.data['safety_alert'] == 'true',
+    ));
     if (client.auth.currentSession != null) _updates.add(id);
   }
 
