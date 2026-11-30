@@ -4292,6 +4292,7 @@ class SellerProfilePhotoEditor extends StatelessWidget {
                 metrics: metrics,
                 avatarMediaId: avatarMediaId,
                 avatarFooter: avatarFooter,
+                diameter: 56,
               ),
               SizedBox(width: metrics.spacing(12)),
               Expanded(
@@ -4430,9 +4431,11 @@ class _SellerProfileAvatar extends StatelessWidget {
     this.actionKey,
     this.avatarMediaId,
     this.avatarFooter,
+    this.diameter = 62,
   });
 
   final String initial;
+  final double diameter;
   final ApprovedReplicaMetrics metrics;
   final VoidCallback? onChangePhoto;
   final Key? actionKey;
@@ -4444,8 +4447,8 @@ class _SellerProfileAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: metrics.artSize(62),
-      height: metrics.artSize(62),
+      width: metrics.artSize(diameter),
+      height: metrics.artSize(diameter),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -4470,8 +4473,8 @@ class _SellerProfileAvatar extends StatelessWidget {
                     child: PrivateRemoteImage(
                       key: ValueKey('sellerAvatar-$avatarMediaId'),
                       id: avatarMediaId!,
-                            previewFooter: avatarFooter,
-                      size: metrics.artSize(62),
+                      previewFooter: avatarFooter,
+                      size: metrics.artSize(diameter),
                     ),
                   ),
           ),

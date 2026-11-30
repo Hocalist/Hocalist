@@ -1,3 +1,5 @@
+import '../../theme/adaptive_palette.dart';
+import '../../theme/seller_ui_foundation.dart' show SellerUiColors, ApprovedReplicaScope;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -906,13 +908,14 @@ class TrustedUsername extends StatefulWidget {
     this.onChanged,
     this.onDark = false,
     this.readOnly = false,
+    this.inProfileCard = false,
     super.key,
   });
 
   final TrustedMeetup service;
   final String? initialUsername;
   final VoidCallback? onChanged;
-  final bool onDark, readOnly;
+  final bool onDark, readOnly, inProfileCard;
 
   @override
   State<TrustedUsername> createState() => _TrustedUsernameState();
@@ -964,16 +967,25 @@ class _TrustedUsernameState extends State<TrustedUsername> {
     final color = widget.onDark
         ? Colors.white
         : Theme.of(context).colorScheme.primary;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (name != null)
-          Text(
-            '@$name',
-            style: TextStyle(color: color, fontWeight: FontWeight.w700),
-          ),
-        if (name != null)
-          IconButton(
+    final canEdit = !widget.readOnly;
+    final handle = name == null
+        ? null
+        : Flexible(
+            child: Text(
+              '@$name',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: widget.inProfileCard
+                    ? HocalistPalette.text(context, SellerUiColors.ink)
+                    : color,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+    final copy = name == null
+        ? null
+        : IconButton(
             tooltip: 'Copy username',
             color: color,
             icon: const Icon(Icons.copy, size: 18),
@@ -984,13 +996,43 @@ class _TrustedUsernameState extends State<TrustedUsername> {
                 context,
               )?.showSnackBar(const SnackBar(content: Text('Username copied')));
             },
-          ),
-        if (!widget.readOnly)
-          TextButton(
+          );
+    final edit = !canEdit
+        ? null
+        : TextButton(
             onPressed: _edit,
+            style: widget.inProfileCard
+                ? TextButton.styleFrom(
+                    textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                  )
+                : null,
             child: Text(name == null ? 'Create @username' : 'Edit'),
-          ),
+          );
+    if (!widget.inProfileCard) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [?handle, ?copy, ?edit],
+      );
+    }
+    final row = Row(
+      children: [
+        if (handle != null) Expanded(child: Row(children: [handle, ?copy])),
+        ?edit,
       ],
+    );
+    final horizontal = ApprovedReplicaScope.of(context).spacing(14);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(horizontal, 0, horizontal, 3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(
+            height: 1,
+            color: HocalistPalette.border(context, SellerUiColors.line),
+          ),
+          row,
+        ],
+      ),
     );
   }
 }

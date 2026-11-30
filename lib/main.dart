@@ -5611,7 +5611,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         ? [if(_accountHealth!.emailVerified)'Email confirmed',if(_accountHealth!.phoneVerified)'Phone confirmed',if(seller && _accountHealth!.reviewStatus=='approved')'Admin reviewed'].join(' · ')
         : 'Manage your verification steps',
       onBack:back,
-      username: trusted == null ? null : TrustedUsername(service: trusted),
+      username: trusted == null ? null : TrustedUsername(service: trusted, inProfileCard: seller),
       photoEditor: seller
           ? SellerProfilePhotoEditor(
               sellerName: sellerName, avatarMediaId: _profileAvatarMediaId,
