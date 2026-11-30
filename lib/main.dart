@@ -1492,6 +1492,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _enableDefaultPush();
     final push = PushServiceScope.read(context);
     if (_pushRouter != null || push == null) {
       return;
@@ -2417,7 +2418,18 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   Future<Map<String, dynamic>?> _loadTodayMeetupVehicle(MeetingView meeting) async =>
       await _meetupSafety?.counterpartVehicle(meeting.meetingId);
 
+  void _enableDefaultPush() {
+    if (widget.accountSession?.phase != AccountAccessPhase.active) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.accountSession?.phase != AccountAccessPhase.active ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      final push = PushServiceScope.read(context);
+      if (push != null) unawaited(push.enableByDefault());
+    });
+  }
+
   void _onAccountSessionChanged() {
+    _enableDefaultPush();
     final session = widget.accountSession;
     if (!mounted || session == null) return;
     if (session.phase != AccountAccessPhase.active) return;
@@ -5598,11 +5610,14 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       readDisplayName: () => seller ? sellerName : buyerName,
       onSave: account.updateProfileDetails, areaReadOnly: seller, hideRadius: seller,
       onSaved: () { if(mounted)setState((){}); });
+    final vehicle = _meetupSafety == null ? null : _editMeetupVehicle;
+    final liveSharing = _meetupSafety == null ? null : _openLiveMeetupShares;
+    final openTrusted = trusted == null ? null : () => unawaited(_openTrustedMeetup());
     return ProfileOverviewPage(
       key: ValueKey('profile-overview-${account.userId}-$seller'),
       menuBuilder: (edit, visibility, categories) => seller
-          ? SellerEditProfileMenu(onDetails: edit, onVisibility: visibility, onCategories: categories)
-          : BuyerEditProfileMenu(onDetails: edit, onVisibility: visibility),
+          ? SellerEditProfileMenu(onDetails: edit, onVisibility: visibility, onCategories: categories, onVehicle: vehicle, onTrustedMeetup: openTrusted, onLiveSharing: liveSharing)
+          : BuyerEditProfileMenu(onDetails: edit, onVisibility: visibility, onVehicle: vehicle, onTrustedMeetup: openTrusted, onLiveSharing: liveSharing),
       seller:seller,name:seller?sellerName:buyerName,avatarId:_profileAvatarMediaId,
       area:profile?.areaLabel,about:profile?.profileNote,
       addressSummary:_buyerHomeAddress?.line1,meetingPreference:profile?.preferredMeetupType,
@@ -5656,9 +5671,6 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       onHistory:()=>go(AppPage.buyerWallet),
       onPayments:()=>go(AppPage.sellerBilling),
       onSettings:()=>go(seller?AppPage.sellerSettings:AppPage.buyerSettings),
-      onVehicle: _meetupSafety == null ? null : _editMeetupVehicle,
-      onLiveMeetupShares: _meetupSafety == null ? null : _openLiveMeetupShares,
-      onTrustedMeetup: _trustedMeetup == null ? null : () => unawaited(_openTrustedMeetup()),
     );
   }
 

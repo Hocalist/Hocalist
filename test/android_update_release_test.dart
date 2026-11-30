@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hocalist/features/updates/android_update_notice.dart';
 
@@ -29,5 +30,26 @@ void main() {
       AndroidUpdateRelease.parse({...manifest, 'sha256': 'wrong'}, 4041),
       isNull,
     );
+  });
+
+  testWidgets('the inbox opens release notes and the download action', (tester) async {
+    final release = AndroidUpdateRelease.parse({
+      ...manifest,
+      'notes': ['Move the account switch to More.', '', null, 'Update seller store.'],
+    }, 4041)!;
+    var read = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AndroidUpdateInboxScope(
+      release: release,
+      unread: true,
+      markRead: () async { read = true; },
+      child: const AndroidUpdateInboxNotice(),
+    ))));
+    expect(find.text('Hocalist update available'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('androidUpdateInboxNotice')));
+    await tester.pumpAndSettle();
+    expect(read, true);
+    expect(find.text('• Move the account switch to More.'), findsOneWidget);
+    expect(find.text('• Update seller store.'), findsOneWidget);
+    expect(find.text('Download update'), findsOneWidget);
   });
 }

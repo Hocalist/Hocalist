@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../theme/seller_ui_foundation.dart';
 import '../../components/hocalist_motion.dart';
 import '../media/private_remote_image.dart';
+import 'seller_app_shell.dart';
 
 class ApprovedSellerMorePage extends StatelessWidget {
   const ApprovedSellerMorePage({
@@ -56,10 +57,11 @@ class ApprovedSellerMorePage extends StatelessWidget {
             metrics.spacing(18),
           ),
           children: [
-            Text(
-              'More',
-              textAlign: TextAlign.left,
-              style: sellerText(metrics, 17, weight: FontWeight.w800),
+            Row(
+              children: [
+                Expanded(child: Text('More', style: sellerText(metrics, 17, weight: FontWeight.w800))),
+                SellerModeSwitch(metrics: metrics),
+              ],
             ),
             SizedBox(height: metrics.spacing(10)),
             _ProfileCard(
@@ -396,13 +398,16 @@ class _MoreItem extends StatelessWidget {
 }
 
 class SellerEditProfileMenu extends StatelessWidget {
-  const SellerEditProfileMenu({super.key, required this.onDetails, required this.onVisibility, this.onCategories});
+  const SellerEditProfileMenu({super.key, required this.onDetails, required this.onVisibility, this.onCategories, this.onVehicle, this.onTrustedMeetup, this.onLiveSharing});
   final VoidCallback onDetails, onVisibility;
-  final VoidCallback? onCategories;
+  final VoidCallback? onCategories, onVehicle, onTrustedMeetup, onLiveSharing;
   @override
   Widget build(BuildContext context) => _MoreSection(title: 'Profile', items: [
     _MoreItem(keyName: 'sellerEditBusiness', icon: Icons.storefront_outlined, label: 'Business profile', onTap: onDetails),
     if (onCategories != null) _MoreItem(keyName: 'sellerEditCategories', icon: Icons.category_outlined, label: 'Categories', onTap: onCategories!),
     _MoreItem(keyName: 'sellerEditVisibility', icon: Icons.visibility_outlined, label: 'Contact & visibility', onTap: onVisibility),
+    if (onVehicle != null) _MoreItem(keyName: 'sellerEditVehicle', icon: Icons.directions_car_outlined, label: 'Vehicle details', onTap: onVehicle!),
+    if (onTrustedMeetup != null) _MoreItem(keyName: 'sellerEditTrustedContacts', icon: Icons.health_and_safety_outlined, label: 'Trusted contacts', onTap: onTrustedMeetup!),
+    if (onLiveSharing != null) _MoreItem(keyName: 'sellerEditLiveSharing', icon: Icons.location_on_outlined, label: 'Live meetup sharing', onTap: onLiveSharing!),
   ]);
 }

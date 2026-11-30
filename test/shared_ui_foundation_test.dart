@@ -128,7 +128,7 @@ void main() {
     }
   });
 
-  testWidgets('Seller role pill remains available during adaptive scaling', (
+  testWidgets('Seller role pill is absent from its old header position', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -139,7 +139,7 @@ void main() {
       ),
     );
 
-    expect(find.byKey(const Key('sellerModePill')), findsOneWidget);
+    expect(find.byKey(const Key('sellerModePill')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

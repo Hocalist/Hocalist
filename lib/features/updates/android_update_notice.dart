@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _enabled = bool.fromEnvironment('HOCALIST_WEBSITE_UPDATES');
 const _qa = bool.fromEnvironment('HOCALIST_UPDATE_TEST');
@@ -16,11 +17,17 @@ final _manifestUrl = Uri.parse(
 );
 
 class AndroidUpdateRelease {
-  const AndroidUpdateRelease(this.build, this.bytes, this.sha256);
+  const AndroidUpdateRelease(
+    this.build,
+    this.bytes,
+    this.sha256, {
+    this.notes = const [],
+  });
 
   final int build;
   final int bytes;
   final String sha256;
+  final List<String> notes;
 
   static AndroidUpdateRelease? parse(Object? value, int installedBuild) {
     if (value is! Map<String, dynamic>) return null;
@@ -36,7 +43,16 @@ class AndroidUpdateRelease {
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
       return null;
     }
-    return AndroidUpdateRelease(build, bytes, hash);
+    final rawNotes = value['notes'];
+    final notes = rawNotes is List
+        ? rawNotes
+              .whereType<String>()
+              .map((note) => note.trim())
+              .where((note) => note.isNotEmpty && note.length <= 240)
+              .take(8)
+              .toList(growable: false)
+        : const <String>[];
+    return AndroidUpdateRelease(build, bytes, hash, notes: notes);
   }
 
   Future<bool?> download() => _channel.invokeMethod<bool>('download', {
@@ -66,6 +82,8 @@ class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
   static int _presentedBuild = 0;
   DateTime? _lastCheck;
   bool _checking = false;
+  AndroidUpdateRelease? _available;
+  int _readBuild = 0;
 
   bool get _supported =>
       (_enabled || _qa) &&
@@ -111,6 +129,12 @@ class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
         jsonDecode(response.body),
         installed,
       );
+      final preferences = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _available = release;
+        _readBuild = preferences.getInt('hocalist.update_read_build') ?? 0;
+      });
       final navigator = widget.navigatorKey.currentState;
       final overlay = navigator?.overlay;
       if (release == null ||
@@ -139,7 +163,68 @@ class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    final release = _available;
+    return AndroidUpdateInboxScope(
+      release: release,
+      unread: release != null && release.build > _readBuild,
+      markRead: () async {
+        if (release == null) return;
+        setState(() => _readBuild = release.build);
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.setInt('hocalist.update_read_build', release.build);
+      },
+      child: widget.child,
+    );
+  }
+}
+
+class AndroidUpdateInboxScope extends InheritedWidget {
+  const AndroidUpdateInboxScope({
+    required this.release,
+    required this.unread,
+    required this.markRead,
+    required super.child,
+    super.key,
+  });
+
+  final AndroidUpdateRelease? release;
+  final bool unread;
+  final Future<void> Function() markRead;
+
+  static AndroidUpdateInboxScope? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AndroidUpdateInboxScope>();
+
+  @override
+  bool updateShouldNotify(AndroidUpdateInboxScope oldWidget) =>
+      release != oldWidget.release || unread != oldWidget.unread;
+}
+
+class AndroidUpdateInboxNotice extends StatelessWidget {
+  const AndroidUpdateInboxNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final inbox = AndroidUpdateInboxScope.of(context);
+    final release = inbox?.release;
+    if (release == null) return const SizedBox.shrink();
+    return Card(
+      child: ListTile(
+        key: const Key('androidUpdateInboxNotice'),
+        leading: const Icon(Icons.system_update_rounded),
+        title: const Text('Hocalist update available'),
+        subtitle: Text('Build ${release.build} · See what’s new'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () {
+          unawaited(inbox!.markRead().catchError((Object _) {}));
+          showDialog<void>(
+            context: context,
+            builder: (_) => _UpdateDialog(release: release),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _UpdateDialog extends StatefulWidget {
@@ -214,6 +299,15 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                   ? 'Hocalist build ${widget.release.build} is ready to install.'
                   : 'Download Hocalist build ${widget.release.build} ($size MB).',
             ),
+            if (widget.release.notes.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('What’s new', style: Theme.of(context).textTheme.titleSmall),
+              for (final note in widget.release.notes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('• $note'),
+                ),
+            ],
             if (_busy && !_downloaded) ...[
               const SizedBox(height: 16),
               const LinearProgressIndicator(

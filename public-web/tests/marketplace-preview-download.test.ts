@@ -36,6 +36,7 @@ test('the update check advertises the same signed APK as both website download r
     build: preview.build,
     bytes: preview.arm64.bytes,
     sha256: preview.arm64.sha256,
+    notes: preview.notes,
   });
   for (const asset of [preview.arm64, preview.arm32]) {
     assert.equal(asset.bytes, preview.arm64.bytes);

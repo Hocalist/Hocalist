@@ -48,6 +48,7 @@ class HocalistPushService {
   Future<void> _queue = Future.value();
   bool _started = false;
   Future<void>? _starting;
+  Future<void>? _defaulting;
   bool _closed = false;
   int _generation = 0;
   Stream<String> get notificationIds => _updates.stream;
@@ -140,6 +141,31 @@ class HocalistPushService {
     final value = {'id': providerRequestId(), 'secret': secureHex(32)};
     await providerStorage.write(key: key, value: jsonEncode(value));
     return value;
+  }
+
+  Future<void> enableByDefault() =>
+      _defaulting ??= _enableByDefault().whenComplete(() => _defaulting = null);
+
+  Future<void> _enableByDefault() async {
+    if (!supported || _closed || client.auth.currentSession == null) return;
+    try {
+      await start();
+      if (_closed || client.auth.currentSession == null) return;
+      final fence = ProviderSessionFence(client);
+      final key = 'hocalist.push.consent.${fence.userId}';
+      if (await providerStorage.read(key: key) != null) return;
+      fence.check();
+      final permission = await FirebaseMessaging.instance.requestPermission();
+      fence.check();
+      // An explicit choice in Settings wins over an in-flight startup request.
+      if (await providerStorage.read(key: key) != null) return;
+      fence.check();
+      final allowed = permission.authorizationStatus == AuthorizationStatus.authorized;
+      await providerStorage.write(key: key, value: allowed.toString());
+      if (allowed) await sync();
+    } catch (_) {
+      if (!_closed) _errors.add('push_unavailable');
+    }
   }
 
   /// Prompt only after the person explicitly chooses notifications.

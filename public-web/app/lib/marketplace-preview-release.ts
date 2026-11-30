@@ -10,6 +10,14 @@ export const marketplacePreviewRelease = {
   date: '30 November 2026',
   version: '1.0.0',
   sourceCommit: 'ed0a73152cbffa6ab27784d99fd0ee20c8ef6123',
+  notes: [
+    'Set up notifications when you first sign in, with controls in Settings.',
+    'Choose your username and change it up to three times.',
+    'Find Vehicle details, Trusted contacts, and Live meetup sharing together in Edit Profile.',
+    'Preview your public store from Store options and see your plan beside My Store.',
+    'Switch between Buyer and Seller mode from the More heading.',
+    'Open the Notifications inbox to see what is new and download future updates.',
+  ],
   arm64: releaseAsset,
   arm32: releaseAsset,
 } as const;

@@ -1,3 +1,4 @@
+import '../updates/android_update_notice.dart';
 import 'package:hocalist/components/hocalist_loading_indicator.dart';
 import 'package:hocalist/theme/adaptive_palette.dart';
 import 'dart:async';
@@ -3172,6 +3173,7 @@ class _ApprovedBuyerNotificationsPageState
               onChanged: (value) => setState(() => selected = value),
             ),
             SizedBox(height: metrics.geometry(20)),
+            if (selected == 'All') const AndroidUpdateInboxNotice(),
             if (loading)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: metrics.geometry(24)),

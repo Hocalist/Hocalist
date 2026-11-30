@@ -924,6 +924,7 @@ class TrustedUsername extends StatefulWidget {
 class _TrustedUsernameState extends State<TrustedUsername> {
   String? _name;
   bool _available = false;
+  int? _changesLeft;
   late final String? _user = widget.service.client.auth.currentUser?.id;
 
   @override
@@ -942,6 +943,7 @@ class _TrustedUsernameState extends State<TrustedUsername> {
       setState(() {
         _available = row != null;
         _name = row?['username'] as String?;
+        _changesLeft = row?['changes_left'] as int?;
       });
     } catch (_) {
       // The handle is optional when the pilot is unavailable.
@@ -951,11 +953,15 @@ class _TrustedUsernameState extends State<TrustedUsername> {
   Future<void> _edit() async {
     final saved = await showDialog<String>(
       context: context,
-      builder: (_) =>
-          _TrustedUsernameEditor(service: widget.service, initial: _name),
+      builder: (_) => _TrustedUsernameEditor(
+        service: widget.service,
+        initial: _name,
+        changesLeft: _changesLeft,
+      ),
     );
     if (!mounted || saved == null) return;
     setState(() => _name = saved);
+    await _load();
     widget.onChanged?.call();
   }
 
@@ -967,7 +973,7 @@ class _TrustedUsernameState extends State<TrustedUsername> {
     final color = widget.onDark
         ? Colors.white
         : Theme.of(context).colorScheme.primary;
-    final canEdit = !widget.readOnly;
+    final canEdit = !widget.readOnly && (name == null || _changesLeft != 0);
     final handle = name == null
         ? null
         : Flexible(
@@ -1038,10 +1044,15 @@ class _TrustedUsernameState extends State<TrustedUsername> {
 }
 
 class _TrustedUsernameEditor extends StatefulWidget {
-  const _TrustedUsernameEditor({required this.service, this.initial});
+  const _TrustedUsernameEditor({
+    required this.service,
+    this.initial,
+    this.changesLeft,
+  });
 
   final TrustedMeetup service;
   final String? initial;
+  final int? changesLeft;
 
   @override
   State<_TrustedUsernameEditor> createState() => _TrustedUsernameEditorState();
@@ -1096,7 +1107,9 @@ class _TrustedUsernameEditorState extends State<_TrustedUsernameEditor> {
       autocorrect: false,
       decoration: InputDecoration(
         prefixText: '@',
-        helperText: '3–24 letters, numbers, or underscores',
+        helperText: widget.initial != null && widget.changesLeft != null
+            ? ' username changes left'
+            : '3–24 letters, numbers, or underscores',
         errorText: _error,
       ),
     ),

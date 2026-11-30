@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../features/updates/android_update_notice.dart';
 
 class NotificationIndicatorScope extends InheritedWidget {
   const NotificationIndicatorScope({required this.unreadCount, required super.child, super.key});
   final int? unreadCount;
   static bool showDot(BuildContext context) =>
-      (context.dependOnInheritedWidgetOfExactType<NotificationIndicatorScope>()?.unreadCount ?? 0) > 0;
+      (context.dependOnInheritedWidgetOfExactType<NotificationIndicatorScope>()?.unreadCount ?? 0) > 0 ||
+      AndroidUpdateInboxScope.of(context)?.unread == true;
   @override
   bool updateShouldNotify(NotificationIndicatorScope oldWidget) => oldWidget.unreadCount != unreadCount;
 }
