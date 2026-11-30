@@ -136,9 +136,59 @@ Future<void> tapSubmit(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('sellerSendOfferSubmit')));
   await tester.pumpAndSettle();
+  await confirmSendIfShown(tester);
+}
+
+Future<void> confirmSendIfShown(WidgetTester tester) async {
+  final confirm = find.byKey(const Key('sellerOfferConfirmSend'));
+  if (confirm.evaluate().isEmpty) return;
+  await tester.tap(confirm);
+  await tester.pumpAndSettle();
 }
 
 void main() {
+  testWidgets('pitch blocks phone numbers and only sends after confirmation', (tester) async {
+    final submitted = <String>[];
+    await pumpLeads(tester, ApprovedSellerLeadsPage(
+      leads: [view()],
+      onRefreshLeads: () {},
+      offerTimezones: const ['America/New_York'],
+      onSubmitOffer: (lead, terms, key) async {
+        submitted.add(terms.message);
+        return OfferSubmissionResult.success(_offer());
+      },
+    ));
+    await openOfferSheet(tester);
+    await selectNewYorkTimezone(tester);
+    final pitch = find.byKey(const Key('sellerOfferMessage'));
+    final send = find.byKey(const Key('sellerSendOfferSubmit'));
+    final confirm = find.byKey(const Key('sellerOfferConfirmSend'));
+    await tester.ensureVisible(pitch);
+    await tester.enterText(pitch, 'Call 305-555-0123');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tapSubmit(tester);
+    expect(submitted, isEmpty);
+    expect(confirm, findsNothing);
+    expect(find.textContaining('Remove the phone number'), findsWidgets);
+
+    const safePitch = r'I can do it for $50 and bring 2 parts.';
+    await tester.ensureVisible(pitch);
+    await tester.enterText(pitch, safePitch);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.ensureVisible(send);
+    await tester.pumpAndSettle();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(submitted, isEmpty);
+    expect(find.textContaining('If the buyer replies'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel').last);
+    await tester.pumpAndSettle();
+    expect(submitted, isEmpty);
+    expect(tester.widget<TextField>(pitch).controller!.text, safePitch);
+    await tapSubmit(tester);
+    expect(submitted, [safePitch]);
+  });
+
   testWidgets('buyer permission is visible and allows above maximum submission', (tester) async {
     var submissions = 0;
     await pumpLeads(tester, ApprovedSellerLeadsPage(
@@ -188,6 +238,7 @@ void main() {
       if (amount < minimum) {
         await tester.tap(find.text('Send offer').last);
         await tester.pumpAndSettle();
+        await confirmSendIfShown(tester);
       }
       expect(submissions, 1);
     });
@@ -707,6 +758,7 @@ void main() {
     await tester.tap(find.byKey(const Key('sellerSendOfferSubmit')));
     await tester.pumpAndSettle();
 
+    await confirmSendIfShown(tester);
     expect(submitted, hasLength(1));
     expect(submitted.single.schedule.timezoneId, 'America/New_York');
     expect(find.byKey(const Key('sellerOfferSubmittedNotice')), findsOneWidget);
@@ -800,6 +852,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('sellerSendOfferSubmit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sellerOfferConfirmSend')));
       await tester.pump();
       completion.complete(OfferSubmissionResult.success(_offer()));
       tester.view.viewInsets = FakeViewPadding.zero;
@@ -917,6 +971,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sellerSendOfferSubmit')));
     await tester.pumpAndSettle();
+    await confirmSendIfShown(tester);
     expect(
       find.byKey(const Key('sellerOfferOccurrenceChooser')),
       findsOneWidget,
@@ -934,6 +989,7 @@ void main() {
     await tester.tap(find.byKey(const Key('sellerSendOfferSubmit')));
     await tester.pumpAndSettle();
 
+    await confirmSendIfShown(tester);
     expect(occurrences, [RepeatedTimeOccurrence.earlier]);
     expect(find.byKey(const Key('sellerOfferSubmittedNotice')), findsOneWidget);
   });

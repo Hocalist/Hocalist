@@ -18,6 +18,7 @@ import 'data/phase2/accounts/saved_places_backend.dart';
 import 'features/approved/saved_places_sheet.dart';
 import 'platform/android_plugin_configuration.dart';
 import 'features/commercial/competing_offers_panel.dart';
+import 'features/seller/offer_pitch.dart';
 import 'features/updates/android_update_notice.dart';
 import 'package:hocalist/components/hocalist_loading_indicator.dart';
 import 'domain/phase2/account_contacts.dart';
@@ -4830,36 +4831,59 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     }
   }
 
-  List<ApprovedConversationEntry>? _realConversationEntries() {
+  List<ApprovedConversationEntry>? _realConversationEntries({bool includeOfferPitch = false}) {
     if (!_marketplace.isChatBacked ||
         _marketplace.activeConversationId == null) {
       return null;
     }
     final viewerId = widget.accountSession?.userId;
+    final offerId = _marketplace.activeChatOfferId;
+    final pitchRevision = includeOfferPitch && offerId != null &&
+            _marketplace.activeChatEnquiryId == null
+        ? [
+            if (_selectedMeetingOffer case final selected?)
+              if (selected.conversationId == _marketplace.activeConversationId)
+                selected.offer,
+            ..._conversationOfferRecords,
+            ..._marketplace.buyerOffers,
+            ..._buyerHomeOffers,
+          ]
+              .where((offer) => offer.id == offerId && offer.buyerUserId == viewerId)
+              .firstOrNull?.revisions.firstOrNull
+        : null;
+    final pitch = pitchRevision?.terms.message.trim() ?? '';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_markVisibleChatRead());
     });
-    final entries = _marketplace.chatMessages
-        .map(
-          (message) => ApprovedConversationEntry(
-            isOutgoing: message.senderUserId == viewerId,
-            isRead: message.readByCounterpart,
-            time: conversationTimeLabel(message.sentAt),
-            sentAt: message.sentAt,
-            text: message.text,
-            attachmentLabel: message.attachments.isEmpty
-                ? null
-                : message.attachments.length == 1
-                ? message.attachments.first.fileName
-                : '${message.attachments.length} photos',
-            attachmentIsImage: message.attachments.isNotEmpty,
-            attachmentMediaIds: message.attachments
-                .map((attachment) => attachment.id)
-                .toList(growable: false),
-          ),
-        )
-        .toList(growable: false);
-    return entries;
+    return [
+      if (pitchRevision != null && pitchRevision.sequence == 1 &&
+          pitch.isNotEmpty && !offerPitchContainsPhone(pitch))
+        ApprovedConversationEntry(
+          isOutgoing: false,
+          time: conversationTimeLabel(pitchRevision.createdAt),
+          sentAt: pitchRevision.createdAt,
+          text: pitch,
+        ),
+      // Render the saved pitch above actual chat history. Only actual messages
+      // have delivery state and go through the chat and HocaCredit backend.
+      for (final message in _marketplace.chatMessages)
+        ApprovedConversationEntry(
+          isOutgoing: message.senderUserId == viewerId,
+          isRead: message.readByCounterpart,
+          time: conversationTimeLabel(message.sentAt),
+          sentAt: message.sentAt,
+          text: message.text,
+          attachmentLabel: message.attachments.isEmpty
+              ? null
+              : message.attachments.length == 1
+              ? message.attachments.first.fileName
+              : '${message.attachments.length} photos',
+          attachmentIsImage: message.attachments.isNotEmpty,
+          attachmentMediaIds: message.attachments
+              .map((attachment) => attachment.id)
+              .toList(growable: false),
+        ),
+    ];
   }
 
   /// Picks one chat photo, uploads it to the authorized `chat` purpose and
@@ -7161,7 +7185,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             sentEntries: _conversationEntriesFor(viewerIsSeller: false),
             onEntrySent: (entry) =>
                 _storeConversationEntry(entry, senderIsSeller: false),
-            realEntries: _realConversationEntries(),
+            realEntries: _realConversationEntries(includeOfferPitch: true),
             messagesLoading: _marketplace.chatMessagesLoading,
             messagesError: _marketplace.chatMessagesError,
             onRefreshMessages: _refreshChatMessagesIfNeeded,

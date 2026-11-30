@@ -533,8 +533,21 @@ class _ApprovedRequestFlowPageState extends State<ApprovedRequestFlowPage> {
   }
 
   void _onTitleChanged(String title) {
+    if (_kind == ApprovedRequestKind.product && requestTitleMentionsService(title)) {
+      _changeKind(ApprovedRequestKind.service);
+    }
     widget.onTitleChanged(title);
     _scheduleCategoryMatch(title);
+  }
+
+  void _changeKind(ApprovedRequestKind kind) {
+    if (_kind == kind) return;
+    setState(() {
+      _kind = kind;
+      _categoryChosenManually = false;
+      _titleMatchAtManualChoice = null;
+      _useCategory(null);
+    });
   }
 
   void _selectCategory(String id) {
@@ -990,14 +1003,7 @@ class _ApprovedRequestFlowPageState extends State<ApprovedRequestFlowPage> {
                 selected: _kind,
                 onChanged: (value) {
                   if (_kind == value) return;
-                  setState(() {
-                    _kind = value;
-                    _categoryId = null;
-                    _categoryChosenManually = false;
-                    _titleMatchAtManualChoice = null;
-                    _categoryAnswers = const [];
-                    _submitError = null;
-                  });
+                  _changeKind(value);
                   _scheduleCategoryMatch(widget.requestTitle);
                 },
               ),
@@ -1087,19 +1093,25 @@ class _ApprovedRequestFlowPageState extends State<ApprovedRequestFlowPage> {
                         (value) => _country = value,
                       ),
                     )
-                  : _kind == ApprovedRequestKind.product
-                  ? ApprovedProductRequestStep(
-                      key: const ValueKey('approved-product-step'),
+                  : _ApprovedDetailsStep(
+                      key: const ValueKey('approved-details-step'),
+                      kind: _kind,
                       requestTitle: widget.requestTitle,
                       quantity: _quantity,
-                      condition: _condition,
+                      selectedChoice: _kind == ApprovedRequestKind.product ? _condition : _serviceType,
                       minimum: _minimum,
                       maximum: _maximum,
                       acceptHigherOffers: _acceptHigherOffers,
                       onTitleChanged: _onTitleChanged,
                       onBudgetChanged: widget.onBudgetChanged,
-                      onConditionChanged: (value) {
-                        setState(() => _condition = value);
+                      onChoiceChanged: (value) {
+                        setState(() {
+                          if (_kind == ApprovedRequestKind.product) {
+                            _condition = value;
+                          } else {
+                            _serviceType = value;
+                          }
+                        });
                       },
                       onMinimumChanged: (value) {
                         setState(() => _minimum = value);
@@ -1109,42 +1121,6 @@ class _ApprovedRequestFlowPageState extends State<ApprovedRequestFlowPage> {
                       },
                       onQuantityChanged: (value) {
                         setState(() => _quantity = value.clamp(1, 99));
-                      },
-                      onAcceptHigherOffersChanged: (value) {
-                        setState(() => _acceptHigherOffers = value);
-                      },
-                      onBack: () => _leaveTo(widget.onBack),
-                      onContinue: _continueToLocation,
-                      descriptionController: _descriptionController,
-                      categoryId: _categoryId,
-                      categoryLabel: _categoryLabel,
-                      categories: widget.categories,
-                      categoriesLoading: widget.categoriesLoading,
-                      categoriesError: widget.categoriesError,
-                      onRefreshCategories: widget.onRefreshCategories,
-                      onCategorySelected: widget.usesRealSubmission
-                          ? _selectCategory
-                          : null,
-                      categoryQuestions: _matchedCategoryQuestions,
-                      error: _submitError,
-                    )
-                  : ApprovedServiceRequestStep(
-                      key: const ValueKey('approved-service-step'),
-                      requestTitle: widget.requestTitle,
-                      serviceType: _serviceType,
-                      minimum: _minimum,
-                      maximum: _maximum,
-                      acceptHigherOffers: _acceptHigherOffers,
-                      onTitleChanged: _onTitleChanged,
-                      onBudgetChanged: widget.onBudgetChanged,
-                      onServiceTypeChanged: (value) {
-                        setState(() => _serviceType = value);
-                      },
-                      onMinimumChanged: (value) {
-                        setState(() => _minimum = value);
-                      },
-                      onMaximumChanged: (value) {
-                        setState(() => _maximum = value);
                       },
                       onAcceptHigherOffersChanged: (value) {
                         setState(() => _acceptHigherOffers = value);
@@ -1374,6 +1350,7 @@ class _ApprovedDetailsStep extends StatelessWidget {
     this.onRefreshCategories,
     this.onCategorySelected,
     this.error,
+    super.key,
   });
 
   final ApprovedRequestKind kind;

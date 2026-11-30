@@ -491,6 +491,8 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('sellerSendOfferSubmit')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sellerOfferConfirmSend')));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('sellerSendOfferBottomSheet')), findsNothing);
     expect(find.byKey(const Key('sellerLeadsScroll')), findsOneWidget);

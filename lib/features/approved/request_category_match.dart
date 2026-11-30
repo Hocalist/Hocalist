@@ -82,7 +82,7 @@ const _aliases = <String, String>{
       'hvac|ac repair|furnace repair|air conditioner repair',
   'appliance repair':
       'fix my washer|washer repair|refrigerator repair|fridge repair',
-  'lawn mowing': 'mow lawn|cut grass|grass cutting|lawn service',
+  'lawn mowing': 'mow lawn|cut grass|grass cutting|lawn service|lawn',
   'landscaping': 'landscaper|garden design|lay sod',
   'tree trimming': 'tree removal|arborist|tree pruning',
   'pressure washing': 'power washing|pressure wash|power wash',
@@ -138,6 +138,14 @@ bool requestCategoryMatchesSearch(String label, String search) {
   return query.split(' ').every(terms.contains);
 }
 
+final _serviceWord = RegExp(r'\bservices?\b');
+
+bool requestTitleMentionsService(String title) =>
+    _serviceWord.hasMatch(_normalize(title));
+
+String _serviceSubject(String value) =>
+    value.replaceAll(_serviceWord, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
 // A unique near-match can recover an ordinary typo. Never guess short words.
 bool _isSingleEdit(String left, String right) {
   if (left.length < 5 ||
@@ -167,7 +175,8 @@ CatalogueCategoryOption? matchRequestCategory(
   List<CatalogueCategoryOption> categories, {
   required bool product,
 }) {
-  final query = _normalize(title);
+  final normalized = _normalize(title);
+  final query = product ? normalized : _serviceSubject(normalized);
   if (query.length < 2) return null;
   final words = query.split(' ').toSet();
   final canUseTypoMatch = words.length == 1;
@@ -183,7 +192,8 @@ CatalogueCategoryOption? matchRequestCategory(
   for (final category in eligible) {
     if (parents.contains(category.id)) continue;
     var score = 0;
-    for (final term in _categoryTerms(category.label)) {
+    for (final categoryTerm in _categoryTerms(category.label)) {
+      final term = product ? categoryTerm : _serviceSubject(categoryTerm);
       if (term.length < 2) continue;
       final exact = term == query;
       final contains = paddedQuery.contains(' $term ');

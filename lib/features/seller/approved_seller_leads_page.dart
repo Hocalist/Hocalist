@@ -2,6 +2,7 @@ import 'offer_price_input.dart';
 import '../commercial/seller_offer_presentation.dart';
 export '../commercial/seller_offer_presentation.dart' show SellerOfferPresentation;
 import 'lower_offer_confirmation.dart';
+import 'offer_pitch.dart';
 import 'seller_offer_fee_guide.dart';
 import '../commercial/seller_fee_copy.dart';
 import '../commercial/offer_funding_sheet.dart';
@@ -2063,11 +2064,16 @@ class _SendOfferSheetState extends State<SellerOfferForm> {
       _showPriceError('Your offer exceeds the buyer’s maximum budget. Higher offers are not accepted.');
       return;
     }
+    if (offerPitchContainsPhone(_messageController.text)) {
+      setState(() => _submitError = offerPitchPhoneError);
+      return;
+    }
     final submitter = widget.onSubmitOffer;
     if (submitter != null) {
       await _submitRealOffer(price, submitter);
       return;
     }
+    if (!await _confirmSendOffer() || !_ownsCurrentRoute) return;
     setState(() {
       _priceError = null;
       _submitting = true;
@@ -2076,6 +2082,30 @@ class _SendOfferSheetState extends State<SellerOfferForm> {
     if (!mounted) return;
     _close(_displayRecord(price));
   }
+
+  Future<bool> _confirmSendOffer() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Send this offer?'),
+          content: Text(
+            _messageController.text.trim().isEmpty
+                ? 'You’re about to send an offer. If the buyer replies, you’ll use HocaCredits.'
+                : 'You’re about to send your pitch with this offer. If the buyer replies, you’ll use HocaCredits.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('sellerOfferConfirmSend'),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Send offer'),
+            ),
+          ],
+        ),
+      ) == true;
 
   Future<void> _submitRealOffer(
     double price,
@@ -2120,6 +2150,9 @@ class _SendOfferSheetState extends State<SellerOfferForm> {
       place = _meetingPlace;
     } on ArgumentError {
       setState(() => _submitError = 'Choose a specific meeting location.');
+      return;
+    }
+    if (!_outcomeUncertain && (!await _confirmSendOffer() || !_ownsCurrentRoute)) {
       return;
     }
     StoreOfferPublication? publication;
@@ -2799,9 +2832,11 @@ class _SendOfferSheetState extends State<SellerOfferForm> {
                       SizedBox(height: metrics.spacing(14)),
                       _OfferSection(
                         number: edit == null ? '6' : '5',
-                        title: 'Add a message (optional)',
+                        title: edit == null ? 'Add your pitch (optional)' : 'Offer message',
                         subtitle:
-                            'Introduce yourself or add details about your offer.',
+                            edit == null
+                            ? 'This is the first message the buyer sees in chat. Keep phone numbers out of your pitch.'
+                            : 'Your original pitch is part of the first offer.',
                         child: _OfferMessageField(
                           controller: _messageController,
                           edit: edit,
@@ -3798,8 +3833,12 @@ class _OfferMessageField extends StatelessWidget {
               maxLength: edit == null ? 250 : 1000,
               style: sellerInputText(metrics, size: 13),
               decoration: InputDecoration(
-                hintText: 'Add details about your offer',
+                hintText: edit == null ? 'Introduce yourself or explain your offer' : 'Offer message',
                 hintStyle: sellerInputPlaceholder(metrics),
+                errorText: edit == null && offerPitchContainsPhone(value.text)
+                    ? offerPitchPhoneError
+                    : null,
+                errorMaxLines: 2,
                 counterText: '',
                 contentPadding: EdgeInsets.fromLTRB(
                   metrics.spacing(12),

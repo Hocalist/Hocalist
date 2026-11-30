@@ -170,6 +170,18 @@ void main() {
                   scope: 'product',
                   status: 'active',
                 ),
+                CatalogueCategoryOption(
+                  id: 'lawn',
+                  label: 'Lawn mowing',
+                  scope: 'service',
+                  status: 'active',
+                ),
+                CatalogueCategoryOption(
+                  id: 'plumbing',
+                  label: 'Plumbing',
+                  scope: 'service',
+                  status: 'active',
+                ),
               ],
             );
           },
@@ -196,6 +208,16 @@ void main() {
       await type('Sony TV');
       expect(find.text('TVs & audio'), findsOneWidget);
       expect(find.text('Samsung'), findsOneWidget);
+      await type('LAWN SERVICES');
+      expect(find.text('Lawn mowing'), findsOneWidget);
+      expect(find.text('TVs & audio'), findsNothing);
+      expect(find.text('Tell us more about the service you need'), findsOneWidget);
+      expect(tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus, isTrue);
+      await type('PLUMBING SERVICE');
+      expect(find.text('Plumbing'), findsOneWidget);
+      await type('UNIDENTIFIED SERVICE');
+      expect(find.text('Plumbing'), findsNothing);
+      expect(find.text('Select a category'), findsOneWidget);
     },
   );
 
