@@ -1,0 +1,50 @@
+name: Verify signed Hocalist build 4053 in draft
+on:
+  push:
+    branches: [jons-release/assemble-4053-draft]
+    paths: [.github/workflows/assemble-4053-draft.yml]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.repository == 'Hocalist/Hocalist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Reassemble private assets and verify the signed APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release='repos/Hocalist/Hocalist/releases/464089678'
+          gh api "$release" | jq -e '.draft and .tag_name == "marketplace-preview-4053" and .target_commitish == "ed0a73152cbffa6ab27784d99fd0ee20c8ef6123"' >/dev/null
+          work="$(mktemp -d)"
+          cd "$work"
+          apk='Hocalist-Android-Preview-4053.apk'
+          gh api "$release/assets?per_page=100" > assets.json
+          if jq -e --arg name "$apk" '.[] | select(.name==$name and .state=="uploaded" and .size==119210681 and .digest=="sha256:06e436c3006634b9e9d6bdeb160bdcff83eda9b1604ab560c019576817255225")' assets.json >/dev/null; then
+            exit 0
+          fi
+          for n in $(seq 1 15); do
+            name="hocalist-preview-4053-apk-part-$n"
+            id="$(jq -r --arg name "$name" '.[] | select(.name==$name and .state=="uploaded") | .id' assets.json)"
+            if [ -n "$id" ]; then
+              curl --fail-with-body --silent --show-error --location --max-time 45 \
+                -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' \
+                "https://api.github.com/repos/Hocalist/Hocalist/releases/assets/$id" >> "$apk"
+            else
+              if [ ! -d .git ]; then
+                git init --quiet
+                gh auth setup-git
+                git fetch --quiet --depth=1 https://github.com/Hocalist/Hocalist.git "$GITHUB_SHA"
+              fi
+              git cat-file blob "FETCH_HEAD:signed-payload/part-$n" >> "$apk"
+            fi
+          done
+          test "$(stat -c '%s' "$apk")" = '119210681'
+          printf '%s  %s\n' '06e436c3006634b9e9d6bdeb160bdcff83eda9b1604ab560c019576817255225' "$apk" | sha256sum -c -
+          curl --fail-with-body --silent --show-error --max-time 180 \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' \
+            --data-binary "@$apk" "https://uploads.github.com/$release/assets?name=$apk" > receipt.json
+          jq -e '.state=="uploaded" and .size==119210681 and .digest=="sha256:06e436c3006634b9e9d6bdeb160bdcff83eda9b1604ab560c019576817255225"' receipt.json >/dev/null
