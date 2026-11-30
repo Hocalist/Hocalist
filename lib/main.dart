@@ -145,6 +145,7 @@ import 'features/approved/offers_chat_pages.dart';
 import 'features/discovery/reopen_flow_coordinator.dart';
 import 'features/approved/onboarding_home_pages.dart';
 import 'features/meetings/meetup_safety.dart';
+import 'features/meetings/trusted_meetup.dart';
 import 'features/approved/approved_replica_metrics.dart';
 import 'features/approved/hocalist_map_surface.dart';
 import 'features/approved/place_capture_sheet.dart';
@@ -1500,6 +1501,22 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           ? widget.accountSession?.userId
           : null,
       canOpen: _canOpenNotification,
+      onForegroundSafety: (item) {
+        if (!mounted ||
+            NotificationDestination.fromInbox(item)?.kind != NotificationDestinationKind.safetyAlert) return;
+        final host = appNavigatorKey.currentContext;
+        if (host == null) return;
+        final messenger = ScaffoldMessenger.maybeOf(host);
+        messenger?.hideCurrentSnackBar();
+        messenger?.showSnackBar(SnackBar(
+          content: const Text('Hocalist safety alert'),
+          duration: const Duration(seconds: 20),
+          action: SnackBarAction(
+            label: 'View alert',
+            onPressed: () => unawaited(_pushRouter!.receive(PushInboxSignal(item.id, opened: true))),
+          ),
+        ));
+      },
       lookup: (id) async {
         final row = await push.fetchNotification(id);
         return row == null ? null : decodeNotificationItemJson(row, 'push');
@@ -2188,6 +2205,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return _marketplace.isChatBacked;
       case NotificationDestinationKind.meeting:
         return _marketplace.isMeetingsBacked;
+      case NotificationDestinationKind.trustedMeetup:
+      case NotificationDestinationKind.safetyAlert:
+        return _trustedMeetup != null;
       case NotificationDestinationKind.billing:
       case NotificationDestinationKind.account:
         return true;
@@ -2315,6 +2335,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   @override
   void dispose() {
     _meetupSafetyBackend?.dispose();
+    _trustedMeetupBackend?.dispose();
     _accountHealthTimer?.cancel();
     _chatRefreshTimer?.cancel();
     _buyerOffersRefreshTimer?.cancel();
@@ -2330,6 +2351,20 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   }
 
   bool get _realAccountMode => widget.accountSession != null;
+
+  TrustedMeetup? _trustedMeetupBackend;
+  TrustedMeetup? get _trustedMeetup =>
+      !trustedMeetupEnabled || widget.accountSession?.phase != AccountAccessPhase.active ||
+              widget.accountSession?.userId == null
+          ? null
+          : _trustedMeetupBackend ??= TrustedMeetup(Supabase.instance.client);
+
+  Future<void> _openTrustedMeetup({String? alert, String? inviter}) async {
+    final host = appNavigatorKey.currentContext;
+    final trustedMeetup = _trustedMeetup;
+    if (host == null || trustedMeetup == null) return;
+    await showTrustedMeetup(host, trustedMeetup, alert: alert, inviter: inviter);
+  }
 
   MeetupSafety? _meetupSafetyBackend;
   MeetupSafety? get _meetupSafety =>
@@ -3277,6 +3312,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           _offerSelectionUncertain = false;
         });
         go(AppPage.buyerOfferDetail);
+      case NotificationDestinationKind.trustedMeetup:
+        await _openTrustedMeetup(inviter: destination.id);
+      case NotificationDestinationKind.safetyAlert:
+        await _openTrustedMeetup(
+          alert: destination.id,
+        );
       case NotificationDestinationKind.billing:
         go(
           role == UserRole.seller
@@ -5547,6 +5588,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final account = widget.accountSession!;
     final host = appNavigatorKey.currentContext!;
     final profile = account.profile;
+    final trusted = _trustedMeetup;
+    final usernameFooter = trusted == null ? null : TrustedUsername(
+      service: trusted, onDark: true, readOnly: true,
+    );
     final categoryBackend = createConfiguredProfileCategoriesBackend();
     void popup(String title, Widget child) => showProfileEditor(host, title, child, seller: seller);
     Widget details() => ProfileDetailsEditor(seller: seller, readCurrent: () => account.profile,
@@ -5566,9 +5611,11 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         ? [if(_accountHealth!.emailVerified)'Email confirmed',if(_accountHealth!.phoneVerified)'Phone confirmed',if(seller && _accountHealth!.reviewStatus=='approved')'Admin reviewed'].join(' · ')
         : 'Manage your verification steps',
       onBack:back,
+      username: trusted == null ? null : TrustedUsername(service: trusted),
       photoEditor: seller
           ? SellerProfilePhotoEditor(
               sellerName: sellerName, avatarMediaId: _profileAvatarMediaId,
+              avatarFooter: usernameFooter,
               onProfilePhotoAction: _changeSellerProfileAvatar,
               avatarPending: _profileAvatarIntents.containsKey('seller') || _profileAvatarUploads.containsKey('seller'),
               onRetryAvatar: () => unawaited(_retryProfileAvatar('seller')),
@@ -5576,6 +5623,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             )
           : BuyerProfilePhotoEditor(
               avatarMediaId: _profileAvatarMediaId,
+              avatarFooter: usernameFooter,
               onProfilePhotoAction: _changeBuyerProfileAvatar,
               avatarPending: _profileAvatarIntents.containsKey('buyer') || _profileAvatarUploads.containsKey('buyer'),
               onRetryAvatar: () => unawaited(_retryProfileAvatar('buyer')),
@@ -5610,6 +5658,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       onSettings:()=>go(seller?AppPage.sellerSettings:AppPage.buyerSettings),
       onVehicle: _meetupSafety == null ? null : _editMeetupVehicle,
       onLiveMeetupShares: _meetupSafety == null ? null : _openLiveMeetupShares,
+      onTrustedMeetup: _trustedMeetup == null ? null : () => unawaited(_openTrustedMeetup()),
     );
   }
 
@@ -6319,8 +6368,33 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           child: scaled,
         );
         if (widget.accountSession == null) return withUpdates;
+        final trusted = _trustedMeetup;
         return CallInvitationListener(
-          child: withUpdates,
+          child: trusted != null
+              ? TrustedMeetupListener(
+                  key: ValueKey(widget.accountSession!.userId),
+                  sos: trusted,
+                  user: widget.accountSession!.userId!,
+                  onConfirmation: (confirmation) {
+                    final host = appNavigatorKey.currentContext;
+                    if (host == null) return;
+                    unawaited(showDialog<void>(
+                      context: host,
+                      builder: (context) => AlertDialog(
+                        title: Text(confirmation.title),
+                        content: Text(confirmation.message),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('OK'),
+                          ),
+                        ],
+                      ),
+                    ));
+                  },
+                  child: withUpdates,
+                )
+              : withUpdates,
           canOpen: () => !_callOpen,
           onIncoming: (id, conversation) async {
             if (_callOpen) return;

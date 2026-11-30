@@ -10938,6 +10938,7 @@ class _BuyerProfileAvatar extends StatelessWidget {
     required this.onChangePhoto,
     required this.actionKey,
     this.avatarMediaId,
+    this.avatarFooter,
   });
 
   final ApprovedReplicaMetrics metrics;
@@ -10947,6 +10948,7 @@ class _BuyerProfileAvatar extends StatelessWidget {
 
   /// Server-issued avatar media id. Null keeps the approved placeholder.
   final String? avatarMediaId;
+  final Widget? avatarFooter;
 
   @override
   Widget build(BuildContext context) {
@@ -10987,6 +10989,7 @@ class _BuyerProfileAvatar extends StatelessWidget {
                           child: PrivateRemoteImage(
                             key: ValueKey('buyerAvatar-$avatarMediaId'),
                             id: avatarMediaId!,
+                            previewFooter: avatarFooter,
                             size: scaledDiameter,
                           ),
                         ),
@@ -11025,6 +11028,7 @@ class BuyerProfilePhotoEditor extends StatelessWidget {
   const BuyerProfilePhotoEditor({
     this.onProfilePhotoAction,
     this.avatarMediaId,
+    this.avatarFooter,
     this.avatarPending = false,
     this.onRetryAvatar,
     this.onDiscardAvatar,
@@ -11032,6 +11036,7 @@ class BuyerProfilePhotoEditor extends StatelessWidget {
 
   final ValueChanged<BuyerProfilePhotoAction>? onProfilePhotoAction;
   final String? avatarMediaId;
+  final Widget? avatarFooter;
   final bool avatarPending;
   final VoidCallback? onRetryAvatar;
   final VoidCallback? onDiscardAvatar;
@@ -11057,6 +11062,7 @@ class BuyerProfilePhotoEditor extends StatelessWidget {
                 onChangePhoto: changePhoto,
                 actionKey: const Key('buyerEditProfilePhotoAction'),
                 avatarMediaId: avatarMediaId,
+                avatarFooter: avatarFooter,
               ),
               SizedBox(width: metrics.spacing(14)),
               Expanded(

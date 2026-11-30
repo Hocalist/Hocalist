@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -24,8 +25,47 @@ import java.util.UUID
 import kotlinx.coroutines.launch
 
 class MainActivity : FlutterFragmentActivity() {
+    private var sosChannel: MethodChannel? = null
+    private val sosGesture by lazy {
+        MeetupSosGesture(resources.displayMetrics.density) { id ->
+            sosChannel?.invokeMethod("activate", id)
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (sosGesture.handle(event) {
+            val cancel = MotionEvent.obtain(event)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            try { super.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
+        }) return true
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onPause() {
+        sosGesture.reset()
+        sosGesture.windows = emptyList()
+        super.onPause()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        sosChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hocalist/meetup_sos")
+        sosChannel?.setMethodCallHandler { call, result ->
+            if (call.method != "setWindows") {
+                result.notImplemented()
+            } else {
+                val values = call.arguments as? List<*>
+                val windows = values.orEmpty().mapNotNull {
+                    val entry = it as? Map<*, *> ?: return@mapNotNull null
+                    val meeting = entry["meeting"] as? String ?: return@mapNotNull null
+                    val start = (entry["start"] as? Number)?.toLong() ?: return@mapNotNull null
+                    val end = (entry["end"] as? Number)?.toLong() ?: return@mapNotNull null
+                    MeetupSosGesture.Window(meeting, start, end)
+                }
+                sosGesture.windows = windows
+                result.success(null)
+            }
+        }
         WebsiteApkUpdates(this).register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hocalist/meetup_sharing")
             .setMethodCallHandler { call, result ->
@@ -134,7 +174,11 @@ class MainActivity : FlutterFragmentActivity() {
                 "hocalist_updates", "Hocalist updates", NotificationManager.IMPORTANCE_DEFAULT
             )
             channel.description = "Offers, messages and meeting updates"
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            val safety = NotificationChannel(
+                "hocalist_safety", "Meetup safety alerts", NotificationManager.IMPORTANCE_HIGH
+            )
+            safety.description = "Alerts from your accepted Hocalist contacts"
+            getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, safety))
         }
     }
 }

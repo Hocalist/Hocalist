@@ -2,9 +2,10 @@ import '../../../domain/phase2/notifications.dart';
 
 /// Push data is a lookup hint, never a trusted navigation destination.
 class PushInboxSignal {
-  const PushInboxSignal(this.id, {required this.opened});
+  const PushInboxSignal(this.id, {required this.opened, this.safetyHint = false});
   final String id;
   final bool opened;
+  final bool safetyHint;
 }
 
 /// Routes push lookups to an authorized destination.
@@ -22,6 +23,7 @@ class PushInboxRouter {
     required this.open,
     required this.unavailable,
     this.canOpen,
+    this.onForegroundSafety,
     this.maxRetained = 5,
   });
 
@@ -30,6 +32,7 @@ class PushInboxRouter {
   final Future<void> Function() refresh;
   final Future<void> Function(NotificationInboxItem) open;
   final void Function() unavailable;
+  final void Function(NotificationInboxItem item)? onForegroundSafety;
 
   /// Optional role/restriction guard applied after the lookup and before
   /// [open]. A false result uses [unavailable] and never navigates.
@@ -89,6 +92,12 @@ class PushInboxRouter {
         !_closed && identity() == user && generation == _generation;
     try {
       if (!signal.opened) {
+        if (signal.safetyHint && onForegroundSafety != null) {
+          final item = await lookup(signal.id);
+          if (current() && item?.id == signal.id && (canOpen?.call(item!) ?? true)) {
+            onForegroundSafety!(item!);
+          }
+        }
         await refresh();
         return;
       }

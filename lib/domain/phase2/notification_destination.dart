@@ -1,7 +1,7 @@
 import 'communication_completion.dart';
 import 'notifications.dart';
 
-enum NotificationDestinationKind { offer, chat, meeting, billing, account }
+enum NotificationDestinationKind { offer, chat, meeting, billing, account, trustedMeetup, safetyAlert }
 
 /// Only recognized inbox routes become navigation intents. An intent never
 /// grants access: the destination must still be loaded through authorized RPCs.
@@ -49,6 +49,8 @@ class NotificationDestination {
       ('meeting_update', 'meetings') => NotificationDestinationKind.meeting,
       ('billing_update', 'billing') => NotificationDestinationKind.billing,
       ('account_update', 'account') => NotificationDestinationKind.account,
+      ('account_update', 'trusted-contacts') => NotificationDestinationKind.trustedMeetup,
+      ('account_update', 'safety-alert') => NotificationDestinationKind.safetyAlert,
       _ => null,
     };
     if (kind == null) return null;
