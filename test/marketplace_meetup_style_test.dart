@@ -32,14 +32,16 @@ void main(){
  for (final seller in [false, true]) {
    testWidgets('confirmed meetup share is inside Manage (seller=$seller)', (tester) async {
      var shares = 0;
+     var reschedules = 0;
+     String? cancellationReason;
      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: [
        TodayMeetupCard(
          meeting: meeting,
          seller: seller,
          counterpartName: 'Meetup partner',
          onPin: () {},
-         onManage: seller ? null : (_) {},
-         onOpenManage: seller ? () {} : null,
+         onManage: (change) => cancellationReason = change.reason,
+         onReschedule: seller ? () => reschedules++ : null,
          onShare: () => shares++,
          loadVehicle: () async => {
            'color': 'Blue', 'make': 'Honda', 'model': 'Civic', 'model_year': 2022,
@@ -52,6 +54,9 @@ void main(){
      expect(find.text(seller ? 'Type buyer’s PIN' : 'Show purchase PIN'), findsOneWidget);
      await tester.tap(find.text('Manage'));
      await tester.pumpAndSettle();
+     expect(find.text('Manage meetup'), findsOneWidget);
+     expect(find.text('Reschedule meetup'), findsOneWidget);
+     expect(find.text('Cancel meetup'), findsOneWidget);
      expect(find.text(seller ? 'Buyer’s vehicle' : 'Seller’s vehicle'), findsOneWidget);
      expect(find.text('Blue 2022 Honda Civic'), findsOneWidget);
      await tester.ensureVisible(find.text('Share meetup'));
@@ -59,6 +64,28 @@ void main(){
      await tester.pumpAndSettle();
      expect(shares, 1);
      expect(find.text('Share meetup'), findsNothing);
+     if (seller) {
+       await tester.ensureVisible(find.text('Manage'));
+       await tester.tap(find.text('Manage'));
+       await tester.pumpAndSettle();
+       await tester.ensureVisible(find.text('Reschedule meetup'));
+       await tester.tap(find.text('Reschedule meetup'));
+       await tester.pumpAndSettle();
+       expect(reschedules, 1);
+     }
+     await tester.ensureVisible(find.text('Manage'));
+     await tester.tap(find.text('Manage'));
+     await tester.pumpAndSettle();
+     await tester.ensureVisible(find.text('Cancel meetup'));
+     await tester.tap(find.text('Cancel meetup'));
+     await tester.pumpAndSettle();
+     final reason = find.text(seller ? 'Unforeseen circumstances' : 'Schedule changed');
+     await tester.ensureVisible(reason);
+     await tester.tap(reason);
+     await tester.pumpAndSettle();
+     await tester.ensureVisible(find.text('Continue'));
+     await tester.tap(find.text('Continue'));
+     expect(cancellationReason, seller ? 'Unforeseen circumstances' : 'schedule_changed');
    });
  }
 
@@ -156,7 +183,7 @@ void main(){
      counterpartName: 'Buyer A',
      requestTitle: 'Camera tripod',
      onPin: () => opened = true,
-     onOpenManage: () {},
+     onReschedule: () {},
     ),
    )),
   ));

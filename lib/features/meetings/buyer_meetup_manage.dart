@@ -4,12 +4,15 @@ import '../../components/hocalist_choice_sheet.dart';
 import '../../data/local_marketplace_repository.dart';
 import '../../data/phase2/meetings/meeting_adapter.dart';
 import '../../theme/buyer_ui_foundation.dart';
+import 'meeting_cancel_confirmation.dart' show sellerMeetupCancellationReasons;
 
 class BuyerMeetupManagePanel extends StatefulWidget {
   const BuyerMeetupManagePanel({
     required this.canReschedule,
     required this.onClose,
-    required this.onContinue,
+    this.onContinue,
+    this.onReschedule,
+    this.seller = false,
     this.onShare,
     this.vehicleDetails,
     super.key,
@@ -17,7 +20,9 @@ class BuyerMeetupManagePanel extends StatefulWidget {
 
   final bool canReschedule;
   final VoidCallback onClose;
-  final ValueChanged<BuyerMeetupChange> onContinue;
+  final ValueChanged<BuyerMeetupChange>? onContinue;
+  final VoidCallback? onReschedule;
+  final bool seller;
   final VoidCallback? onShare;
   final Widget? vehicleDetails;
 
@@ -41,7 +46,9 @@ class _BuyerMeetupManagePanelState extends State<BuyerMeetupManagePanel> {
     final fill = dark ? const Color(0xff161525) : const Color(0xfff7f7fc);
     final danger = dark ? const Color(0xffff9db4) : const Color(0xffa32442);
     final primary = dark ? const Color(0xff5035ad) : const Color(0xff4027bc);
-    final reasons = {
+    final reasons = widget.seller && action == BuyerMeetupAction.cancel
+        ? {for (final reason in sellerMeetupCancellationReasons) reason: reason}
+        : {
       if (reschedule) 'running_late': 'Running late',
       'schedule_changed': 'Schedule changed',
       if (reschedule) 'transportation': 'Transportation issue',
@@ -88,14 +95,17 @@ class _BuyerMeetupManagePanelState extends State<BuyerMeetupManagePanel> {
             option('Share meetup', widget.onShare),
             const SizedBox(height: 7),
           ],
-          option('Reschedule meetup', widget.canReschedule
-              ? () => setState(() => _action = BuyerMeetupAction.reschedule) : null),
-          if (!widget.canReschedule)
+          if (widget.onContinue != null || widget.onReschedule != null)
+            option('Reschedule meetup', widget.canReschedule
+                ? widget.onReschedule ?? () => setState(() => _action = BuyerMeetupAction.reschedule) : null),
+          if (!widget.canReschedule && (widget.onContinue != null || widget.onReschedule != null))
             Padding(padding: const EdgeInsets.only(top: 6), child: Text(
               'There is already a change awaiting confirmation.', style: TextStyle(fontSize: 12, color: muted),
             )),
-          const SizedBox(height: 7),
-          option('Cancel meetup', () => setState(() => _action = BuyerMeetupAction.cancel), isDanger: true),
+          if (widget.onContinue != null) ...[
+            const SizedBox(height: 7),
+            option('Cancel meetup', () => setState(() => _action = BuyerMeetupAction.cancel), isDanger: true),
+          ],
         ] else ...[
           for (final reason in reasons.entries)
             HocalistSheetChoice(label: reason.value, selected: _selected == reason.key,
@@ -106,7 +116,7 @@ class _BuyerMeetupManagePanelState extends State<BuyerMeetupManagePanel> {
               maxLength: 180, maxLines: 2,
               onChanged: (value) => _note = value,
             ),
-          option('Continue', _selected == null ? null : () => widget.onContinue(BuyerMeetupChange(
+          option('Continue', _selected == null ? null : () => widget.onContinue?.call(BuyerMeetupChange(
             action: action,
             reason: _selected!,
             note: _selected == 'other' && _note.trim().isNotEmpty ? _note.trim() : null,
@@ -117,15 +127,16 @@ class _BuyerMeetupManagePanelState extends State<BuyerMeetupManagePanel> {
   }
 }
 
-Future<bool?> confirmBuyerMeetupCancellation(
+Future<bool?> confirmTodayMeetupCancellation(
   BuildContext context, {
   required String summary,
   required Future<MeetingActionResult> Function(String key) cancel,
+  bool seller = false,
 }) {
   var busy = false;
   var uncertain = false;
   String? error;
-  final key = LocalMarketplaceRepository.newStoreOperationKey('buyer-meetup-cancel');
+  final key = LocalMarketplaceRepository.newStoreOperationKey(seller ? 'seller-meetup-cancel' : 'buyer-meetup-cancel');
   return showModalBottomSheet<bool>(
     context: context,
     useSafeArea: true,
@@ -144,7 +155,9 @@ Future<bool?> confirmBuyerMeetupCancellation(
             if (!busy && !uncertain) Navigator.pop(sheet);
           },
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('This cancels the meetup for both of you. Your buying request stays open.'),
+            Text(seller
+                ? 'This cancels the meetup for both of you.'
+                : 'This cancels the meetup for both of you. Your buying request stays open.'),
             if (error != null)
               Padding(padding: const EdgeInsets.only(top: 8),
                 child: Semantics(liveRegion: true, child: Text(error!))),

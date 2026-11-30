@@ -10612,7 +10612,7 @@ class TodayMeetupCard extends StatefulWidget {
     required this.meeting,
     required this.onPin,
     this.onManage,
-    this.onOpenManage,
+    this.onReschedule,
     this.onShare,
     this.loadVehicle,
     this.onDirections,
@@ -10634,7 +10634,7 @@ class TodayMeetupCard extends StatefulWidget {
   final bool seller;
   final VoidCallback onPin;
   final ValueChanged<BuyerMeetupChange>? onManage;
-  final VoidCallback? onOpenManage;
+  final VoidCallback? onReschedule;
   final VoidCallback? onShare;
   final Future<Map<String, dynamic>?> Function()? loadVehicle;
   final VoidCallback? onDirections, onCall, onChat;
@@ -10767,9 +10767,9 @@ class _TodayMeetupCardState extends State<TodayMeetupCard> {
           final pin = action(widget.seller ? 'Type buyer’s PIN' : 'Show purchase PIN',
             Icons.key_outlined, () { _closeManage(); widget.onPin(); },
             background: primary, foreground: Colors.white, fontSize: 13);
-          if (widget.onManage == null && widget.onOpenManage == null && widget.onShare == null) return pin;
+          if (widget.onManage == null && widget.onReschedule == null && widget.onShare == null) return pin;
           final manage = action('Manage', Icons.tune,
-            widget.onShare != null ? _toggleManage : widget.onOpenManage ?? _toggleManage,
+            _toggleManage,
             background: Colors.transparent, foreground: purple,
             border: BorderSide(color: outline), fontSize: 13);
           if (MediaQuery.textScalerOf(context).scale(1) > 1.35) {
@@ -10791,10 +10791,11 @@ class _TodayMeetupCardState extends State<TodayMeetupCard> {
               style: _cardText(12, purple, weight: FontWeight.w600),
             ),
           ),
-        if (_manageOpen && widget.onManage != null) ...[
+        if (_manageOpen) ...[
           const SizedBox(height: 8),
           BuyerMeetupManagePanel(
             key: _panelKey,
+            seller: widget.seller,
             canReschedule: !meeting.hasPendingSchedule,
             onClose: _closeManage,
             vehicleDetails: _vehicleDetails(),
@@ -10802,29 +10803,16 @@ class _TodayMeetupCardState extends State<TodayMeetupCard> {
               _closeManage();
               widget.onShare?.call();
             },
-            onContinue: (change) {
+            onReschedule: widget.onReschedule == null ? null : () {
+              _closeManage();
+              widget.onReschedule?.call();
+            },
+            onContinue: widget.onManage == null ? null : (change) {
               _closeManage();
               widget.onManage?.call(change);
             },
           ),
         ],
-        if (_manageOpen && widget.onManage == null && widget.onShare != null)
-          Column(
-            key: _panelKey,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_vehicleDetails() case final vehicle?) vehicle,
-              TextButton.icon(
-                icon: const Icon(Icons.share_outlined), label: const Text('Share meetup'),
-                onPressed: () { _closeManage(); widget.onShare?.call(); },
-              ),
-              if (widget.onOpenManage != null)
-                TextButton(
-                  onPressed: () { _closeManage(); widget.onOpenManage?.call(); },
-                  child: const Text('Manage meetup details'),
-                ),
-            ],
-          ),
       ]),
     );
   }

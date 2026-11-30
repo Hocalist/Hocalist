@@ -3907,7 +3907,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         ),
       ),
       onPin: () => unawaited(_showTodayPurchasePin(meeting, seller: true)),
-      onOpenManage: () => unawaited(_openMeetingById(meeting.meetingId)),
+      onReschedule: () => unawaited(_rescheduleMeeting(target: meeting, fromSellerHome: true)),
+      onManage: (change) => unawaited(_manageTodayMeetup(
+        meeting, buyer?.isNotEmpty == true ? buyer! : 'Your buyer', change, seller: true,
+      )),
       onShare: _meetupSafety == null ? null : () => _shareTodayMeetup(meeting),
       loadVehicle: _meetupSafety == null ? null : () => _loadTodayMeetupVehicle(meeting),
       onDirections: () => unawaited(_openMeetingDirections(meeting, true)),
@@ -3920,16 +3923,20 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     );
   }
 
-  Future<void> _manageBuyerMeetup(
-    MeetingView meeting, String sellerName, BuyerMeetupChange change,
+  Future<void> _manageTodayMeetup(
+    MeetingView meeting, String counterpartName, BuyerMeetupChange change, {bool seller = false}
   ) async {
     final host = appNavigatorKey.currentContext;
     final schedule = meeting.acceptedSchedule;
-    if (host == null || schedule == null || role != UserRole.buyer) return;
+    final expectedRole = seller ? UserRole.seller : UserRole.buyer;
+    if (host == null || schedule == null || role != expectedRole) return;
     final repository = _marketplace;
     final user = widget.accountSession?.userId;
-    bool isCurrent() => mounted && host.mounted && role == UserRole.buyer &&
-        widget.accountSession?.userId == user && identical(repository, _marketplace);
+    if (!meeting.matchesParticipantRole(user, seller: seller)) return;
+    final epoch = _navigationEpoch;
+    bool isCurrent() => mounted && host.mounted && role == expectedRole &&
+        _navigationEpoch == epoch && widget.accountSession?.userId == user &&
+        identical(repository, _marketplace);
     if (change.action == BuyerMeetupAction.reschedule) {
       await _rescheduleMeeting(target: meeting, buyerChange: change);
       return;
@@ -3943,22 +3950,42 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final place = BuyerOfferView.formatPlaceLabel(
       label: schedule.placeLabel, address: schedule.placeAddress,
     );
-    final confirmed = await confirmBuyerMeetupCancellation(
+    final confirmed = await confirmTodayMeetupCancellation(
       host,
-      summary: '$sellerName · $dateAndTime · $place',
-      cancel: (key) => isCurrent()
-          ? repository.manageBuyerMeetup(meeting: meeting, operationKey: key, change: change)
-          : Future.value(const MeetingActionResult.failure('Please reopen the meetup.')),
+      summary: '$counterpartName · $dateAndTime · $place',
+      seller: seller,
+      cancel: (key) {
+        if (!isCurrent()) {
+          return Future.value(const MeetingActionResult.failure('Please reopen the meetup.'));
+        }
+        return seller
+            ? repository.cancelMeeting(
+                reason: change.reason, meetingId: meeting.meetingId,
+                expectedRevision: meeting.revision, operationKey: key,
+              )
+            : repository.manageBuyerMeetup(meeting: meeting, operationKey: key, change: change);
+      },
     );
-    if (confirmed == true && isCurrent()) showMessage('Meetup canceled. Your buying request is still open.');
+    if (confirmed == true && isCurrent()) {
+      showMessage(seller ? 'Meetup canceled.' : 'Meetup canceled. Your buying request is still open.');
+    }
   }
 
-  Future<void> _rescheduleMeeting({MeetingView? target, BuyerMeetupChange? buyerChange}) async {
+  Future<void> _rescheduleMeeting({
+    MeetingView? target,
+    BuyerMeetupChange? buyerChange,
+    bool fromSellerHome = false,
+  }) async {
     final repository = _marketplace;
     final user = widget.accountSession?.userId;
     final epoch = _navigationEpoch;
+    if (fromSellerHome &&
+        (role != UserRole.seller || target?.matchesParticipantRole(user, seller: true) != true)) {
+      return;
+    }
     bool current() => mounted && identical(repository, _marketplace) &&
-        user == widget.accountSession?.userId && epoch == _navigationEpoch;
+        user == widget.accountSession?.userId && epoch == _navigationEpoch &&
+        (!fromSellerHome || role == UserRole.seller);
     final meeting = target ?? repository.meetingDetail;
     final schedule = meeting?.pendingSchedule ?? meeting?.acceptedSchedule ?? meeting?.revisions.lastOrNull;
     if (meeting == null ||
@@ -4000,7 +4027,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         ),
         timezoneId: schedule.timezoneId,
         onSubmit: (date, time, occurrence, key) async {
-          if (!current() || (target != null && buyerChange == null &&
+          if (!current() || (target != null && buyerChange == null && !fromSellerHome &&
               repository.activeConversationId != meeting.conversationId)) {
             return const MeetingActionResult.failure('Please reopen the meetup.');
           }
@@ -6640,7 +6667,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               _openMeetingById(meeting.meetingId, focusPurchasePin: true),
             ),
             onManageTodayMeetup: (meeting, seller, change) =>
-                unawaited(_manageBuyerMeetup(meeting, seller, change)),
+                unawaited(_manageTodayMeetup(meeting, seller, change)),
             onShowTodayPurchasePin: (meeting) => unawaited(_showTodayPurchasePin(meeting)),
             onShareTodayMeetup: _meetupSafety == null ? null : _shareTodayMeetup,
             loadTodayMeetupVehicle: _meetupSafety == null ? null : _loadTodayMeetupVehicle,
