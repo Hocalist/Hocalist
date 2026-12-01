@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../components/hocalist_loading_indicator.dart';
 import '../../theme/buyer_ui_foundation.dart';
+import '../../theme/adaptive_palette.dart';
+import '../../theme/seller_ui_foundation.dart' show SellerUiColors;
 import '../approved/approved_replica_metrics.dart';
 import '../../domain/phase2/reviews.dart';
 import '../media/private_remote_image.dart';
@@ -71,6 +73,12 @@ class ProfileOverviewPage extends StatelessWidget {
     final media = MediaQuery.of(context);
     final metrics = ApprovedReplicaScope.maybeOf(context) ?? ApprovedReplicaMetrics.resolve(
       brightness: Theme.of(context).brightness, availableWidth: media.size.width, textScaler: media.textScaler);
+    final photo = photoEditor ?? ProfileIdentity(
+      name: name,
+      subtitle: seller ? 'Seller' : 'Buyer',
+      avatarId: avatarId,
+      onPhoto: onPhoto,
+    );
     return ApprovedReplicaScope(metrics: metrics, child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -81,13 +89,23 @@ class ProfileOverviewPage extends StatelessWidget {
               : 'Keep your buyer information accurate and concise.',
           onBack: onBack,
         ),
-        SizedBox(height: metrics.spacing(10)),
-        if (photoEditor != null)
-          photoEditor!
-        else
-          ProfileIdentity(name: name, subtitle: seller ? 'Seller' : 'Buyer', avatarId: avatarId, onPhoto: onPhoto),
-        if (username != null) username!,
-        SizedBox(height: metrics.spacing(18)),
+        SizedBox(height: metrics.spacing(seller ? 22 : 10)),
+        if (seller)
+          Material(
+            key: const Key('sellerProfileIdentityCard'),
+            color: HocalistPalette.surface(context, SellerUiColors.white),
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: HocalistPalette.border(context, SellerUiColors.line)),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [photo, ?username],
+            ),
+          )
+        else ...[photo, ?username],
+        SizedBox(height: metrics.spacing(seller ? 20 : 18)),
         if (menuBuilder != null) menuBuilder!(onEdit, onVisibility, onCategories),
         if (onVehicle != null)
           ProfileActionRow(icon: Icons.directions_car_outlined, title: 'Vehicle details',
