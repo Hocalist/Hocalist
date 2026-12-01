@@ -9,7 +9,7 @@ export const marketplacePreviewRelease = {
   build: 4072,
   date: '1 December 2026',
   version: '1.0.0',
-  sourceCommit: 'bd4812d94e20063649538aa56fe91f41812fbcc7ca6d',
+  sourceCommit: 'bd4812d94e6009538aa56fe91f41812fbcc7ca6d',
   notes: [
     'Search the marketplace from the magnifying glass next to notifications.',
     'Choose a support topic to send your question to the right inbox label.',
