@@ -1,0 +1,34 @@
+name: Verify signed Hocalist 4072 from replacement bytes
+on:
+  push:
+    branches: [jons-release/assemble-4072-delta]
+    paths: [.github/workflows/assemble-4072-delta.yml]
+permissions:
+  contents: write
+jobs:
+  verify-apk:
+    if: github.repository == 'Hocalist/Hocalist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild and upload the verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release='repos/Hocalist/Hocalist/releases/465609464'
+          expected='cb32e14c92383e05b37981ed19692123c6dbb2fbf2bdd5524b2c199deed6b5d2'
+          apk='Hocalist-Android-Preview-4072.apk'
+          gh api "$release" > draft.json
+          jq -e '.draft and .tag_name=="marketplace-preview-4072" and .target_commitish=="bd4812d94e6009538aa56fe91f41812fbcc7ca6d"' draft.json >/dev/null
+          if jq -e --arg name "$apk" --arg sha "sha256:$expected" '.assets[] | select(.name==$name and .state=="uploaded" and .size==119381703 and .digest==$sha)' draft.json >/dev/null; then
+            exit 0
+          fi
+          incomplete=$(jq -r --arg name "$apk" '.assets[] | select(.name==$name and .state=="starter") | .id' draft.json)
+          if [[ -n "$incomplete" ]]; then gh api --method DELETE "repos/Hocalist/Hocalist/releases/assets/$incomplete"; fi
+          curl -fsSL --max-time 90 -o baseline.apk 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4061/Hocalist-Android-Preview-4061.apk'
+          cat signed-delta/literal-{1,2,3,4}.bin > literal.bin
+          node signed-delta/rebuild.mjs baseline.apk literal.bin signed-delta/plan.json "$apk" "$expected"
+          curl -fsS --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' --data-binary "@$apk" "https://uploads.github.com/$release/assets?name=$apk" > receipt.json
+          jq -e --arg sha "sha256:$expected" '.state=="uploaded" and .size==119381703 and .digest==$sha' receipt.json >/dev/null
