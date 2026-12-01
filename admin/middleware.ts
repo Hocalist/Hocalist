@@ -83,6 +83,7 @@ export const config = {
     "/finance",
     "/rewards-impact",
     "/withdrawals",
+    "/account-deletions",
     "/delivery",
     "/settings",
     "/administrators",

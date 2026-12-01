@@ -245,7 +245,7 @@
       {
         "title": "What happens after a request",
         "body": [
-          "For a verified deletion request, Hocalist checks that future subscription renewals have stopped. Deleting your account does not automatically refund previous subscription payments or fees. Billing Support can help with billing errors, unauthorized charges, or refunds required by law. Pending payouts and balances remain available for settlement or review. We may retain information needed for billing, fraud prevention, legal obligations, or disputes. Uninstalling the app or disconnecting Google sign-in alone leaves your Hocalist account in place."
+          "For a verified deletion request, Hocalist checks that future subscription renewals have stopped. Deleting your account does not automatically refund previous subscription payments or fees. Billing Support can help with billing errors, unauthorized charges, or refunds required by law. Pending payouts and balances remain available for settlement or review. Hocalist reviews unresolved holds before approving erasure. We may retain information needed for billing, fraud prevention, legal obligations, or disputes. Uninstalling the app or disconnecting Google sign-in alone leaves your Hocalist account in place."
         ]
       }
     ],

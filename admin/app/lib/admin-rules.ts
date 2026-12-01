@@ -33,6 +33,8 @@ export const ADMIN_RPC_ALLOWLIST = new Set([
   "marketplace_timezones",
   "admin_trust_command",
   "admin_withdrawal_queue",
+  "admin_deletion_queue",
+  "admin_deletion_approve",
   "admin_credit_summary",
   "admin_reward_summary",
   "admin_credit_detail",
