@@ -1,0 +1,32 @@
+name: Verify signed Hocalist 4061 from replacement bytes
+on:
+  push:
+    branches: [jons-release/assemble-4061-delta]
+    paths: [.github/workflows/assemble-4061-delta.yml]
+permissions:
+  contents: write
+jobs:
+  verify-apk:
+    if: github.repository == 'Hocalist/Hocalist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild and upload the verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release='repos/Hocalist/Hocalist/releases/465268239'
+          expected='9b2f980b942d0955408ed0fdb1d0efe6b077535423402fae9b42875ec7226333'
+          apk='Hocalist-Android-Preview-4061.apk'
+          gh api "$release" > draft.json
+          jq -e '.draft and .tag_name=="marketplace-preview-4061" and .target_commitish=="371cca744f1a592925e34fa27d2bde161b053fe5"' draft.json >/dev/null
+          if jq -e --arg name "$apk" --arg sha "sha256:$expected" '.assets[] | select(.name==$name and .state=="uploaded" and .size==119249239 and .digest==$sha)' draft.json >/dev/null; then
+            exit 0
+          fi
+          curl -fsSL --max-time 90 -o baseline.apk 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4056/Hocalist-Android-Preview-4056.apk'
+          cat signed-delta/literal-{1,2,3,4}.bin > literal.bin
+          node signed-delta/rebuild.mjs baseline.apk literal.bin signed-delta/plan.json "$apk" "$expected"
+          curl -fsS --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' --data-binary "@$apk" "https://uploads.github.com/$release/assets?name=$apk" > receipt.json
+          jq -e --arg sha "sha256:$expected" '.state=="uploaded" and .size==119249239 and .digest==$sha' receipt.json >/dev/null
