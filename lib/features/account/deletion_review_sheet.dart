@@ -52,10 +52,12 @@ class _DeletionEmailLinkListenerState extends State<DeletionEmailLinkListener> {
   void _open(Uri? uri) {
     final token = deletionEmailToken(uri);
     if (token == null || token == _lastOpenedToken || !mounted) return;
-    _lastOpenedToken = token;
     if (_deletionReviewOpen) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_deletionReviewOpen) widget.onLink(token);
+      if (mounted && !_deletionReviewOpen && _lastOpenedToken != token) {
+        _lastOpenedToken = token;
+        widget.onLink(token);
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -321,7 +323,11 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                 onPressed: _busy
                     ? null
                     : () => _perform(() async {
-                        await emailActions.sendEmailLink();
+                        await emailActions.sendEmailLink(
+                          beforeSignOut: () {
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                        );
                       }),
               ),
               if (_error != null) Text(_error!),

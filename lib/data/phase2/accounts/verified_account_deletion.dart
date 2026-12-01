@@ -47,7 +47,7 @@ abstract interface class AccountDeletionActions {
 
 abstract interface class EmailAccountDeletionActions
     implements AccountDeletionActions {
-  Future<void> sendEmailLink();
+  Future<void> sendEmailLink({required void Function() beforeSignOut});
   Future<void> cancelActiveMeetups();
   Future<bool?> confirmWithEmail({
     required String emailToken,
@@ -103,8 +103,9 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
   }
 
   @override
-  Future<void> sendEmailLink() async {
+  Future<void> sendEmailLink({required void Function() beforeSignOut}) async {
     await _invoke(const {'action': 'send_email'});
+    beforeSignOut();
     try {
       if (signOut != null) {
         await signOut!();

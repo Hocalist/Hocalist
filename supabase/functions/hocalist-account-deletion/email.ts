@@ -1,4 +1,5 @@
 import { type Backend, object, uuid } from '../_shared/stripe-test-billing.ts';
+export class SmtpRejectedError extends Error {}
 
 export type DeletionEmail = {
   to: string;
@@ -63,9 +64,12 @@ export async function deliverReceipts(api: Backend, send: DeletionEmailConfig['s
       });
       await api.rpc('deletion_email_sent', {p_request: id, p_kind: receipt.kind});
       sent++;
-    } catch {
-      // The lease expires and the next run retries with the same provider key.
-      console.warn('Deletion receipt delivery will be retried');
+    } catch (error) {
+      if (error instanceof SmtpRejectedError) {
+        await api.rpc('deletion_email_retry', {p_request: id, p_kind: receipt.kind});
+      } else {
+        console.warn('Deletion receipt delivery needs review');
+      }
     }
   }
   return sent;

@@ -120,7 +120,7 @@ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
   WITH due AS (
     SELECT request_id,kind FROM hocalist.deletion_email_receipts
     WHERE sent_at IS NULL AND retry_at<=now() AND email IS NOT NULL
-      AND (first_attempt_at IS NULL OR first_attempt_at>now()-interval '23 hours')
+      AND first_attempt_at IS NULL AND created_at>now()-interval '23 hours'
     ORDER BY retry_at,request_id,kind LIMIT 20 FOR UPDATE SKIP LOCKED
   ), leased AS (
     UPDATE hocalist.deletion_email_receipts r
@@ -134,12 +134,17 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
   UPDATE hocalist.deletion_email_receipts SET sent_at=now(),email=NULL
   WHERE request_id=p_request AND kind=p_kind AND sent_at IS NULL;
 $$;
+CREATE FUNCTION hocalist.deletion_email_retry(p_request uuid,p_kind text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
+  UPDATE hocalist.deletion_email_receipts SET first_attempt_at=NULL,retry_at=now()+interval '5 minutes'
+  WHERE request_id=p_request AND kind=p_kind AND sent_at IS NULL;
+$$;
 
 REVOKE ALL ON FUNCTION hocalist.deletion_email_issue(uuid,text),
   hocalist.deletion_email_confirm(uuid,text,uuid,text,boolean),hocalist.deletion_email_enqueue_completion(),
-  hocalist.deletion_email_claim(),hocalist.deletion_email_sent(uuid,text),hocalist.deletion_cancel_active_meetups(uuid)
+  hocalist.deletion_email_claim(),hocalist.deletion_email_sent(uuid,text),hocalist.deletion_email_retry(uuid,text),hocalist.deletion_cancel_active_meetups(uuid)
   FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION hocalist.deletion_email_issue(uuid,text),
   hocalist.deletion_email_confirm(uuid,text,uuid,text,boolean),hocalist.deletion_email_claim(),
-  hocalist.deletion_email_sent(uuid,text),hocalist.deletion_cancel_active_meetups(uuid) TO service_role;
+  hocalist.deletion_email_sent(uuid,text),hocalist.deletion_email_retry(uuid,text),hocalist.deletion_cancel_active_meetups(uuid) TO service_role;
 COMMIT;

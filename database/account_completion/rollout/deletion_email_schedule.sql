@@ -19,10 +19,10 @@ BEGIN
     FROM vault.decrypted_secrets s WHERE s.name='hocalist_deletion_email_worker_secret'
       AND EXISTS (SELECT 1 FROM hocalist.deletion_email_receipts WHERE email IS NOT NULL
         AND sent_at IS NULL AND retry_at<=now()
-        AND (first_attempt_at IS NULL OR first_attempt_at>now()-interval '23 hours'));
+        AND first_attempt_at IS NULL AND created_at>now()-interval '23 hours');
     DELETE FROM hocalist.deletion_email_links WHERE expires_at<now();
     UPDATE hocalist.deletion_email_receipts SET email=NULL WHERE sent_at IS NULL
-      AND email IS NOT NULL AND first_attempt_at<now()-interval '7 days';
+      AND email IS NOT NULL AND created_at<now()-interval '7 days';
   $job$);
 END $$;
 COMMIT;
