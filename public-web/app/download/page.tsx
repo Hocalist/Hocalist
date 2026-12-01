@@ -5,6 +5,7 @@ import { downloadOptions } from '../lib/download-options';
 import { DownloadLink } from './DownloadLink';
 import { androidTestRelease } from '../lib/android-test-release';
 import { MarketplacePreview } from './MarketplacePreview';
+import { supportEmail } from '../support/contacts';
 
 export const metadata = {
   title: 'Hocalist Mobile App | Early access updates',
@@ -94,7 +95,7 @@ export default function DownloadPage() {
           </p>
           <WaitlistForm />
           <div>
-            <Link className="button secondary" href="mailto:support@hocalist.com?subject=Hocalist%20app%20availability">
+            <Link className="button secondary" href={supportEmail('general')}>
               Email launch updates
             </Link>
             <Link className="button secondary" href="/support">

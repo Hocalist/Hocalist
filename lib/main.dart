@@ -61,6 +61,7 @@ import 'features/media/private_remote_image.dart';
 import 'data/phase2/support/support_adapter.dart';
 import 'data/phase2/support/support_composition.dart';
 import 'features/support/support_cases_page.dart';
+import 'features/support/support_email.dart';
 import 'features/support/chat_report_reasons.dart';
 import 'data/phase2/outcomes/sale_composition.dart';
 import 'features/meetings/sale_confirmation_panel.dart';

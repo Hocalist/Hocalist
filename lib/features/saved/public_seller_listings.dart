@@ -8,6 +8,7 @@ import '../../components/hocalist_section_intro.dart';
 import '../../domain/phase2/common.dart';
 import '../../domain/phase2/repositories.dart';
 import '../../domain/phase2/store_listings.dart';
+import '../support/support_email.dart';
 
 /// Only renders the server's public projection. No private seller lookup.
 class PublicSellerListings extends StatefulWidget {
@@ -177,10 +178,7 @@ class _PublicListingCardState extends State<_PublicListingCard> {
           children: [
             Text(
               item.title,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
             Text(
@@ -209,6 +207,15 @@ class _PublicListingCardState extends State<_PublicListingCard> {
               const SizedBox(height: 6),
               Text(item.serviceArea),
             ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () =>
+                    showSupportEmail(sheet, listingReference: item.id),
+                icon: const Icon(Icons.flag_outlined),
+                label: const Text('Report listing'),
+              ),
+            ),
           ],
         ),
       ),

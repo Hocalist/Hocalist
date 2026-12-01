@@ -13152,6 +13152,12 @@ class HelpSupportPage extends StatelessWidget {
           title: 'Support',
           children: [
             _BuyerSubpageRow(
+              icon: Icons.mail_outline,
+              title: 'Email us',
+              body: 'Choose a topic to open an email draft.',
+              onTap: () => showSupportEmail(context),
+            ),
+            _BuyerSubpageRow(
               icon: Icons.support_agent_outlined,
               title: 'Get help or send feedback',
               body: 'Ask a question, report an issue, or suggest an improvement.',

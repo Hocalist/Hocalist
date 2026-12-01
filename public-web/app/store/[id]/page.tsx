@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { OfflineNotice, PageShell } from '../../site-content';
 import { loadPublicStore } from '../../lib/public-store';
 import { siteConfig } from '../../lib/website-session';
+import { supportEmail } from '../../support/contacts';
 
 export const dynamic='force-dynamic';
 export const metadata={title:'Seller Store | Hocalist',robots:{index:false,follow:false}};
@@ -18,6 +19,7 @@ export default async function StorePage({params}:{params:Promise<{id:string}>}) 
     {store?.available && <section className="page-section"><div className="feature-grid">{store.items.map(item=><article className="feature-card" key={item.id}>
       <p className="eyebrow">{item.kind==='service'?'Service':'Product'}{item.category_label?` · ${item.category_label}`:''}</p>
       <h2>{item.title}</h2><p>{item.description}</p><strong>{item.price_label}</strong>{item.service_area&&<p>{item.service_area}</p>}
+      <p><a className="text-link" href={supportEmail('safety', `Listing reference: ${item.id}\n\nWhat happened?\n`)}>Report listing</a></p>
     </article>)}</div></section>}
     <section className="page-section"><OfflineNotice/></section>
   </main></PageShell>;

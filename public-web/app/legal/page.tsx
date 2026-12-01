@@ -23,6 +23,10 @@ export default function LegalPage() {
               <p>{lead}</p>
             </section>
           ))}
+            <section>
+              <h2><Link href="/support#email-us">Email us</Link></h2>
+              <p>Find the right contact option for your question or request.</p>
+            </section>
           </div>
         </section>
       </main>

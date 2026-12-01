@@ -1669,6 +1669,10 @@ button:hover,
   position: absolute;
 }
 
+.support-hero-full {
+  grid-column: 1 / -1;
+}
+
 .support-hero h1 {
   font-size: clamp(42px, 6vw, 70px);
   letter-spacing: 0;

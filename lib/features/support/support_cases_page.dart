@@ -15,6 +15,7 @@ import '../../data/phase2/support/support_adapter.dart';
 import '../../theme/buyer_ui_foundation.dart';
 import '../approved/approved_replica_metrics.dart';
 import 'chat_report_reasons.dart';
+import 'support_email.dart';
 
 class SupportCasesPage extends StatefulWidget {
   const SupportCasesPage({
@@ -245,6 +246,14 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
           ),
           SizedBox(height: metrics.spacing(14)),
           if (widget.generalHelp) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showSupportEmail(context),
+                icon: const Icon(Icons.mail_outline),
+                label: const Text('Email us'),
+              ),
+            ),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final feedback in [false, true]) HocalistFilterChip(
                 role: widget.seller ? HocalistControlRole.seller : HocalistControlRole.buyer,

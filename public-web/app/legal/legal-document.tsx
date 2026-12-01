@@ -1,11 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PolicyPage } from '../site-content';
+import { supportAction, supportEmail, supportTopics } from '../support/contacts';
 import policies from './policies.json';
 
 export function LegalDocument({ slug }: { slug: string }) {
   const policy = policies.find((item) => item.slug === slug);
   if (!policy) notFound();
+  const action = slug === 'account-data'
+    ? supportAction('deletion')
+    : slug === 'community-safety' ? supportAction('intimateImage') : null;
 
   return (
     <PolicyPage
@@ -16,10 +20,12 @@ export function LegalDocument({ slug }: { slug: string }) {
       actions={
         <>
           <Link href="/legal">All Legal &amp; Privacy topics</Link>
-          {slug === 'account-data' && (
-            <a href="mailto:privacy@hocalist.com?subject=Hocalist%20account%20deletion%20request">
-              Request account deletion by email
-            </a>
+          {supportTopics.filter(({ id }) => policy.support.includes(id)).map((topic) => (
+            <a key={topic.id} href={supportEmail(topic.id)}>{topic.title}</a>
+          ))}
+          {action && <a href={action.href}>{action.title}</a>}
+          {slug === 'billing-refunds' && (
+            <Link href="/billing">Manage or cancel your subscription</Link>
           )}
         </>
       }

@@ -74,8 +74,7 @@ export function SiteFooter() {
           <Link href="/support">Help & support</Link>
           <Link href="/billing">Seller billing</Link>
           <Link href="/download">App availability</Link>
-          <p>Email: support@hocalist.com</p>
-          <p>For written notices, email support for current mailing details.</p>
+          <Link href="/support#legal">Copyright &amp; legal notices</Link>
           <p className="fine-print">We aim to respond within 2 business days.</p>
         </div>
       </div>

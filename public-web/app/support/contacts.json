@@ -1,0 +1,53 @@
+{
+  "email": "support@hocalist.com",
+  "topics": [
+    {
+      "id": "billing",
+      "title": "Billing Support",
+      "description": "Charges, subscriptions, refunds, HocaCredits, and reward payouts.",
+      "subject": "Hocalist Billing Support"
+    },
+    {
+      "id": "data",
+      "title": "Data Support",
+      "description": "Request a copy of your data, correct it, or delete your account.",
+      "subject": "Hocalist Data Support"
+    },
+    {
+      "id": "privacy",
+      "title": "Privacy Support",
+      "description": "How Hocalist collects, uses, or shares your information.",
+      "subject": "Hocalist Privacy Support"
+    },
+    {
+      "id": "general",
+      "title": "General Support",
+      "description": "Sign-in issues, app problems, and other questions.",
+      "subject": "Hocalist General Support"
+    },
+    {
+      "id": "safety",
+      "title": "Safety Support",
+      "description": "Scams, harassment, unsafe meetups, and prohibited listings.",
+      "subject": "Hocalist Safety Support"
+    },
+    {
+      "id": "legal",
+      "title": "Copyright & Legal Notices",
+      "description": "Copyright complaints, takedown requests, and formal legal notices.",
+      "subject": "Hocalist Copyright and Legal Notices"
+    }
+  ],
+  "actions": {
+    "deletion": {
+      "topic": "data",
+      "title": "Request account deletion",
+      "body": "I would like to request deletion of my Hocalist account and associated data.\n\nHocalist account email:\nAdditional details (optional):\n"
+    },
+    "intimateImage": {
+      "topic": "safety",
+      "title": "Request removal of an intimate image",
+      "body": "I am requesting removal of an intimate image shared without consent.\n\nWhere Hocalist can find it (link or listing/chat reference):\nWhy it was shared without consent:\nI am the person depicted or authorized to act on their behalf:\nFull name (typed signature):\nEmail address where Hocalist can reach me:\n\nPlease do not attach or forward the image."
+    }
+  }
+}

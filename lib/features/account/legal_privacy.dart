@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../components/hocalist_motion.dart';
 import '../../theme/buyer_ui_foundation.dart';
+import '../support/support_email.dart';
 
 Future<void> showLegalPrivacy(
   BuildContext context, {
@@ -65,7 +66,7 @@ class _LegalPrivacySheetState extends State<_LegalPrivacySheet> {
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return const Text(
-                    'Policies couldn’t be loaded. Visit hocalist.com/legal or email privacy@hocalist.com.',
+                    'Policies couldn’t be loaded. Visit hocalist.com/legal for the current policies.',
                   );
                 }
                 if (!snapshot.hasData) {
@@ -120,7 +121,22 @@ class _LegalPrivacySheetState extends State<_LegalPrivacySheet> {
                 onPressed: () => Navigator.of(context).pop(true),
               ),
             ],
+            if (selected['support'] case final List topics) ...[
+              const SizedBox(height: 16),
+              Text('Email us', style: type.titleMedium),
+              SupportEmailLinks(
+                topicIds: topics.cast<String>(),
+                includeDeletion: selected['slug'] == 'account-data',
+                includeImageRemoval: selected['slug'] == 'community-safety',
+              ),
+            ],
           ],
+          if (selected == null)
+            TextButton.icon(
+              onPressed: () => showSupportEmail(context),
+              icon: const Icon(Icons.mail_outline),
+              label: const Text('Email us'),
+            ),
         ],
       ),
     );

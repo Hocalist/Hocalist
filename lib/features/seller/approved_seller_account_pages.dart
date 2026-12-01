@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../components/hocalist_paged_list.dart';
 import '../account/device_push_settings.dart';
 import '../account/analytics_consent_setting.dart';
+import '../support/support_email.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/local_marketplace_repository.dart';
@@ -702,6 +703,12 @@ class ApprovedSellerHelpSupportPage extends StatelessWidget {
         _SellerSubpageSection(
           title: 'Contact support',
           children: [
+            _SellerSubpageRow(
+              icon: Icons.mail_outline,
+              title: 'Email us',
+              body: 'Choose a topic to open an email draft.',
+              onTap: () => showSupportEmail(context),
+            ),
             _SellerSubpageRow(
               icon: Icons.support_agent_outlined,
               title: 'Get help or send feedback',

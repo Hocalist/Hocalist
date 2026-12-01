@@ -77,6 +77,7 @@ flutter:
 
   assets:
     - public-web/app/legal/policies.json
+    - public-web/app/support/contacts.json
     - assets/profile/
     - assets/brand/hocalist-wordmark.png
     - assets/brand/hocalist-wordmark-header.png
