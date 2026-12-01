@@ -48,7 +48,7 @@ BEGIN
   RETURN jsonb_build_object('email',recipient);
 END $$;
 
-CREATE FUNCTION hocalist.deletion_email_confirm(p_user uuid,p_digest text,p_session uuid,p_aal text)
+CREATE FUNCTION hocalist.deletion_email_confirm(p_user uuid,p_digest text,p_session uuid,p_aal text,p_preview boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE link hocalist.deletion_email_links%ROWTYPE;
 DECLARE result jsonb;
@@ -57,17 +57,21 @@ BEGIN
   IF NOT hocalist.account_deletion_proof_active(p_user,p_session) THEN
     RETURN jsonb_build_object('error','verification_required');
   END IF;
-  IF EXISTS (SELECT 1 FROM auth.mfa_factors WHERE user_id=p_user AND factor_type='totp' AND status='verified')
-    AND (p_aal IS DISTINCT FROM 'aal2' OR NOT EXISTS (SELECT 1 FROM auth.mfa_amr_claims
-      WHERE session_id=p_session AND authentication_method='totp' AND updated_at>now()-interval '5 minutes')) THEN
-    RETURN jsonb_build_object('error','authenticator_required');
-  END IF;
   SELECT d.* INTO link FROM hocalist.deletion_email_links d JOIN auth.users u ON u.id=d.user_id
     WHERE d.user_id=p_user AND d.digest=p_digest AND d.expires_at>now()
     AND u.email_confirmed_at IS NOT NULL AND u.email=d.email FOR UPDATE OF d;
   IF NOT FOUND THEN RETURN jsonb_build_object('error','email_link_invalid'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM auth.sessions WHERE id=p_session AND user_id=p_user AND created_at>=link.issued_at) THEN
+    RETURN jsonb_build_object('error','fresh_sign_in_required');
+  END IF;
   IF (hocalist.account_deletion_finances(p_user)->>'active_meetups')::bigint>0 THEN
     RETURN jsonb_build_object('error','active_meetups');
+  END IF;
+  IF p_preview THEN RETURN jsonb_build_object('ready',true); END IF;
+  IF EXISTS (SELECT 1 FROM auth.mfa_factors WHERE user_id=p_user AND factor_type='totp' AND status='verified')
+    AND (p_aal IS DISTINCT FROM 'aal2' OR NOT EXISTS (SELECT 1 FROM auth.mfa_amr_claims
+      WHERE session_id=p_session AND authentication_method='totp' AND updated_at>now()-interval '5 minutes')) THEN
+    RETURN jsonb_build_object('error','authenticator_required');
   END IF;
   DELETE FROM hocalist.deletion_email_links WHERE user_id=p_user;
   result := hocalist.account_deletion_verified(p_user,link.id::text,NULL);
@@ -132,10 +136,10 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
 $$;
 
 REVOKE ALL ON FUNCTION hocalist.deletion_email_issue(uuid,text),
-  hocalist.deletion_email_confirm(uuid,text,uuid,text),hocalist.deletion_email_enqueue_completion(),
+  hocalist.deletion_email_confirm(uuid,text,uuid,text,boolean),hocalist.deletion_email_enqueue_completion(),
   hocalist.deletion_email_claim(),hocalist.deletion_email_sent(uuid,text),hocalist.deletion_cancel_active_meetups(uuid)
   FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION hocalist.deletion_email_issue(uuid,text),
-  hocalist.deletion_email_confirm(uuid,text,uuid,text),hocalist.deletion_email_claim(),
+  hocalist.deletion_email_confirm(uuid,text,uuid,text,boolean),hocalist.deletion_email_claim(),
   hocalist.deletion_email_sent(uuid,text),hocalist.deletion_cancel_active_meetups(uuid) TO service_role;
 COMMIT;

@@ -256,7 +256,6 @@ class HocalistAuthService {
     required String method,
     required String secret,
     required Future<T> Function(String freshToken) perform,
-    Future<String?> Function()? readAuthenticatorCode,
   }) async {
     final user = client.auth.currentUser;
     final key = publishableKey;
@@ -291,20 +290,6 @@ class HocalistAuthService {
           verification.user?.id != user.id ||
           client.auth.currentUser?.id != user.id) {
         throw const ProviderOperationException('reauthentication_failed');
-      }
-      if (readAuthenticatorCode != null) {
-        await _run(() async {
-          final factors = (await verifier.auth.mfa.listFactors()).totp;
-          if (factors.isEmpty) return;
-          final code = await readAuthenticatorCode();
-          if (code == null || !RegExp(r'^[0-9]{6}$').hasMatch(code)) {
-            throw const ProviderOperationException('reauthentication_failed');
-          }
-          await verifier.auth.mfa.challengeAndVerify(
-            factorId: factors.first.id,
-            code: code,
-          );
-        });
       }
       final token = verifier.auth.currentSession?.accessToken;
       if (token == null || client.auth.currentUser?.id != user.id) {

@@ -7902,7 +7902,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return AccountLifecyclePage(
           seller: role == UserRole.seller,
           backend: createConfiguredAccountLifecycleBackend(),
-          deletionActions: createConfiguredAccountDeletionActions(),
+          deletionActions: createConfiguredAccountDeletionActions(
+            signOut: lifecycleSession == null ? null : () {
+              lifecycleSession.returnToLogin = true;
+              return lifecycleSession.logout();
+            },
+          ),
           isSessionCurrent: lifecycleSession == null || lifecycleUserId == null
               ? null
               : () => lifecycleSession.userId == lifecycleUserId,

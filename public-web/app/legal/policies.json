@@ -233,7 +233,7 @@
       {
         "title": "In the app",
         "body": [
-          "Open More, then Account Settings, then Account data & deletion. You can review available account records or request an export. If you have active meetups, you can cancel them all from the deletion review before continuing. Then open the link sent to your verified email, sign in again, enter your authenticator code if you have set one up, and type DELETE ACCOUNT. Hocalist emails you when it receives the request and again when deletion is complete."
+          "Open More, then Account Settings, then Account data & deletion. You can review available account records or request an export. If you have active meetups, you can cancel them all from the deletion review. When you send a confirmation link to your verified email, Hocalist signs you out. Open the link, sign in again, enter your authenticator code if you have set one up, and type DELETE ACCOUNT. Hocalist emails you when it receives the request and again when deletion is complete."
         ]
       },
       {

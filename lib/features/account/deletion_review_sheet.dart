@@ -119,7 +119,6 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
   final _secret = TextEditingController();
   DeletionVerification? _method;
   bool _verifying = false, _busy = false;
-  bool _emailSent = false;
   String? _emailToken;
   StreamSubscription<Uri>? _links;
   String? _error;
@@ -300,7 +299,7 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                                 summary.activeMeetups > 0
                             ? null
                             : () => setState(() {
-                                _method = methods.first;
+                                _method = methods.firstOrNull;
                                 _verifying = true;
                               }),
                       ),
@@ -313,24 +312,52 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                 },
               )
             else if (emailActions != null && _emailToken == null) ...[
-              Text(
-                _emailSent
-                    ? 'Open the confirmation email on this phone and tap Continue in Hocalist.'
-                    : 'We’ll send a confirmation link to your verified email. The link expires in 20 minutes.',
+              const Text(
+                'We’ll email a confirmation link to your verified address and sign you out. Open the link within 20 minutes and sign in again to finish. Sending the link does not submit your request.',
               ),
               const SizedBox(height: 12),
               BuyerPrimaryButton(
-                label: _emailSent
-                    ? 'Send a new link'
-                    : 'Send confirmation email',
+                label: 'Send email and sign out',
                 onPressed: _busy
                     ? null
                     : () => _perform(() async {
                         await emailActions.sendEmailLink();
-                        if (mounted) setState(() => _emailSent = true);
                       }),
               ),
               if (_error != null) Text(_error!),
+            ] else if (emailActions != null) ...[
+              const Text(
+                'Continue to verify your authenticator if you’ve set one up, then confirm your request.',
+              ),
+              if (_error != null) Text(_error!),
+              const SizedBox(height: 12),
+              BuyerPrimaryButton(
+                label: _busy ? 'Verifying…' : 'Continue to confirmation',
+                onPressed: _busy
+                    ? null
+                    : () => _perform(() async {
+                        final stopped = await emailActions.confirmWithEmail(
+                          emailToken: _emailToken!,
+                          readAuthenticatorCode: () =>
+                              _verificationInput(authenticator: true),
+                          readConfirmationPhrase: () =>
+                              _verificationInput(authenticator: false),
+                        );
+                        if (context.mounted && stopped != null)
+                          Navigator.pop(context, stopped);
+                      }),
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                        _verifying = false;
+                        _error = null;
+                        _emailToken = null;
+                        _review = widget.actions.review();
+                      }),
+                child: const Text('Back to review'),
+              ),
             ] else ...[
               if (methods.length > 1)
                 DropdownButton<DeletionVerification>(
@@ -372,10 +399,8 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                   'Google will ask you to confirm the account you use with Hocalist.',
                 ),
               const SizedBox(height: 12),
-              Text(
-                emailActions != null
-                    ? 'Sign in again. If you’ve set up an authenticator, have its code ready.'
-                    : 'Confirming submits a request to permanently delete your Hocalist account. You can track its status here.',
+              const Text(
+                'Confirming submits a request to permanently delete your Hocalist account. You can track its status here.',
               ),
               if (_error != null)
                 Text(
@@ -395,32 +420,16 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                     : () => _perform(() async {
                         final secret = _secret.text;
                         _secret.clear();
-                        final stopped = emailActions == null
-                            ? await widget.actions.confirm(
-                                operationKey: widget.operationKey,
-                                method: method,
-                                secret: secret,
-                              )
-                            : await emailActions.confirmWithEmail(
-                                method: method,
-                                secret: secret,
-                                emailToken: _emailToken!,
-                                readAuthenticatorCode: () =>
-                                    _verificationInput(authenticator: true),
-                                readConfirmationPhrase: () =>
-                                    _verificationInput(authenticator: false),
-                              );
-                        if (context.mounted && stopped != null) {
+                        final stopped = await widget.actions.confirm(
+                          operationKey: widget.operationKey,
+                          method: method,
+                          secret: secret,
+                        );
+                        if (context.mounted) {
                           Navigator.pop(context, stopped);
                         }
                       }),
-                child: Text(
-                  _busy
-                      ? 'Verifying…'
-                      : emailActions != null
-                      ? 'Verify my identity'
-                      : 'Confirm deletion request',
-                ),
+                child: Text(_busy ? 'Verifying…' : 'Confirm deletion request'),
               ),
               TextButton(
                 onPressed: _busy
@@ -433,17 +442,6 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                       }),
                 child: const Text('Back to review'),
               ),
-              if (emailActions != null)
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                          _emailToken = null;
-                          _error = null;
-                          _secret.clear();
-                        }),
-                  child: const Text('Use a new email link'),
-                ),
             ],
           ],
         ),

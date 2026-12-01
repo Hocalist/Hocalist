@@ -6,6 +6,10 @@
 /// there is no silent fallback to simulated authentication.
 library;
 
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
+
 import 'package:hocalist/components/hocalist_loading_indicator.dart';
 
 import 'package:hocalist/theme/adaptive_palette.dart';
@@ -28,6 +32,7 @@ import '../approved/onboarding_home_pages.dart';
 import '../seller/approved_seller_tutorial_page.dart';
 import 'account_auth_gateway.dart';
 import 'account_recovery_pages.dart';
+import 'deletion_review_sheet.dart' show deletionEmailToken;
 import 'push_service_scope.dart';
 import 'restricted_account_panel.dart';
 import 'hocalist_account_controller.dart';
@@ -262,8 +267,12 @@ class HocalistRealAccountGate extends StatelessWidget {
                     'for review. App access starts after it is active.',
                 primaryLabel: 'Check account status',
                 onPrimary: controller.refresh,
-                secondaryLabel: controller.returnRole == null ? 'Log out' : 'Back to ${controller.returnRole!.name} mode',
-                onSecondary: controller.returnRole == null ? controller.logout : () async => controller.returnToPreviousRole(),
+                secondaryLabel: controller.returnRole == null
+                    ? 'Log out'
+                    : 'Back to ${controller.returnRole!.name} mode',
+                onSecondary: controller.returnRole == null
+                    ? controller.logout
+                    : () async => controller.returnToPreviousRole(),
               ),
             );
           case AccountAccessPhase.membershipRestricted:
@@ -328,6 +337,28 @@ class _AccountAuthFormState extends State<_AccountAuthForm> {
   bool _showRecoveryRequest = false;
   final ApprovedAccountDraft _signupDraft = ApprovedAccountDraft();
   String? _recoveryError;
+  StreamSubscription<Uri>? _deletionLinks;
+  bool _deletionLogin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!const bool.fromEnvironment('HOCALIST_VERIFIED_DELETION')) return;
+    final links = AppLinks();
+    _deletionLinks = links.uriLinkStream.listen(_openDeletionLogin);
+    unawaited(links.getLatestLink().then(_openDeletionLogin));
+  }
+
+  void _openDeletionLogin(Uri? link) {
+    if (!mounted || _deletionLogin || deletionEmailToken(link) == null) return;
+    setState(() => _deletionLogin = true);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_deletionLinks?.cancel());
+    super.dispose();
+  }
 
   Future<void> _requestReset(String email) async {
     setState(() => _recoveryError = null);
@@ -369,12 +400,15 @@ class _AccountAuthFormState extends State<_AccountAuthForm> {
         children: [
           Expanded(
             child: ApprovedAccountCreationPage(
-              key: const ValueKey('real-account-form'),
-              onAccessibility: () => Navigator.of(context).pushNamed('/accessibility'),
+              key: ValueKey(
+                _deletionLogin ? 'deletion-login-form' : 'real-account-form',
+              ),
+              onAccessibility: () =>
+                  Navigator.of(context).pushNamed('/accessibility'),
               onLegalPrivacy: () => showLegalPrivacy(context),
               draft: _signupDraft,
               role: role,
-              initialLoginMode: controller.returnToLogin,
+              initialLoginMode: _deletionLogin || controller.returnToLogin,
               name: controller.suggestedDisplayName,
               onNameChanged: (name) => _signupDraft.name = name,
               onForgotPassword: () =>
@@ -586,7 +620,7 @@ class _AccountOnboardingPageState extends State<_AccountOnboardingPage> {
                               ),
                               child: Image.asset(
                                 'assets/brand/hocalist-wordmark.png',
-              cacheWidth: 528,
+                                cacheWidth: 528,
                                 key: const ValueKey(
                                   'real-account-onboarding-logo',
                                 ),
@@ -663,7 +697,8 @@ class _AccountOnboardingPageState extends State<_AccountOnboardingPage> {
                               icon: const Icon(Icons.directions_car_outlined),
                               label: const Text('Add vehicle details'),
                               onPressed: () => showMeetupVehicleEditor(
-                                context, MeetupSafety(Supabase.instance.client),
+                                context,
+                                MeetupSafety(Supabase.instance.client),
                               ),
                             ),
                           const AnalyticsConsentSetting(),
@@ -711,12 +746,19 @@ class _AccountOnboardingPageState extends State<_AccountOnboardingPage> {
                           ),
                           const SizedBox(height: 8),
                           AccountSecondaryButton(
-                            seller: controller.selectedRole == HocalistRole.seller,
+                            seller:
+                                controller.selectedRole == HocalistRole.seller,
                             key: const ValueKey(
                               'real-account-onboarding-logout',
                             ),
-                            onPressed: controller.busy ? null : controller.returnRole == null ? _logout : controller.returnToPreviousRole,
-                            label: controller.returnRole == null ? 'Log out' : 'Back to ${controller.returnRole!.name} mode',
+                            onPressed: controller.busy
+                                ? null
+                                : controller.returnRole == null
+                                ? _logout
+                                : controller.returnToPreviousRole,
+                            label: controller.returnRole == null
+                                ? 'Log out'
+                                : 'Back to ${controller.returnRole!.name} mode',
                           ),
                           if (_logoutError != null) ...[
                             const SizedBox(height: 6),
@@ -815,7 +857,9 @@ class _AccountGatePageState extends State<_AccountGatePage> {
   Widget build(BuildContext context) {
     final metrics = ApprovedReplicaMetrics.resolve(
       brightness: Theme.of(context).brightness,
-      availableWidth: MediaQuery.sizeOf(context).width.clamp(0.0, 420.0).toDouble(),
+      availableWidth: MediaQuery.sizeOf(
+        context,
+      ).width.clamp(0.0, 420.0).toDouble(),
       textScaler: MediaQuery.textScalerOf(context),
     );
     final titleStyle = widget.seller

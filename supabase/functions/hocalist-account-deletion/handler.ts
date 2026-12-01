@@ -25,7 +25,9 @@ function claims(authorization: string) {
 }
 
 async function verifyFreshIdentity(api: Backend, request: Request, user: string, now: number, allowOtp: boolean) {
-  const proof = request.headers.get('x-hocalist-deletion-verification') ?? '';
+  const authorization = request.headers.get('Authorization') ?? '';
+  const proof = request.headers.get('x-hocalist-deletion-verification') ??
+    (allowOtp ? '' : authorization.replace(/^Bearer /, ''));
   if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) {
     throw new BillingError('verification_required', 403);
   }
@@ -40,7 +42,7 @@ async function verifyFreshIdentity(api: Backend, request: Request, user: string,
       typeof method.timestamp === 'number' && method.timestamp > now - 300 && method.timestamp <= now + 10;
   });
   if (verified !== user || token.sub !== user || !signedIn ||
-      typeof token.session_id !== 'string' || token.session_id === current.session_id ||
+      typeof token.session_id !== 'string' || (allowOtp && token.session_id === current.session_id) ||
       await api.rpc('account_deletion_proof_active', {p_user: user, p_session: token.session_id}) !== true) {
     throw new BillingError('verification_required', 403);
   }
@@ -129,6 +131,15 @@ export function createDeletionHandler(
       if (email && body.action === 'cancel_active_meetups' && Object.keys(body).length === 1) {
         return json(await api.rpc('deletion_cancel_active_meetups', {p_user: user}));
       }
+      if (email && body.action === 'resume_email' && Object.keys(body).length === 2 &&
+          typeof body.email_token === 'string' && /^[a-f0-9]{64}$/.test(body.email_token)) {
+        const proof = await verifyFreshIdentity(api, request, user, now(), false);
+        const preview = object(await api.rpc('deletion_email_confirm', {
+          p_user: user, p_digest: await digest(body.email_token), p_session: proof.session, p_aal: proof.aal, p_preview: true,
+        }));
+        if (typeof preview.error === 'string') throw new BillingError(preview.error, 403);
+        return json(preview);
+      }
       if (email && body.action === 'send_email' && Object.keys(body).length === 1) {
         const token = newLinkToken();
         const result = object(await api.rpc('deletion_email_issue', {p_user: user, p_digest: await digest(token)}));
@@ -173,7 +184,7 @@ export function createDeletionHandler(
       if (!email && Object.keys(body).length !== 2) throw new BillingError('invalid_request', 400);
       const proof = await verifyFreshIdentity(api, request, user, now(), !email);
       const started = object(email ? await api.rpc('deletion_email_confirm', {
-        p_user: user, p_digest: await digest(String(body.email_token)), p_session: proof.session, p_aal: proof.aal,
+        p_user: user, p_digest: await digest(String(body.email_token)), p_session: proof.session, p_aal: proof.aal, p_preview: false,
       }) : await api.rpc('account_deletion_verified', {p_user: user, p_key: uuid(body.request_key), p_request: null}));
       if (typeof started.error === 'string') {
         throw new BillingError(started.error, started.error === 'active_meetups' ? 409 : 403);

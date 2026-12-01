@@ -50,28 +50,31 @@ abstract interface class EmailAccountDeletionActions
   Future<void> sendEmailLink();
   Future<void> cancelActiveMeetups();
   Future<bool?> confirmWithEmail({
-    required DeletionVerification method,
-    required String secret,
     required String emailToken,
     required Future<String?> Function() readConfirmationPhrase,
     required Future<String?> Function() readAuthenticatorCode,
   });
 }
 
-AccountDeletionActions? createConfiguredAccountDeletionActions() {
+AccountDeletionActions? createConfiguredAccountDeletionActions({
+  Future<void> Function()? signOut,
+}) {
   if (!kAccountLifecycleEnabled ||
       !const bool.fromEnvironment('HOCALIST_VERIFIED_DELETION')) {
     return null;
   }
   try {
-    return SupabaseAccountDeletionActions(Supabase.instance.client);
+    return SupabaseAccountDeletionActions(
+      Supabase.instance.client,
+      signOut: signOut,
+    );
   } catch (_) {
     return null;
   }
 }
 
 class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
-  SupabaseAccountDeletionActions(this.client)
+  SupabaseAccountDeletionActions(this.client, {this.signOut})
     : auth = HocalistAuthService(
         client,
         publishableKey: HocalistClientConfig.fromEnvironment.publishableKey,
@@ -79,6 +82,7 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
 
   final SupabaseClient client;
   final HocalistAuthService auth;
+  final Future<void> Function()? signOut;
 
   @override
   List<DeletionVerification> get methods => [
@@ -101,6 +105,17 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
   @override
   Future<void> sendEmailLink() async {
     await _invoke(const {'action': 'send_email'});
+    try {
+      if (signOut != null) {
+        await signOut!();
+      } else {
+        await client.auth.signOut(scope: SignOutScope.local);
+      }
+    } catch (_) {
+      throw const AccountLifecycleUnavailableException(
+        'The link was sent. Sign out before opening the email.',
+      );
+    }
   }
 
   @override
@@ -117,33 +132,45 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
 
   @override
   Future<bool?> confirmWithEmail({
-    required DeletionVerification method,
-    required String secret,
     required String emailToken,
     required Future<String?> Function() readConfirmationPhrase,
     required Future<String?> Function() readAuthenticatorCode,
   }) async {
+    final user = client.auth.currentUser?.id;
+    await _invoke({'action': 'resume_email', 'email_token': emailToken});
     try {
-      final result = await auth.withDeletionIdentity(
-        method: method.name,
-        secret: secret,
-        readAuthenticatorCode: readAuthenticatorCode,
-        perform: (proof) async {
-          final phrase = await readConfirmationPhrase();
-          if (phrase == null) return null;
-          return _invoke({
-            'action': 'confirm',
-            'email_token': emailToken,
-            'phrase': phrase,
-          }, proof: proof);
-        },
-      );
-      return result == null ? null : result['renewals_stopped'] == true;
-    } on ProviderOperationException {
+      final factors = (await client.auth.mfa.listFactors()).totp;
+      if (factors.isNotEmpty) {
+        final code = await readAuthenticatorCode();
+        if (code == null) return null;
+        if (client.auth.currentUser?.id != user) {
+          throw const AccountLifecycleUnavailableException(
+            'The signed-in account changed.',
+          );
+        }
+        await client.auth.mfa.challengeAndVerify(
+          factorId: factors.first.id,
+          code: code,
+        );
+      }
+    } on AuthException {
       throw const AccountLifecycleUnavailableException(
-        'Identity verification failed. Check your sign-in details and authenticator code, then try again.',
+        'Could not verify your authenticator. Check your code and try again.',
       );
     }
+    final phrase = await readConfirmationPhrase();
+    if (phrase == null) return null;
+    if (client.auth.currentUser?.id != user) {
+      throw const AccountLifecycleUnavailableException(
+        'The signed-in account changed.',
+      );
+    }
+    final result = await _invoke({
+      'action': 'confirm',
+      'email_token': emailToken,
+      'phrase': phrase,
+    });
+    return result['renewals_stopped'] == true;
   }
 
   @override
@@ -211,6 +238,8 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
           'This link expired or was already used. Request a new confirmation email.',
         'authenticator_required' =>
           'Verify your current authenticator code to continue.',
+        'fresh_sign_in_required' =>
+          'Sign out, then open the link and sign in again to continue.',
         _ => null,
       };
       if (message != null) throw AccountLifecycleUnavailableException(message);
