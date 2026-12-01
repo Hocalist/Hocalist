@@ -10,6 +10,7 @@ export const siteNav = [
 ];
 
 export const legalNav = [
+  { href: '/legal', label: 'Legal & Privacy' },
   { href: '/terms', label: 'Terms' },
   { href: '/privacy', label: 'Privacy' },
   { href: '/refund-cancellation', label: 'Refund & cancellation' },
@@ -270,12 +271,14 @@ export function PolicyPage({
   title,
   lead,
   sections,
-  updated = policyUpdated
+  updated = policyUpdated,
+  actions
 }: {
   title: string;
   lead: string;
   sections: Array<{ title: string; body: string[] }>;
   updated?: string;
+  actions?: React.ReactNode;
 }) {
   return (
     <PageShell>
@@ -284,6 +287,7 @@ export function PolicyPage({
           <p className="eyebrow">{updated}</p>
           <h1>{title}</h1>
           <p>{lead}</p>
+          {actions && <nav className="policy-toc" aria-label="Policy options">{actions}</nav>}
         </section>
         <section className="policy-layout">
           <aside className="policy-toc" aria-label={`${title} sections`}>

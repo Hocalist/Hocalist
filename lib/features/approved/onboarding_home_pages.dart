@@ -110,6 +110,7 @@ class ApprovedAccountCreationPage extends StatefulWidget {
     this.draft,
     this.onForgotPassword,
     this.onAccessibility,
+    this.onLegalPrivacy,
     super.key,
   });
 
@@ -142,6 +143,7 @@ class ApprovedAccountCreationPage extends StatefulWidget {
   final ApprovedAccountDraft? draft;
   final VoidCallback? onForgotPassword;
   final VoidCallback? onAccessibility;
+  final VoidCallback? onLegalPrivacy;
 
   @override
   State<ApprovedAccountCreationPage> createState() =>
@@ -881,6 +883,11 @@ class _ApprovedAccountCreationPageState
                       ),
                     ],
                     SizedBox(height: metrics.geometry(8)),
+                    if (widget.onLegalPrivacy != null)
+                      TextButton(
+                        onPressed: widget.onLegalPrivacy,
+                        child: const Text('Legal & Privacy'),
+                      ),
                     Wrap(
                       key: const ValueKey('approved-account-login-row'),
                       alignment: WrapAlignment.center,

@@ -2503,6 +2503,10 @@ button:hover,
   padding-top: 34px;
 }
 
+.policy-layout.legal-topic-list {
+  display: block;
+}
+
 .policy-card h2 {
   font-size: 24px;
   letter-spacing: 0;

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { blogPostPath, blogPosts } from './blog/posts';
 import { articleDates, blogTopicPath, groupBlogPosts } from './blog/topics';
+import policies from './legal/policies.json';
 
 const siteUrl = 'https://www.hocalist.com';
 
@@ -10,10 +11,7 @@ const publicRoutes = [
   '/pricing',
   '/safety',
   '/support',
-  '/download',
-  '/privacy',
-  '/terms',
-  '/refund-cancellation'
+  '/download'
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -21,6 +19,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...publicRoutes.map((route) => ({
       url: `${siteUrl}${route}`,
       lastModified: new Date('2026-07-09')
+    })),
+    { url: `${siteUrl}/legal` },
+    ...policies.map(({ path, version }) => ({
+      url: siteUrl + path,
+      lastModified: new Date(version)
     })),
     { url: `${siteUrl}/blog` },
     ...groupBlogPosts(blogPosts).map(({ slug }) => ({ url: siteUrl + blogTopicPath(slug) })),
