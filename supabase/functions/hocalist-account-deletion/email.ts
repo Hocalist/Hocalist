@@ -12,7 +12,8 @@ export type DeletionEmailConfig = {
   linkUrl: string;
   appScheme: 'com.hocalist.app' | 'com.hocalist.app.jonsdev';
   send: (message: DeletionEmail) => Promise<void>;
-  workerSecret: string;
+  workerSecret?: string;
+  authorizeWorker?: (api: Backend, secret: string) => Promise<boolean>;
 };
 
 function hex(bytes: Uint8Array) {

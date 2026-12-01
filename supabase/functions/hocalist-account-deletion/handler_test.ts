@@ -18,6 +18,36 @@ function check(value: boolean, description: string) {
   if (!value) throw new Error(description);
 }
 
+Deno.test('the hosted receipt worker must be authorized before claiming mail', async () => {
+  const workerSecret = 'test-only-worker-secret-for-receipts';
+  let claims = 0;
+  const api: Backend = {
+    account: sharedBillingAccount,
+    user: () => Promise.reject(new Error('unplanned user lookup')),
+    userEmail: () => undefined,
+    stripe: () => Promise.reject(new Error('unplanned Stripe call')),
+    rpc: (name) => {
+      check(name === 'deletion_email_claim', 'unexpected RPC');
+      claims++;
+      return Promise.resolve([]);
+    },
+  };
+  const handler = createDeletionHandler({
+    enabled: true, prices: {pro: '', elite: ''},
+    email: {
+      appScheme: 'com.hocalist.app', linkUrl: 'https://www.hocalist.com/confirm-account-deletion',
+      send: () => Promise.reject(new Error('unplanned email')),
+      authorizeWorker: (_api, secret) => Promise.resolve(secret === workerSecret),
+    },
+  }, () => api);
+  const deliver = (secret: string) => handler(new Request('https://example.test/deletion/deliver', {
+    method: 'POST', headers: {'x-hocalist-deletion-worker': secret},
+  }));
+  check((await deliver('invalid-worker-secret-with-valid-length')).status === 401 && claims === 0,
+    'unauthorized worker claimed mail');
+  check((await deliver(workerSecret)).status === 200 && claims === 1, 'authorized worker could not check mail');
+});
+
 function fixture({ providerFails = false, otherUser = false, emailRequired = false } = {}) {
   let stopped = false;
   let writes = 0;

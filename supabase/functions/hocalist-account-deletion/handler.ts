@@ -121,7 +121,10 @@ export function createDeletionHandler(
       const api = connect();
       if (email && new URL(request.url).pathname.endsWith('/deliver')) {
         const secret = request.headers.get('x-hocalist-deletion-worker') ?? '';
-        if (secret.length < 32 || await digest(secret) !== await digest(email.workerSecret)) {
+        const verified = secret.length >= 32 && secret.length <= 256 && (email.authorizeWorker
+          ? await email.authorizeWorker(api, secret)
+          : !!email.workerSecret && await digest(secret) === await digest(email.workerSecret));
+        if (!verified) {
           throw new BillingError('authentication_required', 401);
         }
         return json({sent: await deliverReceipts(api, email.send)});

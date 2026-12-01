@@ -1,6 +1,14 @@
--- Release step for the account-deletion email worker. Store the same worker
--- secret in Supabase Vault and in HOCALIST_DELETION_EMAIL_WORKER_SECRET.
+-- Release step for the account-deletion email worker. Its secret stays in Vault.
 BEGIN;
+CREATE OR REPLACE FUNCTION hocalist.deletion_email_authorize_worker(p_secret text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT EXISTS (SELECT 1 FROM vault.decrypted_secrets
+    WHERE name='hocalist_deletion_email_worker_secret'
+    AND length(p_secret) BETWEEN 32 AND 256
+    AND sha256(convert_to(decrypted_secret,'UTF8'))=sha256(convert_to(p_secret,'UTF8')));
+$$;
+REVOKE ALL ON FUNCTION hocalist.deletion_email_authorize_worker(text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION hocalist.deletion_email_authorize_worker(text) TO service_role;
 DO $$
 BEGIN
   IF to_regprocedure('cron.schedule(text,text,text)') IS NULL OR to_regnamespace('net') IS NULL
@@ -9,7 +17,8 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM vault.decrypted_secrets
     WHERE name='hocalist_deletion_email_worker_secret' AND length(decrypted_secret)>=32) THEN
-    RAISE EXCEPTION 'Deletion email worker secret is missing';
+    PERFORM vault.create_secret(gen_random_uuid()::text || gen_random_uuid()::text,
+      'hocalist_deletion_email_worker_secret', 'Hocalist deletion receipts worker');
   END IF;
   PERFORM cron.schedule('hocalist-deletion-receipt-email','*/5 * * * *',$job$
     SELECT net.http_post(
