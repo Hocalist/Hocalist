@@ -4,6 +4,7 @@ import 'package:hocalist/components/hocalist_loading_indicator.dart';
 import 'package:hocalist/theme/adaptive_palette.dart';
 import '../components/hocalist_reload_link.dart';
 import '../components/brand_home_link.dart';
+import '../components/marketplace_search_button.dart';
 import 'package:flutter/material.dart';
 import '../components/notification_indicator.dart';
 import '../components/hocalist_motion.dart';
@@ -355,6 +356,10 @@ class BuyerTopLevelHeader extends StatelessWidget {
               ?backButton,
               Expanded(child: Align(alignment: Alignment.centerLeft, child: logo)),
               SizedBox(width: metrics.geometry(8)),
+              MarketplaceSearchButton(
+                size: metrics.artSize(26),
+                color: HocalistPalette.text(context, BuyerUiTokens.text),
+              ),
               notification,
             ],
           ),

@@ -108,6 +108,7 @@ class ApprovedSellerLeadsPage extends StatefulWidget {
     this.discoveryOriginLoading = false,
     this.onSaveDiscoveryOrigin,
     this.onDiscoveryOriginSaved,
+    this.initialQuery = '',
   });
 
   final SellerOfferPlacePicker? onChooseSpecificLocation;
@@ -171,6 +172,7 @@ class ApprovedSellerLeadsPage extends StatefulWidget {
   )?
   onSaveDiscoveryOrigin;
   final ValueChanged<SellerDiscoveryOrigin>? onDiscoveryOriginSaved;
+  final String initialQuery;
 
   bool get usesRealLeads => leads != null;
 
@@ -287,6 +289,8 @@ class _ApprovedSellerLeadsPageState extends State<ApprovedSellerLeadsPage> {
   @override
   void initState() {
     super.initState();
+    _query = widget.initialQuery;
+    _searchController.text = _query;
     if (widget.usesRealLeads) _sort = 'Newest first';
     if (_pagedMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

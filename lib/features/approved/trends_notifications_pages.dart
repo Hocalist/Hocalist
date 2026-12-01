@@ -212,6 +212,7 @@ class ApprovedHocatrendsPage extends StatefulWidget {
     this.onSyncTrends,
     this.onSeeSellersForTopic,
     this.loadSellerPhotos,
+    this.initialQuery = '',
     super.key,
   });
 
@@ -233,6 +234,7 @@ class ApprovedHocatrendsPage extends StatefulWidget {
   /// Opens the real seller results for one topic id.
   final ValueChanged<String>? onSeeSellersForTopic;
   final Future<HocatrendsSellerResults> Function(String)? loadSellerPhotos;
+  final String initialQuery;
 
   @override
   State<ApprovedHocatrendsPage> createState() => _ApprovedHocatrendsPageState();
@@ -247,6 +249,8 @@ class _ApprovedHocatrendsPageState extends State<ApprovedHocatrendsPage>
   @override
   void initState() {
     super.initState();
+    _query = widget.initialQuery;
+    _searchController.text = _query;
     WidgetsBinding.instance.addObserver(this);
     _scheduleSync(WidgetsBinding.instance.lifecycleState);
   }

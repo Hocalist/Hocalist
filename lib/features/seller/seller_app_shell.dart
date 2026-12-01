@@ -3,6 +3,7 @@ import '../../domain/phase2/profiles.dart';
 import 'package:hocalist/theme/adaptive_palette.dart';
 import 'package:flutter/material.dart';
 import '../../components/brand_home_link.dart';
+import '../../components/marketplace_search_button.dart';
 import '../../components/notification_indicator.dart';
 
 import '../../theme/seller_ui_foundation.dart';
@@ -99,6 +100,10 @@ class SellerAppHeader extends StatelessWidget {
                           logo,
                           const Spacer(),
                           SizedBox(width: metrics.geometry(5)),
+                          MarketplaceSearchButton(
+                            size: metrics.artSize(26),
+                            color: HocalistPalette.text(context, SellerUiColors.ink),
+                          ),
                           notification,
                         ],
                       ),

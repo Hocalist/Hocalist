@@ -72,6 +72,7 @@ class HocalistSearchField extends StatelessWidget {
     required this.hintText,
     required this.onChanged,
     this.onClear,
+    this.onSubmitted,
     this.autofocus = false,
     super.key,
   });
@@ -81,6 +82,7 @@ class HocalistSearchField extends StatelessWidget {
   final String hintText;
   final ValueChanged<String> onChanged;
   final VoidCallback? onClear;
+  final ValueChanged<String>? onSubmitted;
   final bool autofocus;
 
   @override
@@ -95,6 +97,8 @@ class HocalistSearchField extends StatelessWidget {
       controller: controller,
       autofocus: autofocus,
       onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      textInputAction: onSubmitted == null ? null : TextInputAction.search,
       style: _controlTextStyle(
         context,
         metrics,

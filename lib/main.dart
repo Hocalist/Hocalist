@@ -32,6 +32,7 @@ import 'components/hocalist_motion.dart';
 import 'components/hocalist_section_tabs.dart';
 import 'components/hocalist_reload_link.dart';
 import 'components/brand_home_link.dart';
+import 'components/marketplace_search_button.dart';
 import 'components/pull_refresh.dart';
 import 'components/notification_indicator.dart';
 import 'components/notification_preference_edits.dart';
@@ -102,6 +103,7 @@ import 'data/phase2/discovery/discovery_backends.dart';
 import 'data/phase2/discovery/discovery_composition.dart';
 import 'features/discovery/buyer_public_profile_page.dart';
 import 'features/discovery/buyer_profile_visibility_editor.dart';
+import 'features/discovery/marketplace_search_sheet.dart';
 import 'data/phase2/maps/device_location.dart';
 import 'data/phase2/maps/places_composition.dart';
 import 'data/phase2/maps/places_repository.dart';
@@ -730,6 +732,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   int _sellerReputationGeneration = 0;
   bool _sellerProfileFromConversation = false;
   int _navigationEpoch = 0;
+  ({String? user, UserRole role, String query, int revision})? _marketplaceSearch;
   late final ReopenFlowCoordinator _reopenFlow;
   final _sellerLocationSettingsKey = GlobalKey();
   SellerDiscoveryOrigin? _discoveryOrigin;
@@ -3055,7 +3058,71 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   String? _sellerChatEntryOfferId;
   PageStorageBucket _chatViewStorage = PageStorageBucket();
 
-  void go(AppPage next, {String? focusChatOffer, bool reportAndBlock = false}) {
+  ({String? user, UserRole role, String query, int revision})?
+  get _currentMarketplaceSearch {
+    final search = _marketplaceSearch;
+    return search != null &&
+            search.role == role &&
+            search.user == widget.accountSession?.userId
+        ? search
+        : null;
+  }
+
+  Future<void> _openMarketplaceSearch() async {
+    final context = appNavigatorKey.currentContext;
+    if (context == null || !signedIn) return;
+    final seller = role == UserRole.seller;
+    final user = widget.accountSession?.userId;
+    final epoch = _navigationEpoch;
+    final repository = _marketplace;
+    bool isCurrent() => mounted &&
+        signedIn &&
+        widget.accountSession?.userId == user &&
+        _navigationEpoch == epoch &&
+        (role == UserRole.seller) == seller &&
+        identical(_marketplace, repository);
+
+    Future<List<String>> suggestions() async {
+      if (seller) {
+        if (repository.sellerLeads.isEmpty && !repository.sellerLeadsLoading) {
+          await repository.refreshSellerLeads();
+        }
+        if (!isCurrent()) return const [];
+        final now = DateTime.now();
+        return [
+          for (final lead in repository.sellerLeads)
+            if (lead.discoveryOpen != false &&
+                lead.acceptanceExpiresAt?.isAfter(now) != false)
+              lead.title,
+        ];
+      }
+      if (_hocatrends == null) await _refreshHocatrends(background: true);
+      if (!isCurrent()) return const [];
+      return [
+        for (final topic in _hocatrends?.items ?? const <HocatrendsTopic>[])
+          if (topic.hasVerifiedActivity) topic.label,
+      ];
+    }
+
+    final query = await showMarketplaceSearch(
+      context,
+      seller: seller,
+      suggestions: suggestions(),
+    );
+    if (query == null || !isCurrent()) return;
+    if (seller) _focusedSellerLead = null;
+    go(
+      seller ? AppPage.marketplace : AppPage.hocatrends,
+      marketplaceQuery: query,
+    );
+  }
+
+  void go(
+    AppPage next, {
+    String? focusChatOffer,
+    bool reportAndBlock = false,
+    String? marketplaceQuery,
+  }) {
     final destination = _upgradedDestination(next);
     if (destination == AppPage.buyerChat || destination == AppPage.sellerConversation) {
       _chatViewStorage = PageStorageBucket();
@@ -3063,6 +3130,16 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     }
     setState(() {
       _navigationEpoch += 1;
+      if (destination == AppPage.marketplace || destination == AppPage.hocatrends) {
+        _marketplaceSearch = marketplaceQuery == null
+            ? null
+            : (
+                user: widget.accountSession?.userId,
+                role: role,
+                query: marketplaceQuery,
+                revision: _navigationEpoch,
+              );
+      }
       if (destination == AppPage.createRequest &&
           page != AppPage.createRequest &&
           widget.accountSession != null) {
@@ -3086,7 +3163,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             ? _marketplace.activeConversationId
             : null;
       }
-      history.add(page);
+      if (marketplaceQuery == null || destination != page) history.add(page);
       page = destination;
     });
     _saveSession();
@@ -3122,6 +3199,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final destination = _upgradedDestination(next);
     setState(() {
       _navigationEpoch += 1;
+      if (destination == AppPage.marketplace || destination == AppPage.hocatrends) {
+        _marketplaceSearch = null;
+      }
       history.clear();
       page = destination;
     });
@@ -6403,8 +6483,11 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               child: BrandHomeScope(
               onHome: signedIn ? () => resetTo(role == UserRole.seller
                   ? AppPage.sellerDashboard : AppPage.buyerDashboard) : null,
-              child: AccountRoleSwitchScope(onSelect: widget.accountSession?.selectRole,
-                child: _hocalistTextScale(context, child, accessibilityPreferences)),
+              child: MarketplaceSearchScope(
+                onSearch: signedIn ? _openMarketplaceSearch : null,
+                child: AccountRoleSwitchScope(onSelect: widget.accountSession?.selectRole,
+                  child: _hocalistTextScale(context, child, accessibilityPreferences)),
+              ),
             )),
           ),
         );
@@ -6839,6 +6922,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           );
         }
         return ApprovedHocatrendsPage(
+          key: ValueKey(_currentMarketplaceSearch?.revision),
+          initialQuery: _currentMarketplaceSearch?.query ?? '',
           accent: accent,
           realMode: _realAccountMode,
           trends: _hocatrends,
@@ -8263,6 +8348,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           child: AnimatedBuilder(
             animation: _marketplace,
             builder: (context, _) => ApprovedSellerLeadsPage(
+              key: ValueKey(_currentMarketplaceSearch?.revision),
+              initialQuery: _currentMarketplaceSearch?.query ?? '',
               automaticTimezone: true,
               resolveBusinessPlace: _resolveBusinessPlace,
               readBusinessAddress: _offerBusinessAddress,
