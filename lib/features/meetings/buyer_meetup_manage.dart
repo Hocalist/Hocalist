@@ -4,7 +4,8 @@ import '../../components/hocalist_choice_sheet.dart';
 import '../../data/local_marketplace_repository.dart';
 import '../../data/phase2/meetings/meeting_adapter.dart';
 import '../../theme/buyer_ui_foundation.dart';
-import 'meeting_cancel_confirmation.dart' show sellerMeetupCancellationReasons;
+import 'meeting_cancel_confirmation.dart'
+    show meetupNoShowReason, sellerMeetupCancellationReasons;
 
 class BuyerMeetupManagePanel extends StatefulWidget {
   const BuyerMeetupManagePanel({
@@ -54,6 +55,7 @@ class _BuyerMeetupManagePanelState extends State<BuyerMeetupManagePanel> {
       if (reschedule) 'transportation': 'Transportation issue',
       if (!reschedule) 'cant_get_there': 'Can’t get there',
       if (!reschedule) 'no_longer_needed': 'No longer need it',
+      if (!reschedule) 'other_party_no_show': meetupNoShowReason,
       'other': 'Other',
     };
     Widget option(String label, VoidCallback? onPressed, {bool isPrimary = false, bool isDanger = false}) =>

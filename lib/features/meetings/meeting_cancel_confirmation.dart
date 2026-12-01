@@ -3,11 +3,14 @@ import '../../theme/buyer_ui_foundation.dart';
 import '../../theme/seller_ui_foundation.dart';
 import '../../components/hocalist_choice_sheet.dart';
 
+const meetupNoShowReason = "Other party didn't show up";
+
 const sellerMeetupCancellationReasons = [
   "I can't make the destination",
   "I can't make the time requested",
   'Buyer keeps changing proposal',
   'Unforeseen circumstances',
+  meetupNoShowReason,
 ];
 
 Future<bool> confirmMeetingCancellation(BuildContext context) async =>
