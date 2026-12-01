@@ -126,10 +126,14 @@ export function createDeletionHandler(
       }
       const user = await api.user(request);
       const body = await boundedBody(request);
+      if (email && body.action === 'cancel_active_meetups' && Object.keys(body).length === 1) {
+        return json(await api.rpc('deletion_cancel_active_meetups', {p_user: user}));
+      }
       if (email && body.action === 'send_email' && Object.keys(body).length === 1) {
         const token = newLinkToken();
         const result = object(await api.rpc('deletion_email_issue', {p_user: user, p_digest: await digest(token)}));
         if (result.error === 'rate_limited') throw new BillingError('rate_limited', 429);
+        if (result.error === 'active_meetups') throw new BillingError('active_meetups', 409);
         if (typeof result.email !== 'string') throw new BillingError(String(result.error), 403);
         const link = new URL(email.linkUrl);
         link.hash = token;
@@ -171,7 +175,9 @@ export function createDeletionHandler(
       const started = object(email ? await api.rpc('deletion_email_confirm', {
         p_user: user, p_digest: await digest(String(body.email_token)), p_session: proof.session, p_aal: proof.aal,
       }) : await api.rpc('account_deletion_verified', {p_user: user, p_key: uuid(body.request_key), p_request: null}));
-      if (typeof started.error === 'string') throw new BillingError(started.error, 403);
+      if (typeof started.error === 'string') {
+        throw new BillingError(started.error, started.error === 'active_meetups' ? 409 : 403);
+      }
       const key = uuid(email ? started.email_operation_key : body.request_key);
       delete started.email_operation_key;
       const requestId = uuid(started.request_id);

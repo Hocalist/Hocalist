@@ -48,6 +48,7 @@ abstract interface class AccountDeletionActions {
 abstract interface class EmailAccountDeletionActions
     implements AccountDeletionActions {
   Future<void> sendEmailLink();
+  Future<void> cancelActiveMeetups();
   Future<bool?> confirmWithEmail({
     required DeletionVerification method,
     required String secret,
@@ -100,6 +101,18 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
   @override
   Future<void> sendEmailLink() async {
     await _invoke(const {'action': 'send_email'});
+  }
+
+  @override
+  Future<void> cancelActiveMeetups() async {
+    try {
+      await _invoke(const {'action': 'cancel_active_meetups'});
+    } on AccountLifecycleUnavailableException catch (error) {
+      if (!error.outcomeUncertain) rethrow;
+      throw const AccountLifecycleUnavailableException(
+        'We couldn’t confirm the meetup cancellations. Try again to check your active meetups.',
+      );
+    }
   }
 
   @override
@@ -188,6 +201,8 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
       final details = error.details;
       final code = details is Map ? details['error'] : null;
       final message = switch (code) {
+        'active_meetups' =>
+          'Cancel all active meetups before continuing with account deletion.',
         'verified_email_required' =>
           'Verify your account email before requesting deletion. Data Support can help if you can’t access it.',
         'rate_limited' =>

@@ -167,6 +167,33 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
 
   String _money(int minor) => (minor / 100).toStringAsFixed(2);
 
+  Future<void> _cancelMeetups(EmailAccountDeletionActions actions) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Cancel all active meetups?'),
+        content: const Text(
+          'This cancels your active meetups for both you and the other participants. You’ll return here to continue the deletion process.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Keep meetups'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Cancel all meetups'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await _perform(() async {
+      await actions.cancelActiveMeetups();
+      if (mounted) setState(() => _review = actions.review());
+    });
+  }
+
   Future<String?> _verificationInput({required bool authenticator}) {
     return showDialog<String>(
       context: context,
@@ -233,6 +260,27 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                         'Pending payouts: USD ${_money(summary.payoutsMinor)}',
                       ),
                       Text('Active meetups: ${summary.activeMeetups}'),
+                      if (summary.activeMeetups > 0) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Cancel all active meetups before continuing with account deletion.',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        if (emailActions != null) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _cancelMeetups(emailActions),
+                            child: Text(
+                              _busy
+                                  ? 'Canceling meetups…'
+                                  : 'Cancel all active meetups',
+                            ),
+                          ),
+                        ],
+                      ],
+                      if (_error != null) Text(_error!),
                       const SizedBox(height: 16),
                       const Text(
                         'We check that subscription renewals stop. Pending payouts and balances are kept for settlement or review.',
@@ -246,7 +294,10 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                         label: emailActions != null && _emailToken == null
                             ? 'Continue to email verification'
                             : 'Continue to identity verification',
-                        onPressed: methods.isEmpty
+                        onPressed:
+                            _busy ||
+                                methods.isEmpty ||
+                                summary.activeMeetups > 0
                             ? null
                             : () => setState(() {
                                 _method = methods.first;
@@ -378,6 +429,7 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                         _secret.clear();
                         _error = null;
                         _verifying = false;
+                        _review = widget.actions.review();
                       }),
                 child: const Text('Back to review'),
               ),

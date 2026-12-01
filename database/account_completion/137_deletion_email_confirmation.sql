@@ -33,6 +33,9 @@ BEGIN
     OR EXISTS (SELECT 1 FROM hocalist.account_deletion_requests WHERE user_id=p_user AND erased_at IS NOT NULL) THEN
     RETURN jsonb_build_object('error','verification_required');
   END IF;
+  IF (hocalist.account_deletion_finances(p_user)->>'active_meetups')::bigint>0 THEN
+    RETURN jsonb_build_object('error','active_meetups');
+  END IF;
   SELECT email INTO recipient FROM auth.users WHERE id=p_user AND email_confirmed_at IS NOT NULL;
   IF coalesce(recipient,'')='' THEN RETURN jsonb_build_object('error','verified_email_required'); END IF;
   IF EXISTS (SELECT 1 FROM hocalist.deletion_email_links WHERE user_id=p_user AND issued_at>now()-interval '60 seconds') THEN
@@ -63,11 +66,34 @@ BEGIN
     WHERE d.user_id=p_user AND d.digest=p_digest AND d.expires_at>now()
     AND u.email_confirmed_at IS NOT NULL AND u.email=d.email FOR UPDATE OF d;
   IF NOT FOUND THEN RETURN jsonb_build_object('error','email_link_invalid'); END IF;
+  IF (hocalist.account_deletion_finances(p_user)->>'active_meetups')::bigint>0 THEN
+    RETURN jsonb_build_object('error','active_meetups');
+  END IF;
   DELETE FROM hocalist.deletion_email_links WHERE user_id=p_user;
   result := hocalist.account_deletion_verified(p_user,link.id::text,NULL);
   INSERT INTO hocalist.deletion_email_receipts(request_id,kind,email)
     VALUES((result->>'request_id')::uuid,'requested',link.email) ON CONFLICT DO NOTHING;
   RETURN result || jsonb_build_object('email_operation_key',link.id);
+END $$;
+
+CREATE OR REPLACE FUNCTION hocalist.deletion_cancel_active_meetups(p_user uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE item record;
+DECLARE cancelled integer:=0;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('hocalist:account_deletion:'||p_user::text,0));
+  PERFORM hocalist.account_deletion_finances(p_user);
+  PERFORM set_config('request.jwt.claim.sub',p_user::text,true);
+  FOR item IN SELECT m.id,m.revision FROM hocalist.meetings m
+    WHERE (m.buyer_user_id=p_user OR m.seller_user_id=p_user)
+    AND m.status IN ('accepted','reschedule_proposed') AND m.meeting_expires_at>now()
+    ORDER BY m.id FOR UPDATE OF m LOOP
+    -- Recheck after acquiring the row lock in case a purchase was confirmed concurrently.
+    CONTINUE WHEN EXISTS (SELECT 1 FROM hocalist.sale_confirmations WHERE meeting_id=item.id);
+    PERFORM hocalist.meeting_cancel(item.id,item.revision,'account-deletion-cancel:'||item.id::text||':'||item.revision::text);
+    cancelled:=cancelled+1;
+  END LOOP;
+  RETURN jsonb_build_object('cancelled',cancelled);
 END $$;
 
 CREATE FUNCTION hocalist.deletion_email_enqueue_completion()
@@ -107,9 +133,9 @@ $$;
 
 REVOKE ALL ON FUNCTION hocalist.deletion_email_issue(uuid,text),
   hocalist.deletion_email_confirm(uuid,text,uuid,text),hocalist.deletion_email_enqueue_completion(),
-  hocalist.deletion_email_claim(),hocalist.deletion_email_sent(uuid,text)
+  hocalist.deletion_email_claim(),hocalist.deletion_email_sent(uuid,text),hocalist.deletion_cancel_active_meetups(uuid)
   FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION hocalist.deletion_email_issue(uuid,text),
   hocalist.deletion_email_confirm(uuid,text,uuid,text),hocalist.deletion_email_claim(),
-  hocalist.deletion_email_sent(uuid,text) TO service_role;
+  hocalist.deletion_email_sent(uuid,text),hocalist.deletion_cancel_active_meetups(uuid) TO service_role;
 COMMIT;
