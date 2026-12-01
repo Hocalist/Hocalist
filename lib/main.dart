@@ -46,6 +46,7 @@ import 'features/account/profile_details_editor.dart';
 
 import 'package:flutter/material.dart';
 import 'features/account/analytics_consent_setting.dart';
+import 'features/account/legal_privacy.dart';
 import 'components/page_swipe_navigation.dart';
 import 'features/meetings/meeting_cancel_confirmation.dart';
 import 'features/chat/chat_meetup_proposal_notice.dart';
@@ -6347,6 +6348,17 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     }
   }
 
+  void _openLegalPrivacy() {
+    final context = appNavigatorKey.currentContext;
+    if (context == null) return;
+    unawaited(showLegalPrivacy(
+      context,
+      onAccountData: widget.accountSession == null
+          ? null
+          : () => go(AppPage.accountLifecycle),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -7815,6 +7827,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           onAccountLifecycle: widget.accountSession == null
               ? null
               : () => go(AppPage.accountLifecycle),
+          onLegalPrivacy: _openLegalPrivacy,
         );
       case AppPage.sellerSettings:
         return ApprovedSellerSettingsPage(
@@ -7839,6 +7852,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           onAccountLifecycle: widget.accountSession == null
               ? null
               : () => go(AppPage.accountLifecycle),
+          onLegalPrivacy: _openLegalPrivacy,
         );
       case AppPage.accountSecurity:
         final securitySession = widget.accountSession;

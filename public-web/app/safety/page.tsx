@@ -1,4 +1,5 @@
 import EditorialAccent from '../EditorialAccent';
+import Link from 'next/link';
 import { OfflineNotice, PageShell } from '../site-content';
 
 export const metadata = {
@@ -88,6 +89,9 @@ export default function SafetyPage() {
             </p>
           </div>
           <div className="safety-report-actions">
+            <Link className="button secondary" href="/legal/community-safety">
+              Community and moderation policy
+            </Link>
             <a className="button primary" href="mailto:safety@hocalist.com?subject=Hocalist%20safety%20report">
               Email safety report
             </a>

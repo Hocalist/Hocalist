@@ -11656,6 +11656,14 @@ class _BuyerSubpageBlock extends StatelessWidget {
                     )
                     .toList(),
                 if (children.any(
+                  (c) => c is _BuyerSubpageSection && c.title == 'Legal',
+                ))
+                  'Privacy': children
+                      .where(
+                        (c) => c is _BuyerSubpageSection && c.title == 'Legal',
+                      )
+                      .toList(),
+                if (children.any(
                   (c) =>
                       c is _BuyerSubpageSection && c.title == 'Private contact',
                 ))
@@ -11926,6 +11934,7 @@ class _BuyerAccountSettingsPage extends StatelessWidget {
     this.securityStatus,
     this.pendingEmailChange,
     this.onAccountLifecycle,
+    this.onLegalPrivacy,
     this.contactEditor,
   });
 
@@ -11941,6 +11950,7 @@ class _BuyerAccountSettingsPage extends StatelessWidget {
   final String? securityStatus;
   final String? pendingEmailChange;
   final VoidCallback? onAccountLifecycle;
+  final VoidCallback? onLegalPrivacy;
   final Widget? contactEditor;
 
   @override
@@ -11998,6 +12008,18 @@ class _BuyerAccountSettingsPage extends StatelessWidget {
             const AnalyticsConsentSetting(),
           ],
         ),
+        if (onLegalPrivacy != null)
+          _BuyerSubpageSection(
+            title: 'Legal',
+            children: [
+              _BuyerSubpageRow(
+                icon: Icons.policy_outlined,
+                title: 'Legal & Privacy',
+                body: 'Terms, policies, permissions, and account data.',
+                onTap: onLegalPrivacy,
+              ),
+            ],
+          ),
         if (onAccountLifecycle != null)
           _BuyerSubpageSection(
             title: 'Account Management',
@@ -12250,6 +12272,7 @@ class BuyerSettingsPage extends StatelessWidget {
     this.securityStatus,
     this.pendingEmailChange,
     this.onAccountLifecycle,
+    this.onLegalPrivacy,
     this.contactEditor,
     super.key,
   });
@@ -12272,6 +12295,7 @@ class BuyerSettingsPage extends StatelessWidget {
 
   /// Consent, export and deletion-request entry.
   final VoidCallback? onAccountLifecycle;
+  final VoidCallback? onLegalPrivacy;
   final Widget? contactEditor;
 
   @override
@@ -12288,6 +12312,7 @@ class BuyerSettingsPage extends StatelessWidget {
       securityStatus: securityStatus,
       pendingEmailChange: pendingEmailChange,
       onAccountLifecycle: onAccountLifecycle,
+      onLegalPrivacy: onLegalPrivacy,
       contactEditor: contactEditor,
     );
   }

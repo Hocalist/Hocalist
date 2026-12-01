@@ -31,6 +31,7 @@ import 'account_recovery_pages.dart';
 import 'push_service_scope.dart';
 import 'restricted_account_panel.dart';
 import 'hocalist_account_controller.dart';
+import 'legal_privacy.dart';
 
 typedef HocalistConnectionsInitializer =
     Future<HocalistAccountServices> Function(String publishableKey);
@@ -370,6 +371,7 @@ class _AccountAuthFormState extends State<_AccountAuthForm> {
             child: ApprovedAccountCreationPage(
               key: const ValueKey('real-account-form'),
               onAccessibility: () => Navigator.of(context).pushNamed('/accessibility'),
+              onLegalPrivacy: () => showLegalPrivacy(context),
               draft: _signupDraft,
               role: role,
               initialLoginMode: controller.returnToLogin,

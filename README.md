@@ -51,3 +51,9 @@ The profile APK is an optimized test build, not a Play Store release. Preserve t
 Use the existing Hocalist Android Firebase registration and its checked-in `android/app/google-services.json`. Analytics follows the app's optional consent setting. `buyer_request_submitted` is recorded after a new request saves; `seller_signup_completed` is recorded after first-time seller profile creation. Login, switching roles and editing an existing profile do not count as signup.
 
 Changing app source does not update an installed APK. Build and publish a new test APK, then update the existing website download metadata when releasing it. Backend migration files require a separate, reviewed application to the existing project; pushing source does not apply them automatically.
+
+## Legal & Privacy during releases
+
+Review each release for changes to data collection, retention, sharing, permissions, moderation, account deletion, recurring billing, fees, rewards, or marketplace rules. If the behavior or the commitments change, update the affected sections and versions in [the shared policy file](public-web/app/legal/policies.json), along with any relevant notice at signup, checkout, reporting, or the point of permission. Publish the matching website and app policy revisions with the feature release.
+
+Verify that the actual app behavior, provider configuration, and displayed policy agree before shipping. Review documents from the app and website, including the account-data links. Where an agreement needs renewed acceptance or a feature needs a fresh authorization, record the correct document or notice version with the user’s choice. Browsing the policy hub is not an acceptance action.
