@@ -7,7 +7,7 @@ import 'test_fonts.dart';
 
 void main() {
   setUpAll(loadHocalistTestFonts);
-  testWidgets('request logo never overlaps buyer mode across phone sizes', (
+  testWidgets('request header keeps the logo and bell without the relocated mode switch', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -47,11 +47,7 @@ void main() {
           reason:
               'Request logo keeps the same bounded slot as other buyer pages',
         );
-        expect(
-          tester.getRect(logo).deflate(0.01).overlaps(tester.getRect(mode)),
-          isFalse,
-          reason: '$width / $scale',
-        );
+        expect(mode, findsNothing);
         expect(
           tester.takeException(),
           isNull,

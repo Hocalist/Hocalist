@@ -783,13 +783,29 @@ class _ApprovedSellerStorePageState extends State<ApprovedSellerStorePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'My Store',
-                              style: sellerText(
-                                metrics,
-                                21,
-                                weight: FontWeight.w900,
-                              ),
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: metrics.spacing(8),
+                              runSpacing: metrics.spacing(4),
+                              children: [
+                                Text('My Store', style: sellerText(metrics, 21, weight: FontWeight.w900)),
+                                FutureBuilder<SellerEntitlementView?>(
+                                  future: _entitlement,
+                                  builder: (context, snapshot) {
+                                    final plan = snapshot.data?.effectivePlan;
+                                    if (plan == null) return const SizedBox.shrink();
+                                    return _StoreStatusBadge(
+                                      label: switch (plan) {
+                                        PlanCode.free => 'Free',
+                                        PlanCode.pro => 'Pro Seller',
+                                        PlanCode.elite => 'Elite Seller',
+                                      },
+                                      foreground: SellerUiColors.green,
+                                      background: SellerUiColors.greenSurface,
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
                             SizedBox(height: metrics.spacing(3)),
                             Text(
@@ -840,12 +856,7 @@ class _ApprovedSellerStorePageState extends State<ApprovedSellerStorePage> {
                   ],
                   SizedBox(height: metrics.spacing(12)),
                   _storeIdentity(),
-                  SizedBox(height: metrics.spacing(8)),
-                  SellerSecondaryButton(
-                    key: const Key('sellerStorePublicPreview'),
-                    label: 'Preview public store',
-                    onPressed: _showPublicStorePreview,
-                  ),
+
                   if (inventory.isNotEmpty) ...[
                     SizedBox(height: metrics.spacing(12)),
                     FutureBuilder<SellerEntitlementView?>(
@@ -1012,18 +1023,6 @@ class _StoreSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final metrics = ApprovedReplicaScope.of(context);
     final usage = entitlement?.storeListing;
-    final plan = switch (entitlement?.effectivePlan) {
-      PlanCode.free => 'Free',
-      PlanCode.pro => 'Pro Seller',
-      PlanCode.elite => 'Elite Seller',
-      null => null,
-    };
-    final hasPublished = activeCount > 0;
-    final (badgeLabel, badgeForeground, badgeBackground) = hasPublished
-        ? ('Store active', SellerUiColors.green, SellerUiColors.greenSurface)
-        : totalCount == 0
-        ? ('No listings yet', SellerUiColors.muted, SellerUiColors.lavender)
-        : ('Not published', SellerUiColors.amber, SellerUiColors.amberSurface);
     return HocalistEntrance(
       child: HocalistPressFeedback(
         child: Container(
@@ -1075,13 +1074,7 @@ class _StoreSummaryCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Flexible(
-                child: _StoreStatusBadge(
-                  label: plan ?? badgeLabel,
-                  foreground: badgeForeground,
-                  background: badgeBackground,
-                ),
-              ),
+
             ],
           ),
         ),

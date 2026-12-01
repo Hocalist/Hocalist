@@ -301,7 +301,7 @@ class BuyerTopLevelHeader extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final reflow = metrics.accessibilityReflow;
+
         final logo = BrandHomeLink(child: Semantics(
           image: true,
           label: 'Hocalist Reverse Marketplace',
@@ -320,41 +320,6 @@ class BuyerTopLevelHeader extends StatelessWidget {
               filterQuality: FilterQuality.high,
               excludeFromSemantics: true,
             ),
-          ),
-        ));
-        final mode = AccountRoleSwitch(role: HocalistRole.buyer, child: Container(
-          key: modeKey,
-          constraints: BoxConstraints(minHeight: metrics.geometry(38)),
-          padding: EdgeInsets.symmetric(
-            horizontal: metrics.geometry(10),
-            vertical: metrics.geometry(7),
-          ),
-          decoration: BoxDecoration(
-            color: HocalistPalette.surface(context, BuyerUiTokens.softSurface),
-            borderRadius: BorderRadius.circular(metrics.geometry(99)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              BuyerAssetIcon(
-                asset: 'assets/approved_onboarding_home/buyer-mode-check.png',
-                slotSize: metrics.artSize(BuyerIconTokens.control),
-              ),
-              SizedBox(width: metrics.geometry(6)),
-              Text(
-                'Buyer mode',
-                maxLines: 1,
-                softWrap: false,
-                style: BuyerTypography.style(
-                  context,
-                  metrics,
-                  BuyerTextRole.badgeStatus,
-                  color: BuyerUiTokens.action,
-                  weight: FontWeight.w800,
-                  height: 1.05,
-                ).copyWith(fontSize: metrics.fontSize(12)),
-              ),
-            ],
           ),
         ));
         final notification = Semantics(
@@ -382,23 +347,6 @@ class BuyerTopLevelHeader extends StatelessWidget {
           ),
         );
 
-        if (reflow) {
-          return Column(
-            key: headerKey,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(children: [
-                ?backButton,
-                Flexible(child: logo),
-                const Spacer(),
-                notification,
-              ]),
-              SizedBox(height: metrics.spacing(4)),
-              Align(alignment: Alignment.centerRight, child: mode),
-            ],
-          );
-        }
-
         return SizedBox(
           key: headerKey,
           height: metrics.artSize(54),
@@ -406,7 +354,6 @@ class BuyerTopLevelHeader extends StatelessWidget {
             children: [
               ?backButton,
               Expanded(child: Align(alignment: Alignment.centerLeft, child: logo)),
-              mode,
               SizedBox(width: metrics.geometry(8)),
               notification,
             ],
@@ -1606,4 +1553,46 @@ class BuyerProgressStrip extends StatelessWidget {
       ],
     );
   }
+}
+
+class BuyerModeSwitch extends StatelessWidget {
+  const BuyerModeSwitch({required this.metrics, super.key});
+  final ApprovedReplicaMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) => AccountRoleSwitch(role: HocalistRole.buyer, child: Container(
+          key: BuyerTopLevelHeader.modeKey,
+          constraints: BoxConstraints(minHeight: metrics.geometry(38)),
+          padding: EdgeInsets.symmetric(
+            horizontal: metrics.geometry(10),
+            vertical: metrics.geometry(7),
+          ),
+          decoration: BoxDecoration(
+            color: HocalistPalette.surface(context, BuyerUiTokens.softSurface),
+            borderRadius: BorderRadius.circular(metrics.geometry(99)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              BuyerAssetIcon(
+                asset: 'assets/approved_onboarding_home/buyer-mode-check.png',
+                slotSize: metrics.artSize(BuyerIconTokens.control),
+              ),
+              SizedBox(width: metrics.geometry(6)),
+              Text(
+                'Buyer mode',
+                maxLines: 1,
+                softWrap: false,
+                style: BuyerTypography.style(
+                  context,
+                  metrics,
+                  BuyerTextRole.badgeStatus,
+                  color: BuyerUiTokens.action,
+                  weight: FontWeight.w800,
+                  height: 1.05,
+                ).copyWith(fontSize: metrics.fontSize(12)),
+              ),
+            ],
+          ),
+        ));
 }

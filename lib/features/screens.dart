@@ -10716,13 +10716,11 @@ class SupportPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'More',
-          style: BuyerTypography.style(
-            context,
-            metrics,
-            BuyerTextRole.pageTitle,
-          ),
+        Row(
+          children: [
+            Expanded(child: Text('More', style: BuyerTypography.style(context, metrics, BuyerTextRole.pageTitle))),
+            BuyerModeSwitch(metrics: metrics),
+          ],
         ),
         SizedBox(height: metrics.spacing(10)),
         _BuyerMoreProfileCard(
@@ -13889,8 +13887,9 @@ class FormStepPage extends StatelessWidget {
 }
 
 class BuyerEditProfileMenu extends StatelessWidget {
-  const BuyerEditProfileMenu({super.key, required this.onDetails, required this.onVisibility});
+  const BuyerEditProfileMenu({super.key, required this.onDetails, required this.onVisibility, this.onVehicle, this.onTrustedMeetup, this.onLiveSharing});
   final VoidCallback onDetails, onVisibility;
+  final VoidCallback? onVehicle, onTrustedMeetup, onLiveSharing;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     const _BuyerMoreSectionLabel('PROFILE'),
@@ -13898,6 +13897,9 @@ class BuyerEditProfileMenu extends StatelessWidget {
     _BuyerMoreMenuGroup(items: [
       _BuyerMoreItem(icon: Icons.person_outline, title: 'Profile details', onTap: onDetails),
       _BuyerMoreItem(icon: Icons.visibility_outlined, title: 'Profile visibility', onTap: onVisibility),
+      if (onVehicle != null) _BuyerMoreItem(icon: Icons.directions_car_outlined, title: 'Vehicle details', onTap: onVehicle!),
+      if (onTrustedMeetup != null) _BuyerMoreItem(icon: Icons.health_and_safety_outlined, title: 'Trusted contacts', onTap: onTrustedMeetup!),
+      if (onLiveSharing != null) _BuyerMoreItem(icon: Icons.location_on_outlined, title: 'Live meetup sharing', onTap: onLiveSharing!),
     ]),
   ]);
 }

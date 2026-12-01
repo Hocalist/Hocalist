@@ -1,3 +1,4 @@
+import '../updates/android_update_notice.dart';
 import 'package:hocalist/components/hocalist_loading_indicator.dart';
 import 'package:hocalist/theme/adaptive_palette.dart';
 import 'dart:async';
@@ -1401,6 +1402,7 @@ class _ApprovedSellerNotificationsPageState
               ? 'Latest activity'
               : '${_label(_filter)} notifications',
           children: [
+            if (_filter == _SellerNotificationFilter.all) const AndroidUpdateInboxNotice(),
             Builder(
               builder: (context) {
                 final metrics = ApprovedReplicaScope.of(context);

@@ -78,13 +78,10 @@ class SellerAppHeader extends StatelessWidget {
             semanticLabel: 'Hocalist Reverse Marketplace',
           ),
         );
-        final mode = AccountRoleSwitch(role: HocalistRole.seller, child: _SellerModePill(metrics: metrics));
         final notification = _SellerNotificationButton(
           metrics: metrics,
           onNotifications: onNotifications,
         );
-        final stackHeader =
-            metrics.usesStackedLayout && constraints.maxWidth < 390;
         return ApprovedReplicaScope(
           metrics: metrics,
           child: Center(
@@ -97,20 +94,10 @@ class SellerAppHeader extends StatelessWidget {
                   horizontal: metrics.pageHorizontalPadding(14),
                   vertical: metrics.spacing(8),
                 ),
-                child: stackHeader
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(children: [logo, const Spacer(), notification]),
-                          SizedBox(height: metrics.spacing(4)),
-                          Align(alignment: Alignment.centerRight, child: mode),
-                        ],
-                      )
-                    : Row(
+                child: Row(
                         children: [
                           logo,
                           const Spacer(),
-                          mode,
                           SizedBox(width: metrics.geometry(5)),
                           notification,
                         ],
@@ -208,4 +195,15 @@ class _SellerModePill extends StatelessWidget {
       ),
     );
   }
+}
+
+class SellerModeSwitch extends StatelessWidget {
+  const SellerModeSwitch({required this.metrics, super.key});
+  final ApprovedReplicaMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) => AccountRoleSwitch(
+    role: HocalistRole.seller,
+    child: _SellerModePill(metrics: metrics),
+  );
 }
