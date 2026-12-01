@@ -6,6 +6,12 @@
     "lead": "What Hocalist collects, why we use it, who can see it, and how to manage your information.",
     "sections": [
       {
+        "title": "Who operates Hocalist",
+        "body": [
+          "Hocalist LLC operates the Hocalist app and website. For questions about personal information or to make a privacy request, email privacy@hocalist.com. For written notices, email support@hocalist.com for current mailing details."
+        ]
+      },
+      {
         "title": "Accounts and profiles",
         "body": [
           "We collect the information you give us to create and verify an account, such as your name, email address, phone number, profile photo, username, and buyer or seller role. If you use Google sign-in, we receive your Google identifier, email, and basic profile information to sign you in. Google sign-in does not give Hocalist access to your Google password, Gmail, Drive files, or contacts."
@@ -59,7 +65,7 @@
       {
         "title": "Hocalist’s role",
         "body": [
-          "Hocalist is a local marketplace that helps buyers post requests and sellers respond. Buyers and sellers decide whether to meet, inspect an item or service, and complete the purchase. Item payment, delivery, returns, and warranties are arranged directly between the parties. Hocalist’s seller charges and buyer rewards are separate from the payment for the item or service."
+          "Hocalist LLC operates the Hocalist app and website. Hocalist is a local marketplace that helps buyers post requests and sellers respond. Buyers and sellers decide whether to meet, inspect an item or service, and complete the purchase. Item payment, delivery, returns, and warranties are arranged directly between the parties. Hocalist’s seller charges and buyer rewards are separate from the payment for the item or service."
         ]
       },
       {
