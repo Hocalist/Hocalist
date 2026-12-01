@@ -239,4 +239,13 @@ BEGIN
   RETURN result;
 END $$;
 
+-- A signed-in account can learn only whether its own marketplace profile was erased.
+CREATE OR REPLACE FUNCTION hocalist.account_marketplace_profile_erased()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT EXISTS (SELECT 1 FROM hocalist.account_deletion_requests
+    WHERE user_id=auth.uid() AND erased_at IS NOT NULL);
+$$;
+REVOKE ALL ON FUNCTION hocalist.account_marketplace_profile_erased() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hocalist.account_marketplace_profile_erased() TO authenticated;
+
 COMMIT;

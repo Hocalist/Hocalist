@@ -35,11 +35,13 @@ void main() {
 
   HocalistAccountController buildController({
     Future<void> Function()? disablePush,
+    Future<bool> Function(String userId)? lookupProfileErasure,
   }) {
     return HocalistAccountController(
       auth: auth,
       accounts: accounts,
       disablePush: disablePush,
+      lookupProfileErasure: lookupProfileErasure,
       newIdempotencyKey: () => 'key-${++keyCounter}',
     );
   }
@@ -341,6 +343,23 @@ void main() {
       expect(profileFetches, 0);
     },
   );
+
+  test('only a verified erasure changes a disabled account to deleted', () async {
+    auth.signIn(signedInA);
+    accounts.membershipHandler = (_) =>
+        RepositorySuccess(membership(status: MembershipStatus.disabled));
+    var erased = false;
+    final controller = buildController(lookupProfileErasure: (userId) async {
+      expect(userId, signedInA.userId);
+      return erased;
+    });
+    addTearDown(controller.dispose);
+    await controller.start();
+    expect(controller.phase, AccountAccessPhase.membershipRestricted);
+    erased = true;
+    await controller.refresh();
+    expect(controller.phase, AccountAccessPhase.marketplaceProfileErased);
+  });
 
   test('pending membership stays pending and never reaches active', () async {
     auth.signIn(signedInA);

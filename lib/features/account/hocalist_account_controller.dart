@@ -40,6 +40,7 @@ enum AccountAccessPhase {
   onboarding,
   membershipPending,
   membershipRestricted,
+  marketplaceProfileErased,
   active,
   failed,
 
@@ -151,6 +152,7 @@ class HocalistAccountController extends ChangeNotifier {
     required AccountAuthGateway auth,
     required AccountRepository accounts,
     Future<void> Function()? disablePush,
+    Future<bool> Function(String userId)? lookupProfileErasure,
     String Function()? newIdempotencyKey,
     HocalistRole initialRole = HocalistRole.buyer,
   }) {
@@ -158,6 +160,7 @@ class HocalistAccountController extends ChangeNotifier {
       auth,
       accounts,
       disablePush,
+      lookupProfileErasure,
       newIdempotencyKey ?? _randomKey,
     );
     controller._selectedRole = initialRole;
@@ -168,10 +171,12 @@ class HocalistAccountController extends ChangeNotifier {
     this._auth,
     this._accounts,
     this._disablePush,
+    this._lookupProfileErasure,
     this._newIdempotencyKey,
   );
 
   final AccountAuthGateway _auth;
+  final Future<bool> Function(String userId)? _lookupProfileErasure;
   final AccountRepository _accounts;
   final Future<void> Function()? _disablePush;
   final String Function() _newIdempotencyKey;
@@ -473,7 +478,19 @@ class HocalistAccountController extends ChangeNotifier {
     if (membership.status != MembershipStatus.active) {
       _profile = null;
       _contact = null;
-      _phase = AccountAccessPhase.membershipRestricted;
+      var erased = false;
+      final lookup = _lookupProfileErasure;
+      if (membership.status == MembershipStatus.disabled && lookup != null) {
+        try {
+          erased = await lookup(userId);
+        } catch (_) {
+          // Access stays restricted when the deletion status cannot be verified.
+        }
+        if (!_isCurrent(token, generation, userId)) return;
+      }
+      _phase = erased
+          ? AccountAccessPhase.marketplaceProfileErased
+          : AccountAccessPhase.membershipRestricted;
       _finishLoad();
       return;
     }

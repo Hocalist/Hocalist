@@ -30,6 +30,7 @@ import '../../theme/seller_ui_foundation.dart' show SellerUiColors, sellerText;
 import '../approved/approved_replica_metrics.dart';
 import '../approved/onboarding_home_pages.dart';
 import '../seller/approved_seller_tutorial_page.dart';
+import '../support/support_email.dart';
 import 'account_auth_gateway.dart';
 import 'account_recovery_pages.dart';
 import 'deletion_review_sheet.dart' show deletionEmailToken;
@@ -152,6 +153,18 @@ class _HocalistRealProviderBootstrapState
           auth: services.accountAuth,
           accounts: services.accounts,
           disablePush: services.disablePush,
+          lookupProfileErasure:
+              const bool.fromEnvironment('HOCALIST_VERIFIED_DELETION') &&
+                  services is HocalistProviderConnections
+              ? (userId) async {
+                  final client = services.client;
+                  if (client.auth.currentUser?.id != userId) return false;
+                  final result = await client.schema('hocalist').rpc<bool>(
+                    'account_marketplace_profile_erased',
+                  );
+                  return client.auth.currentUser?.id == userId && result;
+                }
+              : null,
           initialRole: _restoredRole,
         );
         if (!_started) {
@@ -281,6 +294,18 @@ class HocalistRealAccountGate extends StatelessWidget {
                 key: const ValueKey('real-account-membership-restricted'),
                 controller: controller,
                 backend: trustBackend,
+              ),
+            );
+          case AccountAccessPhase.marketplaceProfileErased:
+            return _wrap(
+              _AccountGatePage(
+                key: const ValueKey('real-account-deleted'),
+                title: 'Account deleted',
+                body: 'Your Hocalist marketplace profile was deleted. You can no longer access the marketplace with this account.',
+                primaryLabel: 'Log out',
+                onPrimary: controller.logout,
+                secondaryLabel: 'Contact support',
+                onSecondary: () => showSupportEmail(context),
               ),
             );
           case AccountAccessPhase.active:
