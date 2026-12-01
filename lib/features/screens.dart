@@ -11656,6 +11656,14 @@ class _BuyerSubpageBlock extends StatelessWidget {
                     )
                     .toList(),
                 if (children.any(
+                  (c) => c is _BuyerSubpageSection && c.title == 'Legal',
+                ))
+                  'Privacy': children
+                      .where(
+                        (c) => c is _BuyerSubpageSection && c.title == 'Legal',
+                      )
+                      .toList(),
+                if (children.any(
                   (c) =>
                       c is _BuyerSubpageSection && c.title == 'Private contact',
                 ))
