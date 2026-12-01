@@ -79,13 +79,14 @@ void main(){
      await tester.ensureVisible(find.text('Cancel meetup'));
      await tester.tap(find.text('Cancel meetup'));
      await tester.pumpAndSettle();
-     final reason = find.text(seller ? 'Unforeseen circumstances' : 'Schedule changed');
+     expect(find.text(seller ? 'Unforeseen circumstances' : 'Schedule changed'), findsOneWidget);
+     final reason = find.text("Other party didn't show up");
      await tester.ensureVisible(reason);
      await tester.tap(reason);
      await tester.pumpAndSettle();
      await tester.ensureVisible(find.text('Continue'));
      await tester.tap(find.text('Continue'));
-     expect(cancellationReason, seller ? 'Unforeseen circumstances' : 'schedule_changed');
+     expect(cancellationReason, seller ? "Other party didn't show up" : 'other_party_no_show');
    });
  }
 
