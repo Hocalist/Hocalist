@@ -9,8 +9,8 @@ const testKey = '00000000-0000-4000-8000-000000000004';
 const originalSession = '00000000-0000-4000-8000-000000000005';
 const newSession = '00000000-0000-4000-8000-000000000006';
 const time = 1780000000;
-const jwt = (session_id: string, timestamp: number) =>
-  'aaa.' + btoa(JSON.stringify({sub: user, session_id, amr: [{method: 'password', timestamp}]}))
+const jwt = (session_id: string, timestamp: number, method = 'password') =>
+  'aaa.' + btoa(JSON.stringify({sub: user, session_id, amr: [{method, timestamp}]}))
     .replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_') + '.aaa';
 
 function check(value: boolean, description: string) {
@@ -90,6 +90,16 @@ Deno.test('confirmation rejects missing, stale, wrong-user and same-session proo
     const test = fixture({otherUser});
     const response = await test.call({action: 'confirm', request_key: testKey}, proof);
     check(response.status === 403 && test.began() === 0 && test.writes() === 0, 'unverified confirmation applied');
+  }
+});
+
+Deno.test('fresh OAuth and text-code assertions pass the server identity gate', async () => {
+  for (const method of ['oauth', 'otp']) {
+    const test = fixture();
+    const response = await test.call(
+      {action: 'confirm', request_key: testKey}, jwt(newSession, time, method),
+    );
+    check(response.ok && test.writes() === 1, 'fresh provider assertion was rejected');
   }
 });
 

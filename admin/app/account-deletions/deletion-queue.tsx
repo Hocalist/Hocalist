@@ -6,6 +6,7 @@ import { adminRpc } from "../lib/admin-client";
 
 const labels = {
   blocked: "On hold", ready: "Ready for review", approved: "Approved for erasure", cancelled: "Canceled",
+  manual_review: "Manual erasure review", erased: "Profile erased",
 } as const;
 const holdLabels: Record<string, string> = {
   renewals_pending: "Renewals not yet verified",
@@ -19,7 +20,7 @@ const holdLabels: Record<string, string> = {
 };
 type Row = {
   id: string; user_id: string; revision: number; requested_at: string;
-  renewals_stopped_at: string | null; approved_at: string | null;
+  renewals_stopped_at: string | null; approved_at: string | null; erased_at: string | null;
   state: keyof typeof labels; holds: {kind: string}[];
 };
 type Page = {rows: Row[]; next_cursor: string | null};
@@ -77,14 +78,17 @@ export function DeletionQueue() {
     setSaving(true);
     setNotice("");
     try {
-      const result = await adminRpc("admin_deletion_approve", {
+      const erase = approval.state === "approved";
+      const result = await adminRpc(erase ? "admin_deletion_erase_profile" : "admin_deletion_approve", {
         p_request: approval.id, p_expected_revision: approval.revision,
       });
       const response = result.ok ? (result.data as {result?: string} | null)?.result : null;
-      if (response === "approved") setNotice("Approval recorded. Erasure is still pending.");
+      if (response === "erased") setNotice("Marketplace profile erased. Necessary billing records were retained.");
+      else if (response === "approved") setNotice("Approval recorded. Erasure is still pending.");
+      else if (response === "manual_review") setNotice("This account has records that need a manual erasure review.");
       else if (response === "blocked") setNotice("The request has a new hold. Review it before continuing.");
       else if (response === "cancelled" || response === "stale") setNotice("This request changed. Review its current status.");
-      else setNotice("Approval could not be confirmed. Refresh the queue to check the request.");
+      else setNotice("The action could not be confirmed. Refresh the queue to check the request.");
       setApproval(null);
       setChecked(false);
       await load();
@@ -117,17 +121,24 @@ export function DeletionQueue() {
         )}</ul> : "None"}</td>
         <td>{row.state === "ready" && <button type="button" disabled={loading || saving || !!approval}
           onClick={() => { setApproval(row); setChecked(false); }}>Review approval</button>}
-          {row.state === "approved" && row.approved_at && date(row.approved_at)}</td>
+          {row.state === "approved" && <button type="button" disabled={loading || saving || !!approval}
+            onClick={() => { setApproval(row); setChecked(false); }}>Review profile erasure</button>}
+          {row.state === "erased" && row.erased_at && date(row.erased_at)}
+          {row.state === "manual_review" && "Additional marketplace records need review"}</td>
       </tr>)}</tbody>
     </table></div>}
     {approval && <section className="ledger-detail" aria-labelledby="approve-deletion">
-      <h3 id="approve-deletion">Approve for erasure</h3>
-      <p>Account {approval.user_id}. Approval records a handoff for erasure.</p>
+      <h3 id="approve-deletion">{approval.state === "approved" ? "Erase marketplace profile" : "Approve for erasure"}</h3>
+      <p>Account {approval.user_id}. {approval.state === "approved"
+        ? "This permanently removes the marketplace profile and private profile details and closes marketplace access. Required payout and billing records are kept."
+        : "Approval records a handoff for erasure."}</p>
       <label><input type="checkbox" disabled={saving} checked={checked} onChange={event => setChecked(event.target.checked)} />
-        I reviewed this account and its current holds.
+        {approval.state === "approved"
+          ? "I confirm permanent removal of this marketplace profile."
+          : "I reviewed this account and its current holds."}
       </label>
       <p><button type="button" className="primary" disabled={!checked || saving} onClick={() => void approve()}>
-        {saving ? "Recording approval…" : "Approve for erasure"}
+        {saving ? "Saving…" : approval.state === "approved" ? "Permanently erase profile" : "Approve for erasure"}
       </button>{" "}<button type="button" disabled={saving} onClick={() => setApproval(null)}>Back</button></p>
     </section>}
     {!!page?.next_cursor && <button type="button" disabled={loading || saving || !!approval}

@@ -35,6 +35,7 @@ export const ADMIN_RPC_ALLOWLIST = new Set([
   "admin_withdrawal_queue",
   "admin_deletion_queue",
   "admin_deletion_approve",
+  "admin_deletion_erase_profile",
   "admin_credit_summary",
   "admin_reward_summary",
   "admin_credit_detail",
