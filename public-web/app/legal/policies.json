@@ -233,7 +233,7 @@
       {
         "title": "In the app",
         "body": [
-          "Open More, then Account Settings, then Account data & deletion. Sign in and verify your identity if prompted. From there you can review available account records, request an export, or submit an account deletion request. A deletion request goes through review before account data is deleted."
+          "Open More, then Account Settings, then Account data & deletion. You can review available account records or request an export. When verified deletion is available, review your account details first, then verify your identity and confirm the deletion request. Hocalist reviews the request before deleting account data."
         ]
       },
       {
@@ -245,7 +245,7 @@
       {
         "title": "What happens after a request",
         "body": [
-          "We may need to verify that you control the account. Check active subscriptions and pending billing or reward activity before requesting closure. We may retain information necessary for obligations such as billing, fraud prevention, legal requirements, and disputes. Uninstalling the app or disconnecting Google sign-in alone leaves your Hocalist account in place."
+          "For a verified deletion request, Hocalist checks that future subscription renewals have stopped. Deleting your account does not automatically refund previous subscription payments or fees. Billing Support can help with billing errors, unauthorized charges, or refunds required by law. Pending payouts and balances remain available for settlement or review. We may retain information needed for billing, fraud prevention, legal obligations, or disputes. Uninstalling the app or disconnecting Google sign-in alone leaves your Hocalist account in place."
         ]
       }
     ],

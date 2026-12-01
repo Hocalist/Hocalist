@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hocalist/data/phase2/accounts/account_lifecycle_backend.dart';
+import 'package:hocalist/data/phase2/accounts/verified_account_deletion.dart';
 import 'package:hocalist/data/phase2/accounts/profile_categories_backend.dart';
 import 'package:hocalist/data/phase2/trust/trust_backend.dart';
 import 'package:hocalist/domain/phase2/account_completion.dart';
@@ -19,6 +20,39 @@ import 'package:hocalist/features/account/seller_category_editor.dart';
 import 'package:hocalist/theme/buyer_ui_foundation.dart';
 
 import 'account_test_fakes.dart';
+
+class _DeletionActions implements AccountDeletionActions {
+  _DeletionActions(this.backend);
+
+  final FakeLifecycleBackend backend;
+  final passwords = <String>[];
+
+  @override
+  List<DeletionVerification> get methods => [DeletionVerification.password];
+
+  @override
+  Future<AccountDeletionReview> review() async => const AccountDeletionReview(
+    subscriptionLabels: ['Pro trial'],
+    creditsMinor: 120,
+    rewardsMinor: 0,
+    payoutsMinor: 2000,
+    activeMeetups: 0,
+  );
+
+  @override
+  Future<void> sendPhoneCode() async {}
+
+  @override
+  Future<bool> confirm({
+    required String operationKey,
+    required DeletionVerification method,
+    required String secret,
+  }) async {
+    passwords.add(secret);
+    await backend.requestDeletion(operationKey: operationKey);
+    return true;
+  }
+}
 
 SellerCategoryOption option(
   String id,
@@ -424,13 +458,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final backend = FakeLifecycleBackend();
-    final passwords = <String>[];
+    final deletion = _DeletionActions(backend);
     await tester.pumpWidget(
       MaterialApp(
         home: AccountLifecyclePage(
           backend: backend,
-          email: 'a@example.invalid',
-          reauthenticate: (password) async => passwords.add(password),
+          deletionActions: deletion,
+          isSessionCurrent: () => true,
           onBack: () {},
           newOperationKey: () => 'key',
         ),
@@ -446,18 +480,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.exportRequests, 1);
 
-    await tester.enterText(
-      find.byKey(const ValueKey('lifecycle-delete-password')),
-      'old-password',
-    );
-    await tester.pump();
     await tester.ensureVisible(
       find.byKey(const ValueKey('lifecycle-delete-request')),
     );
     await tester.tap(find.byKey(const ValueKey('lifecycle-delete-request')));
     await tester.pumpAndSettle();
+    expect(find.text('Pending payouts: USD 20.00'), findsOneWidget);
+    expect(backend.deletionRequests, 0);
+    await tester.tap(find.text('Continue to identity verification'));
+    await tester.pumpAndSettle();
+    final confirm = find.byKey(const ValueKey('lifecycle-delete-confirm'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.enterText(
+      find.byKey(const ValueKey('lifecycle-delete-password')),
+      'old-password',
+    );
+    await tester.pump();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
 
-    expect(passwords, ['old-password']);
+    expect(deletion.passwords, ['old-password']);
     expect(backend.deletionRequests, 1);
     expect(
       find.byKey(const ValueKey('lifecycle-deletion-status')),
@@ -507,7 +549,7 @@ void main() {
         MaterialApp(
           home: AccountLifecyclePage(
             backend: backend,
-            reauthenticate: (_) async => sessionCurrent = false,
+            deletionActions: _DeletionActions(backend),
             isSessionCurrent: () => sessionCurrent,
             onBack: () {},
           ),
@@ -515,12 +557,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const ValueKey('lifecycle-delete-request')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue to identity verification'));
+      await tester.pumpAndSettle();
+      sessionCurrent = false;
       await tester.enterText(
         find.byKey(const ValueKey('lifecycle-delete-password')),
         'old-password',
       );
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('lifecycle-delete-request')));
+      await tester.tap(find.byKey(const ValueKey('lifecycle-delete-confirm')));
       await tester.pumpAndSettle();
 
       expect(backend.deletionRequests, 0);

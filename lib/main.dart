@@ -62,6 +62,7 @@ import 'data/phase2/support/support_adapter.dart';
 import 'data/phase2/support/support_composition.dart';
 import 'features/support/support_cases_page.dart';
 import 'features/support/support_email.dart';
+import 'data/phase2/accounts/verified_account_deletion.dart';
 import 'features/support/chat_report_reasons.dart';
 import 'data/phase2/outcomes/sale_composition.dart';
 import 'features/meetings/sale_confirmation_panel.dart';
@@ -7873,8 +7874,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return AccountLifecyclePage(
           seller: role == UserRole.seller,
           backend: createConfiguredAccountLifecycleBackend(),
-          email: lifecycleSession?.email,
-          reauthenticate: lifecycleSession?.reauthenticate,
+          deletionActions: createConfiguredAccountDeletionActions(),
           isSessionCurrent: lifecycleSession == null || lifecycleUserId == null
               ? null
               : () => lifecycleSession.userId == lifecycleUserId,

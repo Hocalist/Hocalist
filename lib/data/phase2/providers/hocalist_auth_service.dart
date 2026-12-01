@@ -236,6 +236,89 @@ class HocalistAuthService {
     );
   }
 
+  bool get supportsDeletionGoogle =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      !_usbQa &&
+      client.auth.currentUser?.identities?.any(
+            (identity) => identity.provider == 'google',
+          ) ==
+          true;
+
+  bool get supportsDeletionPhone {
+    final user = client.auth.currentUser;
+    return user?.phoneConfirmedAt != null && (user?.phone?.isNotEmpty ?? false);
+  }
+
+  bool get supportsDeletionPassword =>
+      client.auth.currentUser?.email?.isNotEmpty ?? false;
+
+  Future<void> sendDeletionPhoneCode() => _run(() async {
+    final phone = client.auth.currentUser?.phone;
+    if (!supportsDeletionPhone || phone == null) {
+      throw const ProviderOperationException('reauthentication_unavailable');
+    }
+    await client.auth.signInWithOtp(phone: phone, shouldCreateUser: false);
+  });
+
+  Future<T> withDeletionIdentity<T>({
+    required String method,
+    required String secret,
+    required Future<T> Function(String freshToken) perform,
+  }) async {
+    final user = client.auth.currentUser;
+    final key = publishableKey;
+    if (key == null || key.isEmpty || user == null) {
+      throw const ProviderOperationException('reauthentication_unavailable');
+    }
+    final verifier = _buildVerificationClient(key);
+    try {
+      final verification = await _run(() async {
+        if (method == 'google' && supportsDeletionGoogle) {
+          final credential = await _googleSignIn
+              .invokeMapMethod<String, String>('requestIdToken');
+          final idToken = credential?['idToken'];
+          final nonce = credential?['nonce'];
+          if (idToken != null && nonce != null) {
+            return verifier.auth.signInWithIdToken(
+              provider: OAuthProvider.google,
+              idToken: idToken,
+              nonce: nonce,
+            );
+          }
+        }
+        if (method == 'password' && supportsDeletionPassword) {
+          return verifier.auth.signInWithPassword(
+            email: user.email!,
+            password: secret,
+          );
+        }
+        if (method == 'phone' && supportsDeletionPhone && user.phone != null) {
+          return verifier.auth.verifyOTP(
+            phone: user.phone!,
+            token: secret,
+            type: OtpType.sms,
+          );
+        }
+        throw const ProviderOperationException('reauthentication_failed');
+      });
+      final token = verification.session?.accessToken;
+      if (token == null ||
+          verification.user?.id != user.id ||
+          client.auth.currentUser?.id != user.id) {
+        throw const ProviderOperationException('reauthentication_failed');
+      }
+      return await perform(token);
+    } finally {
+      try {
+        await verifier.auth.signOut(scope: SignOutScope.local);
+      } catch (_) {
+        // This throwaway session is never stored or used as the app session.
+      }
+      await verifier.dispose();
+    }
+  }
+
   void _phone(String phone) {
     if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
       throw const ProviderOperationException('international_phone_required');

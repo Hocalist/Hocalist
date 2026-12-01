@@ -22,6 +22,9 @@ verify_jwt = false
 [functions.hocalist-stripe-native-billing]
 verify_jwt = false
 
+[functions.hocalist-account-deletion]
+verify_jwt = false
+
 [functions.hocalist-stripe-live-webhook]
 verify_jwt = false
 

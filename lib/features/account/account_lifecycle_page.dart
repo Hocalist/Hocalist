@@ -6,6 +6,7 @@
 /// Scope is Hocalist account records; provider sign-in identity removal is
 /// handled separately by the account lifecycle service.
 library;
+
 import '../../components/pull_refresh.dart';
 
 import 'package:hocalist/theme/adaptive_palette.dart';
@@ -19,15 +20,18 @@ import '../../components/hocalist_section_intro.dart';
 import '../../data/phase2/accounts/account_lifecycle_backend.dart';
 import '../../theme/buyer_ui_foundation.dart';
 import '../approved/approved_replica_metrics.dart';
-import 'hocalist_account_controller.dart';
+import '../../data/phase2/accounts/verified_account_deletion.dart';
+import '../../data/phase2/providers/provider_runtime.dart'
+    show providerRequestId;
+import '../support/support_email.dart';
+import 'deletion_review_sheet.dart';
 
 class AccountLifecyclePage extends StatefulWidget {
   const AccountLifecyclePage({
     required this.onBack,
     this.seller = false,
     this.backend,
-    this.email,
-    this.reauthenticate,
+    this.deletionActions,
     this.isSessionCurrent,
     this.newOperationKey,
     super.key,
@@ -38,15 +42,8 @@ class AccountLifecyclePage extends StatefulWidget {
 
   /// Null keeps the honest unavailable state.
   final AccountLifecycleBackend? backend;
-  final String? email;
+  final AccountDeletionActions? deletionActions;
 
-  /// Confirms the account password before a deletion request is recorded.
-  /// Null disables the request action instead of recording an unconfirmed
-  /// request.
-  final Future<void> Function(String password)? reauthenticate;
-
-  /// Re-checked after password confirmation so a cleared or replaced session
-  /// cannot record a deletion request. Null keeps the confirmation-only guard.
   final bool Function()? isSessionCurrent;
 
   /// Test seam for stable operation keys.
@@ -57,7 +54,6 @@ class AccountLifecyclePage extends StatefulWidget {
 }
 
 class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
-  final _deletePassword = TextEditingController();
   AccountLifecycleStatusView? _status;
   AccountExportDocument? _document;
   bool _busy = false;
@@ -81,7 +77,6 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
   @override
   void dispose() {
     _generation++;
-    _deletePassword.dispose();
     super.dispose();
   }
 
@@ -137,7 +132,8 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
       setState(() {
         _consentDocument = null;
         _consentKey = null;
-        _error = 'The consent version changed. Please review the current version.';
+        _error =
+            'The consent version changed. Please review the current version.';
       });
     } on AccountLifecycleUnavailableException catch (failure) {
       if (!mounted) return;
@@ -201,60 +197,24 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
   }
 
   Future<void> _requestDeletion() async {
-    final backend = widget.backend;
-    final reauthenticate = widget.reauthenticate;
-    if (backend == null || reauthenticate == null || _busy) return;
-    _deletionKey ??= _newKey();
+    final actions = widget.deletionActions;
+    final isCurrent = widget.isSessionCurrent;
+    if (actions == null || isCurrent == null || !isCurrent() || _busy) return;
+    _deletionKey ??= widget.newOperationKey?.call() ?? providerRequestId();
+    final stopped = await showDeletionReview(
+      context,
+      actions: actions,
+      operationKey: _deletionKey!,
+      sessionCurrent: isCurrent,
+    );
+    if (!mounted || stopped == null) return;
     setState(() {
-      _busy = true;
-      _deleteError = null;
-      _message = null;
+      if (stopped) _deletionKey = null;
+      _message = stopped
+          ? 'Deletion request recorded. Future renewals are stopped.'
+          : 'Deletion is on hold while we verify that renewals have stopped.';
     });
-    try {
-      await reauthenticate(_deletePassword.text);
-    } on AccountActionException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _deleteError = error.message;
-      });
-      return;
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _deleteError = 'Password confirmation failed. Check it and try again.';
-      });
-      return;
-    }
-    final sessionCheck = widget.isSessionCurrent;
-    if (sessionCheck != null && !sessionCheck()) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _deleteError =
-            'The signed-in account changed. Sign in again to continue.';
-      });
-      return;
-    }
-    try {
-      await backend.requestDeletion(operationKey: _deletionKey!);
-      if (!mounted) return;
-      _deletePassword.clear();
-      setState(() {
-        _deletionKey = null;
-        _message = 'Deletion request recorded.';
-      });
-      await _load();
-    } on AccountLifecycleUnavailableException catch (failure) {
-      if (!mounted) return;
-      setState(() {
-        _deleteError = failure.message;
-        if (!failure.outcomeUncertain) _deletionKey = null;
-      });
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await _load();
   }
 
   Future<void> _cancelDeletion(AccountDeletionView deletion) async {
@@ -272,15 +232,16 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
         operationKey: _newKey(),
       );
       if (!mounted) return;
-      setState(() => _message = 'Deletion request cancelled.');
+      setState(
+        () => _message =
+            'Deletion request canceled. Check Plans & credits for your renewal status.',
+      );
       await _load();
     } on AccountLifecycleConflictException {
       if (!mounted) return;
       await _load();
       if (!mounted) return;
-      setState(
-        () => _deleteError = 'The request changed. Please try again.',
-      );
+      setState(() => _deleteError = 'The request changed. Please try again.');
     } on AccountLifecycleUnavailableException catch (failure) {
       if (!mounted) return;
       setState(() => _deleteError = failure.message);
@@ -290,7 +251,10 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
   }
 
   @override
-  Widget build(BuildContext context) => PullRefreshAction(onRefresh: _busy ? null : _load, child: _buildContent(context));
+  Widget build(BuildContext context) => PullRefreshAction(
+    onRefresh: _busy ? null : _load,
+    child: _buildContent(context),
+  );
 
   Widget _buildContent(BuildContext context) {
     final backend = widget.backend;
@@ -348,6 +312,11 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
   List<Widget> _sections(BuildContext context) {
     final status = _status;
     if (status == null) return const <Widget>[];
+    final renewalPending =
+        status.openDeletion?.holds.any(
+          (hold) => hold.kind == 'renewals_pending',
+        ) ??
+        false;
     return [
       _LifecycleSection(
         title: 'Consent records',
@@ -452,58 +421,25 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
             style: TextStyle(fontSize: 12.5, height: 1.4),
           ),
           const SizedBox(height: 10),
-          if (status.openDeletion == null) ...[
-            Text(
-              widget.reauthenticate == null
-                  ? 'Password confirmation is not available in this build, so '
-                        'deletion requests are disabled.'
-                  : (widget.email == null
-                        ? 'Re-enter your password to record the request.'
-                        : 'Re-enter the password for ${widget.email} to record '
-                              'the request.'),
-              style: TextStyle(
-                fontSize: 12,
-                color: HocalistPalette.text(context, BuyerUiTokens.muted),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const ValueKey('lifecycle-delete-password'),
-              controller: _deletePassword,
-              enabled: !_busy && widget.reauthenticate != null,
-              obscureText: true,
-              onChanged: (_) => setState(() {}),
-              decoration: buyerInputDecoration(
-                context,
-                hintText: 'Account password',
-              ).copyWith(labelText: 'Account password'),
-            ),
-            if (_deleteError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _deleteError!,
-                  key: const ValueKey('lifecycle-delete-error'),
-                  style: TextStyle(
-                    color: HocalistPalette.text(
-                      context,
-                      Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 10),
+          if (status.openDeletion == null || renewalPending)
             BuyerPrimaryButton(
               key: const ValueKey('lifecycle-delete-request'),
-              label: _busy ? 'Recording...' : 'Request account deletion',
+              label: renewalPending
+                  ? 'Retry renewal check'
+                  : 'Review account deletion',
               onPressed:
                   _busy ||
-                      widget.reauthenticate == null ||
-                      _deletePassword.text.isEmpty
+                      widget.deletionActions == null ||
+                      widget.isSessionCurrent == null
                   ? null
                   : _requestDeletion,
             ),
-          ] else ...[
+          if (widget.deletionActions == null)
+            TextButton(
+              onPressed: () => showSupportEmail(context),
+              child: const Text('Contact Data Support'),
+            ),
+          if (status.openDeletion != null) ...[
             Text(
               'Deletion request: ${status.openDeletion!.status}'
               ' · recorded ${status.openDeletion!.requestedAt.toLocal()}',
@@ -514,8 +450,19 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'Hold: ${hold.kind}'
-                  '${hold.detail == null ? '' : ' (${hold.detail})'}',
+                  switch (hold.kind) {
+                    'renewals_pending' =>
+                      'We’re verifying that future renewals have stopped.',
+                    'withdrawal_processing' =>
+                      'A payout is still processing. Your payout remains open.',
+                    'earned_rewards' =>
+                      'Earned rewards are held for settlement or review.',
+                    'remaining_credits' =>
+                      'Remaining HocaCredits are held for review.',
+                    'active_meetups' => 'You still have an active meetup.',
+                    _ =>
+                      'An account restriction or credit hold is under review.',
+                  },
                   key: ValueKey('lifecycle-hold-${hold.kind}'),
                   style: TextStyle(
                     fontSize: 12.5,
@@ -538,7 +485,7 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
                 ),
               ),
             const SizedBox(height: 10),
-            if (status.openDeletion!.cancelable)
+            if (status.openDeletion!.cancelable && !renewalPending)
               BuyerSecondaryButton(
                 key: const ValueKey('lifecycle-delete-cancel'),
                 label: 'Cancel deletion request',
