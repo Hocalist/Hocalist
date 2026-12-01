@@ -12,6 +12,11 @@ class HocalistAuthService {
 
   static const _googleSignIn = MethodChannel('hocalist/google_sign_in');
   static const _usbQa = bool.fromEnvironment('HOCALIST_USB_QA');
+  static const _usbQaGoogle = bool.fromEnvironment('HOCALIST_USB_QA_GOOGLE');
+
+  static bool get _usesNativeGoogle =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
+      (!_usbQa || _usbQaGoogle);
 
   final SupabaseClient client;
 
@@ -72,7 +77,7 @@ class HocalistAuthService {
 
   /// Returns true when sign-in is waiting for an external browser callback.
   Future<bool> google() => _run(() async {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && !_usbQa) {
+    if (_usesNativeGoogle) {
       final Map<String, String>? credential;
       try {
         credential = await _googleSignIn.invokeMapMethod<String, String>(
@@ -237,9 +242,7 @@ class HocalistAuthService {
   }
 
   bool get supportsDeletionGoogle =>
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android &&
-      !_usbQa &&
+      _usesNativeGoogle &&
       client.auth.currentUser?.identities?.any(
             (identity) => identity.provider == 'google',
           ) ==
