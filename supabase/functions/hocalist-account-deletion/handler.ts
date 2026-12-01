@@ -2,6 +2,7 @@ import {
   assertLiveAccount, type Backend, BillingError, boundedBody, id, json,
   object, rows, uuid, type ObjectMap,
 } from '../_shared/stripe-test-billing.ts';
+import { confirmationPage, type DeletionEmailConfig, deliverReceipts, digest, newLinkToken } from './email.ts';
 
 const terminal = new Set(['canceled', 'incomplete_expired']);
 const manageable = new Set(['active', 'trialing', 'past_due', 'unpaid', 'paused']);
@@ -23,7 +24,7 @@ function claims(authorization: string) {
   }
 }
 
-async function verifyFreshIdentity(api: Backend, request: Request, user: string, now: number) {
+async function verifyFreshIdentity(api: Backend, request: Request, user: string, now: number, allowOtp: boolean) {
   const proof = request.headers.get('x-hocalist-deletion-verification') ?? '';
   if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) {
     throw new BillingError('verification_required', 403);
@@ -35,7 +36,7 @@ async function verifyFreshIdentity(api: Backend, request: Request, user: string,
   const current = claims(request.headers.get('Authorization') ?? '');
   const signedIn = Array.isArray(token.amr) && token.amr.some((entry) => {
     const method = object(entry);
-    return ['password', 'oauth', 'otp'].includes(String(method.method)) &&
+    return (method.method === 'password' || method.method === 'oauth' || (allowOtp && method.method === 'otp')) &&
       typeof method.timestamp === 'number' && method.timestamp > now - 300 && method.timestamp <= now + 10;
   });
   if (verified !== user || token.sub !== user || !signedIn ||
@@ -43,6 +44,7 @@ async function verifyFreshIdentity(api: Backend, request: Request, user: string,
       await api.rpc('account_deletion_proof_active', {p_user: user, p_session: token.session_id}) !== true) {
     throw new BillingError('verification_required', 403);
   }
+  return {session: token.session_id, aal: token.aal === 'aal2' ? 'aal2' : 'aal1'};
 }
 
 async function billingSubscriptions(api: Backend, finance: ObjectMap) {
@@ -102,17 +104,43 @@ async function stopRenewals(api: Backend, finance: ObjectMap, requestId: string)
 }
 
 export function createDeletionHandler(
-  config: { enabled: boolean; prices: { pro: string; elite: string } },
+  config: { enabled: boolean; prices: { pro: string; elite: string }; email?: DeletionEmailConfig },
   connect: () => Backend,
   now = () => Math.floor(Date.now() / 1000),
 ) {
   return async (request: Request) => {
+    const email = config.email;
+    if (request.method === 'GET' && config.enabled && email && new URL(request.url).pathname.endsWith('/confirm')) {
+      return confirmationPage(email.appScheme);
+    }
     if (request.method !== 'POST') return json({error: 'method_not_allowed'}, 405);
     if (!config.enabled) return json({error: 'deletion_unavailable'}, 503);
     try {
       const api = connect();
+      if (email && new URL(request.url).pathname.endsWith('/deliver')) {
+        const secret = request.headers.get('x-hocalist-deletion-worker') ?? '';
+        if (secret.length < 32 || await digest(secret) !== await digest(email.workerSecret)) {
+          throw new BillingError('authentication_required', 401);
+        }
+        return json({sent: await deliverReceipts(api, email.send)});
+      }
       const user = await api.user(request);
       const body = await boundedBody(request);
+      if (email && body.action === 'send_email' && Object.keys(body).length === 1) {
+        const token = newLinkToken();
+        const result = object(await api.rpc('deletion_email_issue', {p_user: user, p_digest: await digest(token)}));
+        if (result.error === 'rate_limited') throw new BillingError('rate_limited', 429);
+        if (typeof result.email !== 'string') throw new BillingError(String(result.error), 403);
+        const link = new URL(email.linkUrl);
+        link.hash = token;
+        await email.send({
+          to: result.email,
+          subject: 'Confirm your Hocalist account deletion',
+          text: `Open this link on your phone to review and confirm your deletion request. It expires in 20 minutes.\n\n${link.href}\n\nIf you did not start this process, you can ignore this email.`,
+          key: `hocalist-deletion-link-${await digest(token)}`,
+        });
+        return json({sent: true});
+      }
       if (body.action === 'review' && Object.keys(body).length === 1) {
         const finance = object(await api.rpc('account_deletion_finances', {p_user: user}));
         const subscriptions = await billingSubscriptions(api, finance);
@@ -131,12 +159,21 @@ export function createDeletionHandler(
           }),
         });
       }
-      if (body.action !== 'confirm' || Object.keys(body).length !== 2) {
+      if (body.action !== 'confirm') {
         throw new BillingError('invalid_request', 400);
       }
-      const key = uuid(body.request_key);
-      await verifyFreshIdentity(api, request, user, now());
-      const started = object(await api.rpc('account_deletion_verified', {p_user: user, p_key: key, p_request: null}));
+      if (email && (Object.keys(body).length !== 3 || body.phrase !== 'DELETE ACCOUNT' ||
+          typeof body.email_token !== 'string' || !/^[a-f0-9]{64}$/.test(body.email_token))) {
+        throw new BillingError('email_confirmation_required', 400);
+      }
+      if (!email && Object.keys(body).length !== 2) throw new BillingError('invalid_request', 400);
+      const proof = await verifyFreshIdentity(api, request, user, now(), !email);
+      const started = object(email ? await api.rpc('deletion_email_confirm', {
+        p_user: user, p_digest: await digest(String(body.email_token)), p_session: proof.session, p_aal: proof.aal,
+      }) : await api.rpc('account_deletion_verified', {p_user: user, p_key: uuid(body.request_key), p_request: null}));
+      if (typeof started.error === 'string') throw new BillingError(started.error, 403);
+      const key = uuid(email ? started.email_operation_key : body.request_key);
+      delete started.email_operation_key;
       const requestId = uuid(started.request_id);
       if (started.renewals_stopped === true) return json(started);
       try {

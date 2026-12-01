@@ -15,7 +15,8 @@ class HocalistAuthService {
   static const _usbQaGoogle = bool.fromEnvironment('HOCALIST_USB_QA_GOOGLE');
 
   static bool get _usesNativeGoogle =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
       (!_usbQa || _usbQaGoogle);
 
   final SupabaseClient client;
@@ -248,26 +249,14 @@ class HocalistAuthService {
           ) ==
           true;
 
-  bool get supportsDeletionPhone {
-    final user = client.auth.currentUser;
-    return user?.phoneConfirmedAt != null && (user?.phone?.isNotEmpty ?? false);
-  }
-
   bool get supportsDeletionPassword =>
       client.auth.currentUser?.email?.isNotEmpty ?? false;
-
-  Future<void> sendDeletionPhoneCode() => _run(() async {
-    final phone = client.auth.currentUser?.phone;
-    if (!supportsDeletionPhone || phone == null) {
-      throw const ProviderOperationException('reauthentication_unavailable');
-    }
-    await client.auth.signInWithOtp(phone: phone, shouldCreateUser: false);
-  });
 
   Future<T> withDeletionIdentity<T>({
     required String method,
     required String secret,
     required Future<T> Function(String freshToken) perform,
+    Future<String?> Function()? readAuthenticatorCode,
   }) async {
     final user = client.auth.currentUser;
     final key = publishableKey;
@@ -296,19 +285,29 @@ class HocalistAuthService {
             password: secret,
           );
         }
-        if (method == 'phone' && supportsDeletionPhone && user.phone != null) {
-          return verifier.auth.verifyOTP(
-            phone: user.phone!,
-            token: secret,
-            type: OtpType.sms,
-          );
-        }
         throw const ProviderOperationException('reauthentication_failed');
       });
-      final token = verification.session?.accessToken;
-      if (token == null ||
+      if (verification.session == null ||
           verification.user?.id != user.id ||
           client.auth.currentUser?.id != user.id) {
+        throw const ProviderOperationException('reauthentication_failed');
+      }
+      if (readAuthenticatorCode != null) {
+        await _run(() async {
+          final factors = (await verifier.auth.mfa.listFactors()).totp;
+          if (factors.isEmpty) return;
+          final code = await readAuthenticatorCode();
+          if (code == null || !RegExp(r'^[0-9]{6}$').hasMatch(code)) {
+            throw const ProviderOperationException('reauthentication_failed');
+          }
+          await verifier.auth.mfa.challengeAndVerify(
+            factorId: factors.first.id,
+            code: code,
+          );
+        });
+      }
+      final token = verifier.auth.currentSession?.accessToken;
+      if (token == null || client.auth.currentUser?.id != user.id) {
         throw const ProviderOperationException('reauthentication_failed');
       }
       return await perform(token);

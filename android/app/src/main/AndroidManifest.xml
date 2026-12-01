@@ -78,6 +78,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${HOCALIST_CALLBACK_SCHEME}"
+                    android:host="confirm-deletion" android:path="/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${HOCALIST_CALLBACK_SCHEME}"
                     android:host="billing-return" android:path="/" />
             </intent-filter>
             <intent-filter>

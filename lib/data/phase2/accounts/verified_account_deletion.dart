@@ -6,7 +6,7 @@ import '../providers/provider_runtime.dart';
 import 'account_lifecycle_backend.dart';
 import 'fresh_session_token.dart';
 
-enum DeletionVerification { password, google, phone }
+enum DeletionVerification { password, google }
 
 class AccountDeletionReview {
   const AccountDeletionReview({
@@ -38,7 +38,6 @@ class AccountDeletionReview {
 abstract interface class AccountDeletionActions {
   List<DeletionVerification> get methods;
   Future<AccountDeletionReview> review();
-  Future<void> sendPhoneCode();
   Future<bool> confirm({
     required String operationKey,
     required DeletionVerification method,
@@ -46,10 +45,23 @@ abstract interface class AccountDeletionActions {
   });
 }
 
+abstract interface class EmailAccountDeletionActions
+    implements AccountDeletionActions {
+  Future<void> sendEmailLink();
+  Future<bool?> confirmWithEmail({
+    required DeletionVerification method,
+    required String secret,
+    required String emailToken,
+    required Future<String?> Function() readConfirmationPhrase,
+    required Future<String?> Function() readAuthenticatorCode,
+  });
+}
+
 AccountDeletionActions? createConfiguredAccountDeletionActions() {
   if (!kAccountLifecycleEnabled ||
-      !const bool.fromEnvironment('HOCALIST_VERIFIED_DELETION'))
+      !const bool.fromEnvironment('HOCALIST_VERIFIED_DELETION')) {
     return null;
+  }
   try {
     return SupabaseAccountDeletionActions(Supabase.instance.client);
   } catch (_) {
@@ -57,7 +69,7 @@ AccountDeletionActions? createConfiguredAccountDeletionActions() {
   }
 }
 
-class SupabaseAccountDeletionActions implements AccountDeletionActions {
+class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
   SupabaseAccountDeletionActions(this.client)
     : auth = HocalistAuthService(
         client,
@@ -71,7 +83,6 @@ class SupabaseAccountDeletionActions implements AccountDeletionActions {
   List<DeletionVerification> get methods => [
     if (auth.supportsDeletionGoogle) DeletionVerification.google,
     if (auth.supportsDeletionPassword) DeletionVerification.password,
-    if (auth.supportsDeletionPhone) DeletionVerification.phone,
   ];
 
   @override
@@ -87,12 +98,37 @@ class SupabaseAccountDeletionActions implements AccountDeletionActions {
   }
 
   @override
-  Future<void> sendPhoneCode() async {
+  Future<void> sendEmailLink() async {
+    await _invoke(const {'action': 'send_email'});
+  }
+
+  @override
+  Future<bool?> confirmWithEmail({
+    required DeletionVerification method,
+    required String secret,
+    required String emailToken,
+    required Future<String?> Function() readConfirmationPhrase,
+    required Future<String?> Function() readAuthenticatorCode,
+  }) async {
     try {
-      await auth.sendDeletionPhoneCode();
+      final result = await auth.withDeletionIdentity(
+        method: method.name,
+        secret: secret,
+        readAuthenticatorCode: readAuthenticatorCode,
+        perform: (proof) async {
+          final phrase = await readConfirmationPhrase();
+          if (phrase == null) return null;
+          return _invoke({
+            'action': 'confirm',
+            'email_token': emailToken,
+            'phrase': phrase,
+          }, proof: proof);
+        },
+      );
+      return result == null ? null : result['renewals_stopped'] == true;
     } on ProviderOperationException {
       throw const AccountLifecycleUnavailableException(
-        'Could not send the code. Try again shortly.',
+        'Identity verification failed. Check your sign-in details and authenticator code, then try again.',
       );
     }
   }
@@ -139,7 +175,7 @@ class SupabaseAccountDeletionActions implements AccountDeletionActions {
         body: body,
         headers: {
           'Authorization': 'Bearer $token',
-          if (proof != null) 'x-hocalist-deletion-verification': proof,
+          'x-hocalist-deletion-verification': ?proof,
         },
       );
       if (client.auth.currentUser?.id != identity) {
@@ -149,6 +185,20 @@ class SupabaseAccountDeletionActions implements AccountDeletionActions {
       }
       return Map<String, dynamic>.from(result.data as Map);
     } on FunctionException catch (error) {
+      final details = error.details;
+      final code = details is Map ? details['error'] : null;
+      final message = switch (code) {
+        'verified_email_required' =>
+          'Verify your account email before requesting deletion. Data Support can help if you can’t access it.',
+        'rate_limited' =>
+          'Wait a minute before sending another confirmation email.',
+        'email_link_invalid' =>
+          'This link expired or was already used. Request a new confirmation email.',
+        'authenticator_required' =>
+          'Verify your current authenticator code to continue.',
+        _ => null,
+      };
+      if (message != null) throw AccountLifecycleUnavailableException(message);
       if (error.status == 401 || error.status == 403) {
         throw const AccountLifecycleUnavailableException(
           'Verify your identity again to continue.',

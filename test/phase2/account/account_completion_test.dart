@@ -40,9 +40,6 @@ class _DeletionActions implements AccountDeletionActions {
   );
 
   @override
-  Future<void> sendPhoneCode() async {}
-
-  @override
   Future<bool> confirm({
     required String operationKey,
     required DeletionVerification method,

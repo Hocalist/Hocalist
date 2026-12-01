@@ -233,7 +233,7 @@
       {
         "title": "In the app",
         "body": [
-          "Open More, then Account Settings, then Account data & deletion. You can review available account records or request an export. When verified deletion is available, review your account details first, then verify your identity and confirm the deletion request. Hocalist reviews the request before deleting account data."
+          "Open More, then Account Settings, then Account data & deletion. You can review available account records or request an export. To request deletion, open the link sent to your verified email, sign in again, enter your authenticator code if you have set one up, and type DELETE ACCOUNT. Hocalist emails you when it receives the request and again when deletion is complete."
         ]
       },
       {

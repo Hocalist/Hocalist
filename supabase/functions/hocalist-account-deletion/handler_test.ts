@@ -1,6 +1,7 @@
 import { createDeletionHandler } from './handler.ts';
 import type { Backend, ObjectMap } from '../_shared/stripe-test-billing.ts';
 import { sharedBillingAccount } from '../_shared/stripe-test-project.ts';
+import {type DeletionEmail, digest} from './email.ts';
 
 const user = '00000000-0000-4000-8000-000000000001';
 const membership = '00000000-0000-4000-8000-000000000002';
@@ -17,11 +18,13 @@ function check(value: boolean, description: string) {
   if (!value) throw new Error(description);
 }
 
-function fixture({ providerFails = false, otherUser = false } = {}) {
+function fixture({ providerFails = false, otherUser = false, emailRequired = false } = {}) {
   let stopped = false;
   let writes = 0;
   let finished = 0;
   let began = 0;
+  let issuedDigest: unknown;
+  const messages: DeletionEmail[] = [];
   const api: Backend = {
     account: sharedBillingAccount,
     user: async (request) => request.headers.get('Authorization') === 'Bearer ' + jwt(originalSession, 0) || !otherUser
@@ -29,6 +32,16 @@ function fixture({ providerFails = false, otherUser = false } = {}) {
     userEmail: () => undefined,
     rpc: async (name, values) => {
       if (name === 'account_deletion_proof_active') return values?.p_session === newSession;
+      if (name === 'deletion_email_issue') {
+        issuedDigest = values?.p_digest;
+        return {email: 'buyer@example.test'};
+      }
+      if (name === 'deletion_email_confirm') {
+        if (values?.p_digest !== issuedDigest || !issuedDigest) return {error: 'email_link_invalid'};
+        issuedDigest = null;
+        began++;
+        return {request_id: requestId, email_operation_key: testKey, renewals_stopped: false};
+      }
       if (name === 'account_deletion_finances') return {customer_id: 'cus_Demo', membership_id: membership,
         credits_minor: 150, rewards_minor: 100, payouts_minor: 2000, active_meetups: 0};
       if (name === 'account_deletion_verified') {
@@ -64,15 +77,37 @@ function fixture({ providerFails = false, otherUser = false } = {}) {
       throw Error('unexpected Stripe request');
     },
   };
-  const handler = createDeletionHandler({enabled: true, prices: {pro: 'price_Pro', elite: 'price_Elite'}}, () => api, () => time);
+  const handler = createDeletionHandler({
+    enabled: true, prices: {pro: 'price_Pro', elite: 'price_Elite'},
+    email: emailRequired ? {
+      appScheme: 'com.hocalist.app.jonsdev', linkUrl: 'http://127.0.0.1/deletion/confirm',
+      send: (message) => { messages.push(message); return Promise.resolve(); },
+      workerSecret: 'local-test-only-worker-secret-01234',
+    } : undefined,
+  }, () => api, () => time);
   const call = (body: ObjectMap, proof?: string) => handler(new Request('http://127.0.0.1/deletion', {
     method: 'POST',
     headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt(originalSession, 0),
       ...(proof ? {'x-hocalist-deletion-verification': proof} : {})},
     body: JSON.stringify(body),
   }));
-  return {call, writes: () => writes, finished: () => finished, began: () => began};
+  return {call, messages, issuedDigest: () => issuedDigest, writes: () => writes,
+    finished: () => finished, began: () => began};
 }
+
+Deno.test('email confirmation requires a fresh primary sign-in, the emailed link, and the exact phrase', async () => {
+  const test = fixture({emailRequired: true});
+  const mail = await test.call({action: 'send_email'});
+  check(mail.ok && test.messages.length === 1 && test.began() === 0, 'sending the link mutated lifecycle');
+  const token = test.messages[0].text.match(/#([a-f0-9]{64})/)?.[1];
+  if (!token) throw new Error('email link missing');
+  check(test.issuedDigest() === await digest(token) && test.issuedDigest() !== token, 'raw token was persisted');
+  const confirm = {action: 'confirm', email_token: token, phrase: 'DELETE ACCOUNT'};
+  check((await test.call({...confirm, phrase: 'delete account'}, jwt(newSession, time))).status === 400, 'phrase bypass');
+  check((await test.call(confirm, jwt(newSession, time, 'otp'))).status === 403, 'OTP replaced the primary sign-in');
+  check((await test.call(confirm, jwt(newSession, time, 'oauth'))).ok, 'valid request failed');
+  check((await test.call(confirm, jwt(newSession, time, 'oauth'))).status === 403 && test.began() === 1, 'link replay applied');
+});
 
 Deno.test('review exposes balance and trial without altering billing or payouts', async () => {
   const test = fixture();

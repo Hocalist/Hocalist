@@ -84,6 +84,7 @@ import 'data/phase2/trust/trust_backend.dart';
 import 'data/phase2/accounts/account_lifecycle_backend.dart';
 import 'data/phase2/accounts/profile_categories_backend.dart';
 import 'features/account/account_lifecycle_page.dart';
+import 'features/account/deletion_review_sheet.dart';
 import 'features/account/account_security_page.dart';
 import 'features/account/seller_category_editor.dart';
 import 'features/account/verification_review_panel.dart';
@@ -93,7 +94,7 @@ import 'features/media/photo_bytes.dart';
 import 'features/media/photo_camera_page.dart';
 import 'features/approved/meeting_directions_page.dart';
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 
 import 'data/local_marketplace_repository.dart';
 import 'data/phase2/discovery/discovery_adapter.dart';
@@ -123,7 +124,7 @@ import 'domain/phase2/communication_completion.dart';
 import 'domain/phase2/conversations.dart';
 import 'data/phase2/providers/hocalist_client_config.dart';
 import 'data/phase2/providers/provider_runtime.dart'
-    show hocalistLocalWebTest, providerStorage;
+    show hocalistLocalWebTest, providerRequestId, providerStorage;
 import 'domain/phase2/common.dart';
 import 'domain/phase2/discovery.dart';
 import 'domain/phase2/money.dart';
@@ -6361,6 +6362,24 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     ));
   }
 
+  Future<void> _openDeletionEmail(String token) async {
+    final session = widget.accountSession;
+    final user = session?.userId;
+    final host = appNavigatorKey.currentContext;
+    final actions = createConfiguredAccountDeletionActions();
+    if (user == null || host == null || actions is! EmailAccountDeletionActions) return;
+    final result = await showDeletionReview(
+      host,
+      actions: actions,
+      operationKey: providerRequestId(),
+      emailToken: token,
+      sessionCurrent: () => mounted && widget.accountSession?.userId == user,
+    );
+    if (result != null && mounted && widget.accountSession?.userId == user) {
+      go(AppPage.accountLifecycle);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -6389,11 +6408,20 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             )),
           ),
         );
-        final withUpdates = AndroidUpdateNotice(
+        final updates = AndroidUpdateNotice(
           navigatorKey: appNavigatorKey,
           child: scaled,
         );
-        if (widget.accountSession == null) return withUpdates;
+        if (widget.accountSession == null) return updates;
+        final withUpdates = !kIsWeb &&
+                defaultTargetPlatform == TargetPlatform.android &&
+                const bool.fromEnvironment('HOCALIST_VERIFIED_DELETION')
+            ? DeletionEmailLinkListener(
+                key: ValueKey(widget.accountSession!.userId),
+                onLink: (token) => unawaited(_openDeletionEmail(token)),
+                child: updates,
+              )
+            : updates;
         final trusted = _trustedMeetup;
         return CallInvitationListener(
           child: trusted != null

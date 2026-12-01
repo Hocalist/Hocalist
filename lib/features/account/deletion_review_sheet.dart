@@ -1,26 +1,100 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/phase2/accounts/account_lifecycle_backend.dart';
 import '../../data/phase2/accounts/verified_account_deletion.dart';
 import '../../theme/buyer_ui_foundation.dart';
 
+bool _deletionReviewOpen = false;
+
+String? deletionEmailToken(Uri? link) {
+  if (link == null ||
+      link.host != 'confirm-deletion' ||
+      link.path != '/' ||
+      !const {
+        'com.hocalist.app',
+        'com.hocalist.app.jonsdev',
+      }.contains(link.scheme) ||
+      !RegExp(r'^[0-9a-f]{64}$').hasMatch(link.fragment)) {
+    return null;
+  }
+  return link.fragment;
+}
+
+class DeletionEmailLinkListener extends StatefulWidget {
+  const DeletionEmailLinkListener({
+    super.key,
+    required this.onLink,
+    required this.child,
+  });
+  final void Function(String token) onLink;
+  final Widget child;
+
+  @override
+  State<DeletionEmailLinkListener> createState() =>
+      _DeletionEmailLinkListenerState();
+}
+
+class _DeletionEmailLinkListenerState extends State<DeletionEmailLinkListener> {
+  StreamSubscription<Uri>? _subscription;
+  static String? _lastOpenedToken;
+
+  @override
+  void initState() {
+    super.initState();
+    final links = AppLinks();
+    _subscription = links.uriLinkStream.listen(_open);
+    unawaited(links.getLatestLink().then(_open));
+  }
+
+  void _open(Uri? uri) {
+    final token = deletionEmailToken(uri);
+    if (token == null || token == _lastOpenedToken || !mounted) return;
+    _lastOpenedToken = token;
+    if (_deletionReviewOpen) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_deletionReviewOpen) widget.onLink(token);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 Future<bool?> showDeletionReview(
   BuildContext context, {
   required AccountDeletionActions actions,
   required String operationKey,
   required bool Function() sessionCurrent,
-}) {
-  return showModalBottomSheet<bool>(
-    context: context,
-    useSafeArea: true,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => _DeletionReviewSheet(
-      actions: actions,
-      operationKey: operationKey,
-      sessionCurrent: sessionCurrent,
-    ),
-  );
+  String? emailToken,
+}) async {
+  if (_deletionReviewOpen) return null;
+  _deletionReviewOpen = true;
+  try {
+    return await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _DeletionReviewSheet(
+        actions: actions,
+        operationKey: operationKey,
+        sessionCurrent: sessionCurrent,
+        emailToken: emailToken,
+      ),
+    );
+  } finally {
+    _deletionReviewOpen = false;
+  }
 }
 
 class _DeletionReviewSheet extends StatefulWidget {
@@ -28,11 +102,13 @@ class _DeletionReviewSheet extends StatefulWidget {
     required this.actions,
     required this.operationKey,
     required this.sessionCurrent,
+    this.emailToken,
   });
 
   final AccountDeletionActions actions;
   final String operationKey;
   final bool Function() sessionCurrent;
+  final String? emailToken;
 
   @override
   State<_DeletionReviewSheet> createState() => _DeletionReviewSheetState();
@@ -42,11 +118,30 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
   late Future<AccountDeletionReview> _review = widget.actions.review();
   final _secret = TextEditingController();
   DeletionVerification? _method;
-  bool _verifying = false, _busy = false, _codeSent = false;
+  bool _verifying = false, _busy = false;
+  bool _emailSent = false;
+  String? _emailToken;
+  StreamSubscription<Uri>? _links;
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.actions is! EmailAccountDeletionActions) return;
+    _emailToken = widget.emailToken;
+    _links = AppLinks().uriLinkStream.listen((link) {
+      final token = deletionEmailToken(link);
+      if (token == null || !mounted || _busy) return;
+      setState(() {
+        _emailToken = token;
+        _error = null;
+      });
+    });
+  }
+
+  @override
   void dispose() {
+    unawaited(_links?.cancel());
     _secret.dispose();
     super.dispose();
   }
@@ -72,16 +167,23 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
 
   String _money(int minor) => (minor / 100).toStringAsFixed(2);
 
+  Future<String?> _verificationInput({required bool authenticator}) {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => _DeletionInputDialog(authenticator: authenticator),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final methods = widget.actions.methods;
+    final emailActions = widget.actions is EmailAccountDeletionActions
+        ? widget.actions as EmailAccountDeletionActions
+        : null;
     final method = _method;
     final canConfirm =
         method == DeletionVerification.google ||
-        (method == DeletionVerification.password && _secret.text.isNotEmpty) ||
-        (method == DeletionVerification.phone &&
-            _codeSent &&
-            RegExp(r'^[0-9]{6,10}$').hasMatch(_secret.text));
+        (method == DeletionVerification.password && _secret.text.isNotEmpty);
     return PopScope(
       canPop: !_busy,
       child: BuyerModalSheet(
@@ -141,7 +243,9 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                       ),
                       const SizedBox(height: 16),
                       BuyerPrimaryButton(
-                        label: 'Continue to identity verification',
+                        label: emailActions != null && _emailToken == null
+                            ? 'Continue to email verification'
+                            : 'Continue to identity verification',
                         onPressed: methods.isEmpty
                             ? null
                             : () => setState(() {
@@ -157,7 +261,26 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                   );
                 },
               )
-            else ...[
+            else if (emailActions != null && _emailToken == null) ...[
+              Text(
+                _emailSent
+                    ? 'Open the confirmation email on this phone and tap Continue in Hocalist.'
+                    : 'We’ll send a confirmation link to your verified email. The link expires in 20 minutes.',
+              ),
+              const SizedBox(height: 12),
+              BuyerPrimaryButton(
+                label: _emailSent
+                    ? 'Send a new link'
+                    : 'Send confirmation email',
+                onPressed: _busy
+                    ? null
+                    : () => _perform(() async {
+                        await emailActions.sendEmailLink();
+                        if (mounted) setState(() => _emailSent = true);
+                      }),
+              ),
+              if (_error != null) Text(_error!),
+            ] else ...[
               if (methods.length > 1)
                 DropdownButton<DeletionVerification>(
                   value: method,
@@ -169,7 +292,6 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                         child: Text(switch (option) {
                           DeletionVerification.password => 'Account password',
                           DeletionVerification.google => 'Google sign-in',
-                          DeletionVerification.phone => 'Text message code',
                         }),
                       ),
                   ],
@@ -181,37 +303,17 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                           _error = null;
                         }),
                 ),
-              if (method == DeletionVerification.phone)
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _perform(() async {
-                          await widget.actions.sendPhoneCode();
-                          if (mounted) setState(() => _codeSent = true);
-                        }),
-                  child: Text(
-                    _codeSent
-                        ? 'Send code again'
-                        : 'Send text verification code',
-                  ),
-                ),
-              if (method == DeletionVerification.password ||
-                  (method == DeletionVerification.phone && _codeSent))
+              if (method == DeletionVerification.password)
                 TextField(
                   key: const ValueKey('lifecycle-delete-password'),
                   controller: _secret,
                   enabled: !_busy,
-                  obscureText: method == DeletionVerification.password,
-                  keyboardType: method == DeletionVerification.phone
-                      ? TextInputType.number
-                      : null,
+                  obscureText: true,
                   enableSuggestions: false,
                   autocorrect: false,
                   onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    labelText: method == DeletionVerification.phone
-                        ? 'Verification code'
-                        : 'Account password',
+                  decoration: const InputDecoration(
+                    labelText: 'Account password',
                   ),
                 ),
               if (method == DeletionVerification.google)
@@ -219,8 +321,10 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                   'Google will ask you to confirm the account you use with Hocalist.',
                 ),
               const SizedBox(height: 12),
-              const Text(
-                'Confirming submits a request to permanently delete your Hocalist account. You can track its status here.',
+              Text(
+                emailActions != null
+                    ? 'Sign in again. If you’ve set up an authenticator, have its code ready.'
+                    : 'Confirming submits a request to permanently delete your Hocalist account. You can track its status here.',
               ),
               if (_error != null)
                 Text(
@@ -240,14 +344,32 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                     : () => _perform(() async {
                         final secret = _secret.text;
                         _secret.clear();
-                        final stopped = await widget.actions.confirm(
-                          operationKey: widget.operationKey,
-                          method: method,
-                          secret: secret,
-                        );
-                        if (context.mounted) Navigator.pop(context, stopped);
+                        final stopped = emailActions == null
+                            ? await widget.actions.confirm(
+                                operationKey: widget.operationKey,
+                                method: method,
+                                secret: secret,
+                              )
+                            : await emailActions.confirmWithEmail(
+                                method: method,
+                                secret: secret,
+                                emailToken: _emailToken!,
+                                readAuthenticatorCode: () =>
+                                    _verificationInput(authenticator: true),
+                                readConfirmationPhrase: () =>
+                                    _verificationInput(authenticator: false),
+                              );
+                        if (context.mounted && stopped != null) {
+                          Navigator.pop(context, stopped);
+                        }
                       }),
-                child: Text(_busy ? 'Verifying…' : 'Confirm deletion request'),
+                child: Text(
+                  _busy
+                      ? 'Verifying…'
+                      : emailActions != null
+                      ? 'Verify my identity'
+                      : 'Confirm deletion request',
+                ),
               ),
               TextButton(
                 onPressed: _busy
@@ -259,10 +381,76 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                       }),
                 child: const Text('Back to review'),
               ),
+              if (emailActions != null)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _emailToken = null;
+                          _error = null;
+                          _secret.clear();
+                        }),
+                  child: const Text('Use a new email link'),
+                ),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DeletionInputDialog extends StatefulWidget {
+  const _DeletionInputDialog({required this.authenticator});
+  final bool authenticator;
+
+  @override
+  State<_DeletionInputDialog> createState() => _DeletionInputDialogState();
+}
+
+class _DeletionInputDialogState extends State<_DeletionInputDialog> {
+  final _value = TextEditingController();
+
+  @override
+  void dispose() {
+    _value.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authenticator = widget.authenticator;
+    final valid = authenticator
+        ? RegExp(r'^[0-9]{6}$').hasMatch(_value.text)
+        : _value.text == 'DELETE ACCOUNT';
+    return AlertDialog(
+      title: Text(
+        authenticator ? 'Verify your authenticator' : 'Submit deletion request',
+      ),
+      content: TextField(
+        controller: _value,
+        autofocus: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: authenticator ? TextInputType.number : TextInputType.text,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          labelText: authenticator ? 'Six-digit code' : 'Type DELETE ACCOUNT',
+          helperText: authenticator
+              ? null
+              : 'Pending payouts can delay deletion.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: valid ? () => Navigator.pop(context, _value.text) : null,
+          child: Text(authenticator ? 'Verify code' : 'Submit request'),
+        ),
+      ],
     );
   }
 }
