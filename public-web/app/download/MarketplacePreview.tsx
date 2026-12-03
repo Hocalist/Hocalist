@@ -8,7 +8,7 @@ export function MarketplacePreview() {
         <span className="status-chip">Android preview</span>
         <h2 id="marketplace-preview-title">Try the latest marketplace updates.</h2>
         <p>Review the latest buyer and seller screens, meeting improvements and account fixes on your phone.</p>
-        <p className="store-availability">Preview build · {release.date}. Eligible sellers can pay by card in the app. Reward withdrawals remain in the buyer pilot.</p>
+        <p className="store-availability">Preview build · {release.date}. Eligible sellers can pay by card in the app. Buyers can check their withdrawal minimum and manage payout details in Rewards.</p>
       </div>
       <div className="marketplace-preview-install">
         <h3>Download the preview</h3>

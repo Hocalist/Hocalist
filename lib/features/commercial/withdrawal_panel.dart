@@ -330,7 +330,7 @@ class _WithdrawalPanelState extends State<WithdrawalPanel> {
             if (!widget.requestsEnabled)
               const Text('Withdrawal requests are currently unavailable.'),
             if (widget.requestsEnabled && !current.requestsAllowed)
-              const Text('Withdrawals are limited to approved pilot buyers.'),
+              const Text('Withdrawals are currently unavailable for this account.'),
             BuyerPrimaryButton(
               key: const Key('withdrawalSubmit'),
               onPressed: submitting || busy || !widget.destinationReady || !widget.requestsEnabled || !current.requestsAllowed || current.availableMinor < current.minimumMinor ? null : request,

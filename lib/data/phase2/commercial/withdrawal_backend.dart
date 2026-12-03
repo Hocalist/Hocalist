@@ -259,7 +259,7 @@ class Phase2WithdrawalBackend implements WithdrawalBackend {
       if (error.code == '42501' &&
           error.message.contains('withdrawal_pilot_access_required')) {
         throw const WithdrawalUnavailableException(
-          'Withdrawals are limited to approved pilot buyers.',
+          'Withdrawals are currently unavailable for this account.',
         );
       }
       if (error.code == 'P0001' &&
