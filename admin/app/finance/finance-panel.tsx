@@ -11,6 +11,7 @@ import {
 import './finance.css';
 
 type View = 'profit' | 'impact';
+type PayoutFundingAlert = { pending_count: number; pending_net_minor: number; available_minor: number };
 const count = new Intl.NumberFormat('en-US');
 const easternTime = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short',
@@ -209,6 +210,7 @@ export function FinancePanel({ view, example, review }: { view: View; example: F
   const [selected, select] = useState('');
   const [error, setError] = useState(false);
   const [reload, setReload] = useState(0);
+  const [payoutAlert, setPayoutAlert] = useState<PayoutFundingAlert | null>(null);
   const reviewActive = review !== null;
   useEffect(() => {
     if (!reviewActive) return;
@@ -227,12 +229,19 @@ export function FinancePanel({ view, example, review }: { view: View; example: F
     async function refresh() {
       if (pending) return;
       pending = true;
-      const result = await adminRpc('admin_finance_overview', {});
+      const [result, funding] = await Promise.all([
+        adminRpc('admin_finance_overview', {}),
+        view === 'impact' ? adminRpc('admin_payout_funding_alert', {}) : null,
+      ]);
       pending = false;
       const parsed = result.ok ? parseFinanceReport(result.data) : null;
       if (!active) return;
       setReport(parsed);
       setError(parsed === null);
+      const alert = funding?.ok ? funding.data as Partial<PayoutFundingAlert> : null;
+      setPayoutAlert(alert && Number.isSafeInteger(alert.pending_count) &&
+        Number(alert.pending_count) > 0 && Number.isSafeInteger(alert.pending_net_minor) &&
+        Number.isSafeInteger(alert.available_minor) ? alert as PayoutFundingAlert : null);
     }
     const refreshVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
     void refresh();
@@ -243,7 +252,7 @@ export function FinancePanel({ view, example, review }: { view: View; example: F
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', refreshVisible);
     };
-  }, [example, review, reload]);
+  }, [example, review, reload, view]);
 
   if (error) return <section className="section" role="alert">
     <h2>Finance data is unavailable</h2>
@@ -267,6 +276,12 @@ export function FinancePanel({ view, example, review }: { view: View; example: F
     return saved.ok;
   }
   return <div className="finance-report">
+    {payoutAlert && <section className="section" role="alert">
+      <h2>Stripe payout balance is low</h2>
+      <p>{count.format(payoutAlert.pending_count)} buyer {payoutAlert.pending_count === 1 ? 'withdrawal is' : 'withdrawals are'} waiting for funds.
+        {' '}{money(payoutAlert.pending_net_minor)} is due and {money(payoutAlert.available_minor)} was available at the last Stripe check.</p>
+      <p>Pending withdrawals are retried automatically after funds become available while automatic payouts are enabled.</p>
+    </section>}
     {example && <p className="demo-notice"><strong>Sample data.</strong> Figures and edits in this preview stay separate from your Hocalist records.</p>}
     {review && <p className="demo-notice"><strong>Read-only snapshot of real data.</strong> Captured {easternTime.format(new Date(review.capturedAt))} Eastern. {view === 'impact'
       ? `${count.format(review.sandboxPaidPayouts)} completed sandbox payouts excluded.`
@@ -291,3 +306,4 @@ export function FinancePanel({ view, example, review }: { view: View; example: F
     </>}
   </div>;
 }
+

@@ -13,6 +13,7 @@ export const ADMIN_RPC_ALLOWLIST = new Set([
   "support_list",
   "admin_launch_overview",
   "admin_finance_overview",
+  "admin_payout_funding_alert",
   "admin_finance_save_month",
   "admin_reporting_cohort",
   "admin_support_evidence",
@@ -457,3 +458,4 @@ export function evidenceUrlAllowed(url: string, allowedHost: string | null): boo
   }
   return true;
 }
+
