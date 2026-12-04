@@ -1,19 +1,18 @@
 // Pinned preview assets; the regular Android download remains independent.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4072/Hocalist-Android-Preview-4072.apk',
-  bytes: 119381703,
-  sha256: 'cb32e14c92383e05b37981ed19692123c6dbb2fbf2bdd5524b2c199deed6b5d2',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4075/Hocalist-Android-Preview-4075.apk',
+  bytes: 119398395,
+  sha256: '25cc0c85c38d2aabde164c919e7cd73509d527558ae81d74fcaa49f0b289869e',
 } as const;
 
 export const marketplacePreviewRelease = {
-  build: 4072,
-  date: '1 December 2026',
+  build: 4075,
+  date: '3 December 2026',
   version: '1.0.0',
-  sourceCommit: 'bd4812d94e6009538aa56fe91f41812fbcc7ca6d',
+  sourceCommit: '8b30d833e8505c87a6e827fc011c7b862f6d827c',
   notes: [
-    'Search the marketplace from the magnifying glass next to notifications.',
-    'Choose a support topic to send your question to the right inbox label.',
-    'Request account deletion from Legal & Privacy and confirm it by email.',
+    'Account deletion explains what to do after you sign back in from email.',
+    'Account deletion status refreshes after you confirm the request.',
   ],
   arm64: releaseAsset,
   arm32: releaseAsset,
