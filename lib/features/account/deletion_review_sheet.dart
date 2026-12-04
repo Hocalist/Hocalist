@@ -195,11 +195,64 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
     });
   }
 
-  Future<String?> _verificationInput({required bool authenticator}) {
+  Future<String?> _verificationInput({
+    required bool authenticator,
+    bool automaticDeletion = false,
+  }) {
     return showDialog<String>(
       context: context,
-      builder: (_) => _DeletionInputDialog(authenticator: authenticator),
+      builder: (_) => _DeletionInputDialog(
+        authenticator: authenticator,
+        automaticDeletion: automaticDeletion,
+      ),
     );
+  }
+
+  Future<bool> _confirmBalanceWaiver(DeletionBalanceWaiver waiver) async {
+    if (!mounted) return false;
+    var agreed = false;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Review your remaining balances'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (waiver.rewardsMinor > 0)
+                      Text('Rewards below the withdrawal minimum: USD ${_money(waiver.rewardsMinor)}'),
+                    if (waiver.creditsMinor > 0)
+                      Text('Unused HocaCredits: ${_money(waiver.creditsMinor)} HC'),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'These balances are cleared when deletion completes. If you cancel deletion within 48 hours, you keep them.',
+                    ),
+                    CheckboxListTile(
+                      key: const ValueKey('deletion-waiver-check'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('I agree to give up the balances shown above.'),
+                      value: agreed,
+                      onChanged: (value) => setDialogState(() => agreed = value ?? false),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Go back'),
+                ),
+                FilledButton(
+                  onPressed: agreed ? () => Navigator.pop(context, true) : null,
+                  child: const Text('Continue'),
+                ),
+              ],
+            ),
+          ),
+        ) ??
+        false;
   }
 
   @override
@@ -208,6 +261,7 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
     final emailActions = widget.actions is EmailAccountDeletionActions
         ? widget.actions as EmailAccountDeletionActions
         : null;
+    final returningFromEmail = emailActions != null && _emailToken != null;
     final method = _method;
     final canConfirm =
         method == DeletionVerification.google ||
@@ -215,8 +269,18 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
     return PopScope(
       canPop: !_busy,
       child: BuyerModalSheet(
-        title: _verifying ? 'Verify your identity' : 'Review account deletion',
-        subtitle: _verifying ? 'Step 2 of 2' : 'Step 1 of 2',
+        title: !_verifying
+            ? 'Review account deletion'
+            : returningFromEmail
+            ? 'Confirm account deletion'
+            : emailActions != null
+            ? 'Verify by email'
+            : 'Verify your identity',
+        subtitle: returningFromEmail
+            ? null
+            : _verifying
+            ? 'Step 2 of 2'
+            : 'Step 1 of 2',
         icon: Icons.person_remove_outlined,
         onClose: () {
           if (!_busy) Navigator.pop(context);
@@ -263,23 +327,17 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                       Text('Active meetups: ${summary.activeMeetups}'),
                       if (summary.activeMeetups > 0) ...[
                         const SizedBox(height: 8),
-                        const Text(
-                          'Cancel all active meetups before continuing with account deletion.',
+                        Text(
+                          emailActions != null && summary.automaticDeletion
+                              ? 'Confirming deletion cancels your current and upcoming meetups for both parties.'
+                              : 'Cancel all active meetups before continuing with account deletion.',
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        if (emailActions != null) ...[
-                          const SizedBox(height: 8),
+                        if (emailActions != null && !summary.automaticDeletion)
                           OutlinedButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _cancelMeetups(emailActions),
-                            child: Text(
-                              _busy
-                                  ? 'Canceling meetups…'
-                                  : 'Cancel all active meetups',
-                            ),
+                            onPressed: _busy ? null : () => _cancelMeetups(emailActions),
+                            child: const Text('Cancel all active meetups'),
                           ),
-                        ],
                       ],
                       if (_error != null) Text(_error!),
                       const SizedBox(height: 16),
@@ -292,13 +350,16 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                       ),
                       const SizedBox(height: 16),
                       BuyerPrimaryButton(
-                        label: emailActions != null && _emailToken == null
+                        label: returningFromEmail
+                            ? 'Continue to final review'
+                            : emailActions != null
                             ? 'Continue to email verification'
                             : 'Continue to identity verification',
                         onPressed:
                             _busy ||
                                 methods.isEmpty ||
-                                summary.activeMeetups > 0
+                                (summary.activeMeetups > 0 &&
+                                    (emailActions == null || !summary.automaticDeletion))
                             ? null
                             : () => setState(() {
                                 _method = methods.firstOrNull;
@@ -315,7 +376,7 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
               )
             else if (emailActions != null && _emailToken == null) ...[
               const Text(
-                'We’ll email a confirmation link to your verified address and sign you out. Open the link within 20 minutes and sign in again to finish. Sending the link does not submit your request.',
+                'We’ll email a confirmation link and sign you out. Open the link within 20 minutes and sign back in to review and confirm deletion.',
               ),
               const SizedBox(height: 12),
               BuyerPrimaryButton(
@@ -333,12 +394,12 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
               if (_error != null) Text(_error!),
             ] else if (emailActions != null) ...[
               const Text(
-                'Continue to verify your authenticator if you’ve set one up, then confirm your request.',
+                'You’ve opened the email link and signed back in. If you’ve set up an authenticator, enter its code when prompted. Then review any balances you can give up and type DELETE ACCOUNT to submit your request.',
               ),
               if (_error != null) Text(_error!),
               const SizedBox(height: 12),
               BuyerPrimaryButton(
-                label: _busy ? 'Verifying…' : 'Continue to confirmation',
+                label: _busy ? 'Checking sign-in…' : 'Review and confirm',
                 onPressed: _busy
                     ? null
                     : () => _perform(() async {
@@ -346,11 +407,16 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
                           emailToken: _emailToken!,
                           readAuthenticatorCode: () =>
                               _verificationInput(authenticator: true),
-                          readConfirmationPhrase: () =>
-                              _verificationInput(authenticator: false),
+                          readConfirmationPhrase: (automaticDeletion) =>
+                              _verificationInput(
+                                authenticator: false,
+                                automaticDeletion: automaticDeletion,
+                              ),
+                          acceptWaiver: _confirmBalanceWaiver,
                         );
-                        if (context.mounted && stopped != null)
+                        if (context.mounted && stopped != null) {
                           Navigator.pop(context, stopped);
+                        }
                       }),
               ),
               TextButton(
@@ -457,8 +523,12 @@ class _DeletionReviewSheetState extends State<_DeletionReviewSheet> {
 }
 
 class _DeletionInputDialog extends StatefulWidget {
-  const _DeletionInputDialog({required this.authenticator});
+  const _DeletionInputDialog({
+    required this.authenticator,
+    this.automaticDeletion = false,
+  });
   final bool authenticator;
+  final bool automaticDeletion;
 
   @override
   State<_DeletionInputDialog> createState() => _DeletionInputDialogState();
@@ -494,7 +564,10 @@ class _DeletionInputDialogState extends State<_DeletionInputDialog> {
           labelText: authenticator ? 'Six-digit code' : 'Type DELETE ACCOUNT',
           helperText: authenticator
               ? null
+              : widget.automaticDeletion
+              ? 'Your current and future meetups are canceled immediately. You have 48 hours to cancel deletion. The canceled meetups stay canceled.'
               : 'Pending payouts can delay deletion.',
+          helperMaxLines: 5,
         ),
       ),
       actions: [

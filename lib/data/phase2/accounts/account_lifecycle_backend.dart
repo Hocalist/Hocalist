@@ -127,6 +127,7 @@ class AccountDeletionView {
     required this.requestedAt,
     required this.revision,
     required this.cancelable,
+    this.automaticAfter,
     this.reused = false,
   });
 
@@ -139,6 +140,7 @@ class AccountDeletionView {
   final DateTime requestedAt;
   final int revision;
   final bool cancelable;
+  final DateTime? automaticAfter;
   final bool reused;
 
   bool get isBlocked => status == 'blocked' && holds.isNotEmpty;
@@ -332,6 +334,11 @@ class Phase2AccountLifecycleBackend implements AccountLifecycleBackend {
       }
       return data;
     } on AccountLifecycleRpcException catch (error) {
+      if (error.message.contains('deletion_cancellation_window_closed')) {
+        throw const AccountLifecycleUnavailableException(
+          'The 48-hour cancellation window has ended.',
+        );
+      }
       if (error.code == 'P0001' &&
           (error.message.contains('revision_conflict') ||
               error.message.contains('consent_version_mismatch'))) {
@@ -464,6 +471,7 @@ class Phase2AccountLifecycleBackend implements AccountLifecycleBackend {
       requestedAt: DateTime.parse(requestedAt).toUtc(),
       revision: row['revision'] is int ? row['revision']! as int : 1,
       cancelable: row['cancelable'] == true,
+      automaticAfter: DateTime.tryParse(row['automatic_after']?.toString() ?? ''),
       reused: row['reused'] == true,
     );
   }

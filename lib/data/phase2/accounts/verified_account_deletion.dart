@@ -8,6 +8,18 @@ import 'fresh_session_token.dart';
 
 enum DeletionVerification { password, google }
 
+class DeletionBalanceWaiver {
+  const DeletionBalanceWaiver(this.rewardsMinor, this.creditsMinor);
+
+  final int rewardsMinor;
+  final int creditsMinor;
+
+  Map<String, int> toJson() => {
+    'rewards_minor': rewardsMinor,
+    'credits_minor': creditsMinor,
+  };
+}
+
 class AccountDeletionReview {
   const AccountDeletionReview({
     required this.subscriptionLabels,
@@ -15,6 +27,7 @@ class AccountDeletionReview {
     required this.rewardsMinor,
     required this.payoutsMinor,
     required this.activeMeetups,
+    this.automaticDeletion = false,
   });
 
   factory AccountDeletionReview.fromJson(Map<String, dynamic> data) {
@@ -28,11 +41,13 @@ class AccountDeletionReview {
       rewardsMinor: data['rewards_minor'] as int,
       payoutsMinor: data['payouts_minor'] as int,
       activeMeetups: data['active_meetups'] as int,
+      automaticDeletion: data['automatic_deletion'] == true,
     );
   }
 
   final List<String> subscriptionLabels;
   final int creditsMinor, rewardsMinor, payoutsMinor, activeMeetups;
+  final bool automaticDeletion;
 }
 
 abstract interface class AccountDeletionActions {
@@ -51,8 +66,9 @@ abstract interface class EmailAccountDeletionActions
   Future<void> cancelActiveMeetups();
   Future<bool?> confirmWithEmail({
     required String emailToken,
-    required Future<String?> Function() readConfirmationPhrase,
+    required Future<String?> Function(bool automaticDeletion) readConfirmationPhrase,
     required Future<String?> Function() readAuthenticatorCode,
+    required Future<bool> Function(DeletionBalanceWaiver) acceptWaiver,
   });
 }
 
@@ -134,11 +150,12 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
   @override
   Future<bool?> confirmWithEmail({
     required String emailToken,
-    required Future<String?> Function() readConfirmationPhrase,
+    required Future<String?> Function(bool automaticDeletion) readConfirmationPhrase,
     required Future<String?> Function() readAuthenticatorCode,
+    required Future<bool> Function(DeletionBalanceWaiver) acceptWaiver,
   }) async {
     final user = client.auth.currentUser?.id;
-    await _invoke({'action': 'resume_email', 'email_token': emailToken});
+    final review = await _invoke({'action': 'resume_email', 'email_token': emailToken});
     try {
       final factors = (await client.auth.mfa.listFactors()).totp;
       if (factors.isNotEmpty) {
@@ -159,7 +176,14 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
         'Could not verify your authenticator. Check your code and try again.',
       );
     }
-    final phrase = await readConfirmationPhrase();
+    final balances = review['waivable_balances'];
+    final rewards = balances is Map ? balances['rewards_minor'] : null;
+    final credits = balances is Map ? balances['credits_minor'] : null;
+    final waiver = rewards is int && credits is int && (rewards > 0 || credits > 0)
+        ? DeletionBalanceWaiver(rewards, credits)
+        : null;
+    if (waiver != null && !await acceptWaiver(waiver)) return null;
+    final phrase = await readConfirmationPhrase(review['automatic_deletion'] == true);
     if (phrase == null) return null;
     if (client.auth.currentUser?.id != user) {
       throw const AccountLifecycleUnavailableException(
@@ -170,6 +194,7 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
       'action': 'confirm',
       'email_token': emailToken,
       'phrase': phrase,
+      if (waiver != null) 'waiver': waiver.toJson(),
     });
     return result['renewals_stopped'] == true;
   }
@@ -235,6 +260,10 @@ class SupabaseAccountDeletionActions implements EmailAccountDeletionActions {
           'Verify your account email before requesting deletion. Data Support can help if you can’t access it.',
         'rate_limited' =>
           'Wait a minute before sending another confirmation email.',
+        'deletion_balance_changed' =>
+          'Your balance changed. Review the updated amounts before confirming.',
+        'deletion_waiver_unavailable' =>
+          'The balance waiver is unavailable. Return to account deletion and review the current options.',
         'email_link_invalid' =>
           'This link expired or was already used. Request a new confirmation email.',
         'authenticator_required' =>

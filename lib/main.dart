@@ -732,6 +732,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   int _sellerReputationGeneration = 0;
   bool _sellerProfileFromConversation = false;
   int _navigationEpoch = 0;
+  int _accountDeletionReceiptRevision = 0;
   ({String? user, UserRole role, String query, int revision})? _marketplaceSearch;
   late final ReopenFlowCoordinator _reopenFlow;
   final _sellerLocationSettingsKey = GlobalKey();
@@ -6456,7 +6457,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       sessionCurrent: () => mounted && widget.accountSession?.userId == user,
     );
     if (result != null && mounted && widget.accountSession?.userId == user) {
-      go(AppPage.accountLifecycle);
+      setState(() => _accountDeletionReceiptRevision++);
+      if (page != AppPage.accountLifecycle) {
+        go(AppPage.accountLifecycle);
+      }
     }
   }
 
@@ -7985,6 +7989,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         final lifecycleSession = widget.accountSession;
         final lifecycleUserId = lifecycleSession?.userId;
         return AccountLifecyclePage(
+          key: ValueKey((lifecycleUserId, _accountDeletionReceiptRevision)),
           seller: role == UserRole.seller,
           backend: createConfiguredAccountLifecycleBackend(),
           deletionActions: createConfiguredAccountDeletionActions(

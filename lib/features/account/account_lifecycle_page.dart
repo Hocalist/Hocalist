@@ -234,7 +234,7 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
       if (!mounted) return;
       setState(
         () => _message =
-            'Deletion request canceled. Check Plans & credits for your renewal status.',
+            'Deletion request canceled. If your subscription renewal was stopped, check Plans & credits to manage it.',
       );
       await _load();
     } on AccountLifecycleConflictException {
@@ -312,6 +312,9 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
   List<Widget> _sections(BuildContext context) {
     final status = _status;
     if (status == null) return const <Widget>[];
+    final deletion = status.openDeletion;
+    final automaticAfter = deletion?.automaticAfter?.toLocal();
+    final localizations = MaterialLocalizations.of(context);
     final renewalPending =
         status.openDeletion?.holds.any(
           (hold) => hold.kind == 'renewals_pending',
@@ -439,14 +442,25 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
               onPressed: () => showSupportEmail(context),
               child: const Text('Contact Data Support'),
             ),
-          if (status.openDeletion != null) ...[
+          if (deletion != null) ...[
             Text(
-              'Deletion request: ${status.openDeletion!.status}'
-              ' · recorded ${status.openDeletion!.requestedAt.toLocal()}',
+              automaticAfter == null
+                  ? 'Deletion request: ${deletion.status}'
+                        ' · recorded ${deletion.requestedAt.toLocal()}'
+                  : deletion.cancelable
+                  ? 'Deletion scheduled'
+                  : 'Cancellation window closed',
               key: const ValueKey('lifecycle-deletion-status'),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            for (final hold in status.openDeletion!.holds)
+            if (automaticAfter != null)
+              Text(
+                deletion.cancelable
+                    ? 'You can cancel until ${localizations.formatMediumDate(automaticAfter)}'
+                          ' at ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(automaticAfter))}.'
+                    : 'Deletion proceeds automatically once any account holds are resolved.',
+              ),
+            for (final hold in deletion.holds)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
@@ -470,6 +484,14 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
                   ),
                 ),
               ),
+            if (!deletion.cancelable &&
+                deletion.holds.any((hold) =>
+                    hold.kind == 'earned_rewards' ||
+                    hold.kind == 'remaining_credits'))
+              TextButton(
+                onPressed: () => showSupportEmail(context),
+                child: const Text('Contact Data Support about your balance'),
+              ),
             if (_deleteError != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -485,13 +507,13 @@ class _AccountLifecyclePageState extends State<AccountLifecyclePage> {
                 ),
               ),
             const SizedBox(height: 10),
-            if (status.openDeletion!.cancelable && !renewalPending)
+            if (deletion.cancelable && (automaticAfter != null || !renewalPending))
               BuyerSecondaryButton(
                 key: const ValueKey('lifecycle-delete-cancel'),
                 label: 'Cancel deletion request',
                 onPressed: _busy
                     ? null
-                    : () => _cancelDeletion(status.openDeletion!),
+                    : () => _cancelDeletion(deletion),
               ),
           ],
         ],

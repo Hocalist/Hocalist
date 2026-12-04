@@ -233,7 +233,9 @@
       {
         "title": "In the app",
         "body": [
-          "Open More, then Account Settings, then Account data & deletion. You can review available account records or request an export. If you have active meetups, you can cancel them all from the deletion review. When you send a confirmation link to your verified email, Hocalist signs you out. Open the link, sign in again, enter your authenticator code if you have set one up, and type DELETE ACCOUNT. Hocalist emails you when it receives the request and again when deletion is complete."
+          "Open More, then Account Settings, then Account data & deletion. You can review available account records or request an export. When you send a confirmation link to your verified email, Hocalist signs you out. Open the link, sign in again, enter your authenticator code if you have set one up, and type DELETE ACCOUNT. If the app asks you to cancel active meetups before continuing, do that first. Hocalist emails you when it receives the request and again when deletion is complete.",
+          "If your app shows that automatic deletion is available, final confirmation cancels current and upcoming meetups for both parties and starts a 48-hour cancellation window. To cancel deletion, sign in and return to Account data & deletion before the deadline shown there. Canceled meetups stay canceled. After the deadline, eligible requests are processed automatically. Unresolved payouts, account holds, or records that need review can delay completion. Canceling a deletion request does not restart any subscription renewal that has already stopped.",
+          "If the app offers a balance waiver, you can agree to give up the exact amounts displayed for rewards below the withdrawal minimum and unused, unreserved HocaCredits. The waiver takes effect when deletion completes. Cancel before the deadline to keep those balances. Withdrawable rewards and pending payouts remain available for settlement."
         ]
       },
       {
