@@ -233,12 +233,70 @@ export function OfferChatButton({ id, revision, termsRevision, beginsNegotiation
 }
 
 type InboxEntry = { id: string; defaultOffer: string | null; preview: string; updated: string };
-type ThreadDeal = { id: string; title: string };
+type MeetupOffer = {
+  revision: number; termsRevision: string; hasReply: boolean; needsSellerConfirmation: boolean; schedule: Schedule;
+};
+type ThreadDeal = { id: string; title: string; meetup: MeetupOffer | null };
+
+function ChatMeetupAction({ target, meetup, onMeetups, onRefresh }: {
+  target: ChatTarget; meetup: MeetupOffer; onMeetups: () => void; onRefresh: () => void;
+}) {
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  async function confirm() {
+    if (busy || !key) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/dashboard/offers', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'accept', id: target.offer, conversation: target.conversation,
+          revision: meetup.revision, termsRevision: meetup.termsRevision, key }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        if (response.status === 409) { setKey(''); onRefresh(); }
+        throw new Error(result.message ?? 'Could not confirm the meetup. Review the offer and try again.');
+      }
+      setKey('');
+      setNotice(result.meetingStatus === 'proposed' ? 'Meetup sent for seller confirmation.' : 'Meetup confirmed.');
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Could not confirm the meetup. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="dashboard-confirm" aria-label="Meetup offer">
+    {notice ? <>
+      <p role="status">{notice}</p>
+      <button className="button secondary" type="button" onClick={onMeetups}>View meetups</button>
+    </> : !meetup.hasReply ? <p>Reply to the seller to unlock Accept offer and meet.</p> : <>
+      <p>{scheduleLabel(meetup.schedule)}</p>
+      {!key ? <button className="button primary" type="button" onClick={() => { setError(''); setKey(crypto.randomUUID()); }}>
+        {meetup.needsSellerConfirmation ? 'Propose meetup' : 'Accept offer and meet'}
+      </button> : <>
+        <p>{meetup.needsSellerConfirmation ? 'Send this time and place to the seller for confirmation?'
+          : 'Accept the offer and confirm this meetup?'}</p>
+        <div className="dashboard-row-actions">
+          <button className="button primary" type="button" disabled={busy} onClick={() => void confirm()}>
+            {busy ? 'Saving…' : meetup.needsSellerConfirmation ? 'Send meetup proposal' : 'Confirm meetup'}
+          </button>
+          <button className="button secondary" type="button" disabled={busy} onClick={() => setKey('')}>Go back</button>
+        </div>
+      </>}
+      {error && <p role="alert">{error}</p>}
+    </>}
+  </section>;
+}
 
 type PriceState = { version: number; agreed: number | null; currency: string; enabled: boolean;
   pending: { id: string; amount: number; own: boolean } | null };
 
-function ChatPriceTools({ role, target }: { role: DashboardRole; target: ChatTarget }) {
+function ChatPriceTools({ role, target, onChanged }: { role: DashboardRole; target: ChatTarget; onChanged: () => void }) {
   const [state, setState] = useState<PriceState | null>(null);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState('');
@@ -272,7 +330,7 @@ function ChatPriceTools({ role, target }: { role: DashboardRole; target: ChatTar
     if (!state) return;
     setNotice('');
     const result = await run<PriceState>(action, { id: conversation, offer, revision: state.version, ...payload });
-    if (result) { setState(result); setEditing(false); setNotice(note); }
+    if (result) { setState(result); setEditing(false); setNotice(note); onChanged(); }
     setRefresh(value => value + 1);
   }
   return <section className="dashboard-confirm" aria-label="Deal price">
@@ -302,8 +360,8 @@ function ChatPriceTools({ role, target }: { role: DashboardRole; target: ChatTar
   </section>;
 }
 
-export function DealChat({ role, initial }: {
-  role: DashboardRole; initial: { conversation: string; offer: string | null } | null;
+export function DealChat({ role, initial, onMeetups }: {
+  role: DashboardRole; initial: { conversation: string; offer: string | null } | null; onMeetups: () => void;
 }) {
   const [target, setTarget] = useState<ChatTarget | null>(initial?.offer
     ? { conversation: initial.conversation, offer: initial.offer } : null);
@@ -328,6 +386,7 @@ export function DealChat({ role, initial }: {
   const [pendingPhotos, setPendingPhotos] = useState<PendingChatPhoto[]>([]);
   const previewUrls = useRef(new Set<string>());
   const blockState = block?.id === thread ? block?.state : null;
+  const meetup = threadDeals.find(item => item.id === target?.offer)?.meetup;
   const targetRef = useRef(target);
   const seen = useRef<string | null>(null);
   const hasPaged = useRef(false);
@@ -582,7 +641,8 @@ export function DealChat({ role, initial }: {
           </div>
         </form>}
         {reportNotice && <p role="status">{reportNotice}</p>}
-        {blockState?.canMessage && <ChatPriceTools key={`${target.conversation}:${target.offer}`} role={role} target={target} />}
+        {blockState?.canMessage && <ChatPriceTools key={`${target.conversation}:${target.offer}`} role={role} target={target}
+          onChanged={() => setRefresh(value => value + 1)} />}
         {!blockState?.theirs && messageNext && <button className="button secondary" type="button" disabled={loadingPage} onClick={older}>Load older messages</button>}
         <ol className="dashboard-chat-messages" aria-label="Messages" aria-live="polite">
           {!blockState?.theirs && messages?.map(message => <li key={message.id} data-own={message.own}>
@@ -617,6 +677,9 @@ export function DealChat({ role, initial }: {
             {busy || mediaBusy ? 'Working…' : 'Send message'}
           </button>
         </form>}
+        {role === 'buyer' && blockState?.canMessage && meetup && <ChatMeetupAction
+          key={`${target.offer}:${meetup.revision}:${meetup.termsRevision}`} target={target} meetup={meetup}
+          onMeetups={onMeetups} onRefresh={() => setRefresh(value => value + 1)} />}
       </div> : thread && threadDeals.length > 1 ? <div>
         <p>Choose the deal you want to open in this conversation.</p>
         <div className="dashboard-row-actions">{threadDeals.map(deal => <button type="button" key={deal.id} className="button secondary"

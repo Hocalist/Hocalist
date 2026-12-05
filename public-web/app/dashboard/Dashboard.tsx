@@ -77,7 +77,7 @@ export default function Dashboard() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [confirmation, setConfirmation] = useState<{
-    action: 'close' | 'accept' | 'decline'; entry: DashboardEntry; key: string;
+    action: 'close' | 'decline'; entry: DashboardEntry; key: string;
   } | null>(null);
   const [requestEditor, setRequestEditor] = useState<{ id?: string } | null>(null);
   const [tools, setTools] = useState<string | null>(null);
@@ -203,10 +203,8 @@ export default function Dashboard() {
         return;
       }
       if (!response.ok) throw new Error('update');
-      const result = await response.json();
       setConfirmation(null);
-      setNotice(action === 'close' ? 'Request closed.' : action === 'accept'
-        ? result.meetingStatus === 'proposed' ? 'Meetup sent for seller confirmation.' : 'Meetup confirmed.' : 'Offer declined.');
+      setNotice(action === 'close' ? 'Request closed.' : 'Offer declined.');
       setReload(value => value + 1);
     } catch {
       setNotice('Could not confirm this change. Review the current status or try again.');
@@ -299,7 +297,8 @@ export default function Dashboard() {
         </header>
         {notice && <p className="dashboard-notice" role="status">{notice}</p>}
         {page.section === 'notifications' ? <NotificationList notices={notifications} onOpen={change} /> :
-        page.section === 'chats' ? <DealChat key={page.role} role={page.role} initial={selection.chat ?? null} /> :
+        page.section === 'chats' ? <DealChat key={page.role} role={page.role} initial={selection.chat ?? null}
+          onMeetups={() => change({ role: 'buyer', section: 'meetups' })} /> :
         page.section === 'rewards' ? <BuyerRewards /> :
         page.section === 'store' && listingEditor ? <StoreEditor key={listingEditor.id ?? 'new'} id={listingEditor.id}
           onClose={() => setListingEditor(null)} onSaved={listingSaved} /> :
@@ -388,23 +387,17 @@ export default function Dashboard() {
                   className="dashboard-close" disabled={busy}
                   onClick={() => { setNotice(''); setConfirmation({ action: 'close', entry, key: crypto.randomUUID() }); }}>Close request</button>}
               </div>}
-              {page.role === 'buyer' && page.section === 'offers' && (entry.status === 'submitted' || entry.status === 'selected') &&
+              {page.role === 'buyer' && page.section === 'offers' && entry.status === 'submitted' &&
                 entry.revision !== null && !confirmation && <div className="dashboard-row-actions">
-                  {entry.meeting?.time && <button type="button" className="button primary" disabled={busy} onClick={() => {
-                    setNotice(''); setConfirmation({ action: 'accept', entry, key: crypto.randomUUID() });
-                  }}>{entry.meeting.needsSellerConfirmation ? 'Propose meetup' : 'Accept offer and meet'}</button>}
-                  {entry.status === 'submitted' && <button type="button" className="dashboard-close" disabled={busy} onClick={() => {
+                  <button type="button" className="dashboard-close" disabled={busy} onClick={() => {
                     setNotice(''); setConfirmation({ action: 'decline', entry, key: crypto.randomUUID() });
-                  }}>Decline offer</button>}
+                  }}>Decline offer</button>
                 </div>}
               {confirmation?.entry.id === entry.id && <div className="dashboard-confirm" role="group" aria-label="Confirm change">
                 <p>{confirmation.action === 'close' ? 'Close this request? Sellers will no longer be able to make new offers on it.'
-                  : confirmation.action === 'accept' ? entry.meeting?.needsSellerConfirmation
-                    ? 'Send this meetup time and place to the seller for confirmation?'
-                    : 'Accept these offer terms and confirm the meetup?' : 'Decline this seller’s offer?'}</p>
+                  : 'Decline this seller’s offer?'}</p>
                 <button type="button" className="button primary" disabled={busy} onClick={confirmAction}>{busy ? 'Saving…' :
-                  confirmation.action === 'close' ? 'Confirm close' : confirmation.action === 'accept'
-                    ? entry.meeting?.needsSellerConfirmation ? 'Send meetup proposal' : 'Confirm meetup' : 'Confirm decline'}</button>
+                  confirmation.action === 'close' ? 'Confirm close' : 'Confirm decline'}</button>
                 <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmation(null)}>
                   {confirmation.action === 'close' ? 'Keep request' : 'Go back'}
                 </button>
