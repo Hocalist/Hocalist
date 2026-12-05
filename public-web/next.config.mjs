@@ -19,13 +19,12 @@ const nextConfig = {
       { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       { key: 'Referrer-Policy', value: 'no-referrer' },
     ] }];
-    if (process.env.HOCALIST_PAYGO_TEST_ENABLED === 'true') {
-      const base = rules[0].headers[0].value;
-      rules.push({ source: '/billing/:path*', headers: [{ key: 'Content-Security-Policy', value: base
-        .replace("script-src 'self'", "script-src 'self' https://js.stripe.com https://*.js.stripe.com")
-        .replace("connect-src 'self'", "connect-src 'self' https://api.stripe.com")
-        + '; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com' }] });
-    }
+    // Scope Stripe.js to billing pages. The API independently enforces the payment mode.
+    const base = rules[0].headers[0].value;
+    rules.push({ source: '/billing/:path*', headers: [{ key: 'Content-Security-Policy', value: base
+      .replace("script-src 'self'", "script-src 'self' https://js.stripe.com https://*.js.stripe.com")
+      .replace("connect-src 'self'", "connect-src 'self' https://api.stripe.com https://m.stripe.com https://m.stripe.network")
+      + '; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; worker-src blob:' }] });
     return rules;
   },
 };
