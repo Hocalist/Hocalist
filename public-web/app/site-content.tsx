@@ -22,7 +22,7 @@ export const sellerPlanUrl = process.env.NEXT_PUBLIC_SELLER_PLAN_URL || '';
 
 const headerCtas = [
   { href: '/download#launch-updates', label: 'Get app updates' },
-  { href: '/billing', label: 'Seller sign in' }
+  { href: '/dashboard', label: 'Log in / Sign up' }
 ];
 
 export function SiteHeader() {
@@ -40,8 +40,8 @@ export function SiteHeader() {
       </nav>
       <MobileMenu ctaItems={headerCtas} navItems={siteNav} />
       <div className="header-actions">
-        <Link className="ghost-link" href="/billing">
-          Seller sign in
+        <Link className="ghost-link" href="/dashboard">
+          Log in / Sign up
         </Link>
         <Link className="button primary small" href="/download">
           Get app updates <span aria-hidden="true">↗</span>

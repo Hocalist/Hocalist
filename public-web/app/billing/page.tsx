@@ -1,5 +1,7 @@
 import { OfflineNotice, PageShell } from '../site-content';
 import BillingPortal from './BillingPortal';
+import DesktopSellerBilling from './DesktopSellerBilling';
+import { desktopBillingMode } from '../lib/desktop-billing';
 import { ReturnToApp } from './ReturnToApp';
 import './seller-billing.css';
 
@@ -19,12 +21,14 @@ export default async function BillingPage({
   const params = await searchParams;
   const previewKind = typeof params.preview === 'string' ? params.preview : null;
   const returnTo = typeof params.returnTo === 'string' ? params.returnTo : null;
+  const desktopMode = params.desktop === '1' ? desktopBillingMode() : null;
 
   return (
     <PageShell>
       <main className="billing-page">
         <ReturnToApp />
-        <BillingPortal previewKind={previewKind} returnTo={returnTo} />
+        {desktopMode ? <DesktopSellerBilling mode={desktopMode} /> :
+          <BillingPortal previewKind={previewKind} returnTo={returnTo} />}
         <section className="page-section billing-boundary">
           <div className="billing-boundary-copy">
             <p className="billing-note">
