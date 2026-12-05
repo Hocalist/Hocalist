@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { BrandLoading } from '../brand-loading';
 import type { DashboardEntry, DashboardRole, DashboardSection } from '../lib/marketplace-dashboard';
@@ -278,7 +277,7 @@ export default function Dashboard() {
             {item === 'notifications' && !!notifications.page?.unread &&
               <span className="dashboard-unread" aria-label={`${notifications.page.unread} unread`}>{notifications.page.unread}</span>}
           </button>)}
-          {page.role === 'seller' && <Link href="/billing?desktop=1">Plans &amp; Credits <span aria-hidden="true">↗</span></Link>}
+          {page.role === 'seller' && <a href="/billing?desktop=1">Plans &amp; Credits <span aria-hidden="true">↗</span></a>}
         </nav>
         <button type="button" className="dashboard-sign-out" disabled={busy || notifications.busy} onClick={signOut}>Sign out</button>
       </aside>
@@ -313,7 +312,7 @@ export default function Dashboard() {
         {(page.section === 'requests' || page.section === 'leads') && !selection.focus &&
           <NotificationList notices={notifications} recent onOpen={change} />}
         {page.entries.length === 0 && <p className="dashboard-empty">
-          {page.recommendationState === 'locked' ? <>Recommended Leads is available on Pro and Elite. <Link href="/billing?desktop=1">View plans</Link></> :
+          {page.recommendationState === 'locked' ? <>Recommended Leads is available on Pro and Elite. <a href="/billing?desktop=1">View plans</a></> :
             page.recommendationState === 'no_basis' ? 'Set your seller categories or service area to get recommendations.' : section.empty}
         </p>}
         {page.section === 'store' && <SellerReviews />}
