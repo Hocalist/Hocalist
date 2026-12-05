@@ -94,6 +94,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Version '), findsOneWidget);
       expect(find.text('Accounts and profiles'), findsOneWidget);
+
+      final firstParagraph = find.textContaining('Hocalist LLC operates');
+      final scrollPosition = Scrollable.of(
+        tester.element(firstParagraph),
+      ).position;
+      await tester.drag(firstParagraph.hitTestable(), const Offset(0, -160));
+      await tester.pumpAndSettle();
+      expect(scrollPosition.pixels, greaterThan(0));
+
+      final secondParagraph = find.textContaining('We collect the information');
+      final scrolledPixels = scrollPosition.pixels;
+      await tester.drag(secondParagraph.hitTestable(), const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(scrollPosition.pixels, lessThan(scrolledPixels));
+
+      await tester.longPress(firstParagraph.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Copy'), findsOneWidget);
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('All policies'));
       await tester.tap(find.text('All policies'));
       await tester.pumpAndSettle();
 

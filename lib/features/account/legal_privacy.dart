@@ -57,87 +57,89 @@ class _LegalPrivacySheetState extends State<_LegalPrivacySheet> {
       subtitle: selected == null ? null : 'Version ${selected['version']}',
       icon: Icons.policy_outlined,
       onClose: () => Navigator.of(context).pop(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (selected == null)
-            FutureBuilder<List<Map<String, dynamic>>>(
-              future: _policies,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Text(
-                    'Policies couldn’t be loaded. Visit hocalist.com/legal for the current policies.',
+      child: SelectionArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (selected == null)
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: _policies,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Text(
+                      'Policies couldn’t be loaded. Visit hocalist.com/legal for the current policies.',
+                    );
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return Column(
+                    children: [
+                      for (final policy in snapshot.requireData)
+                        ListTile(
+                          key: ValueKey('legal-${policy['slug']}'),
+                          title: Text(policy['title'] as String),
+                          subtitle: Text(policy['lead'] as String),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => setState(() => _selected = policy),
+                        ),
+                    ],
                   );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                return Column(
-                  children: [
-                    for (final policy in snapshot.requireData)
-                      ListTile(
-                        key: ValueKey('legal-${policy['slug']}'),
-                        title: Text(policy['title'] as String),
-                        subtitle: Text(policy['lead'] as String),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => setState(() => _selected = policy),
-                      ),
-                  ],
-                );
-              },
-            )
-          else ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => setState(() => _selected = null),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('All policies'),
-              ),
-            ),
-            Text(selected['lead'] as String, style: type.bodyLarge),
-            for (final section
-                in (selected['sections'] as List)
-                    .cast<Map<String, dynamic>>()) ...[
-              const SizedBox(height: 16),
-              Semantics(
-                header: true,
-                child: Text(
-                  section['title'] as String,
-                  style: type.titleMedium,
+                },
+              )
+            else ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _selected = null),
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('All policies'),
                 ),
               ),
-              for (final paragraph in (section['body'] as List).cast<String>())
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: SelectableText(paragraph, style: type.bodyMedium),
+              Text(selected['lead'] as String, style: type.bodyLarge),
+              for (final section
+                  in (selected['sections'] as List)
+                      .cast<Map<String, dynamic>>()) ...[
+                const SizedBox(height: 16),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    section['title'] as String,
+                    style: type.titleMedium,
+                  ),
                 ),
+                for (final paragraph in (section['body'] as List).cast<String>())
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(paragraph, style: type.bodyMedium),
+                  ),
+              ],
+              if (selected['slug'] == 'account-data' &&
+                  widget.hasAccountData) ...[
+                const SizedBox(height: 16),
+                BuyerPrimaryButton(
+                  label: 'Open account data & deletion',
+                  onPressed: () => Navigator.of(context).pop(true),
+                ),
+              ],
+              if (selected['support'] case final List topics) ...[
+                const SizedBox(height: 16),
+                Text('Email us', style: type.titleMedium),
+                SupportEmailLinks(
+                  topicIds: topics.cast<String>(),
+                  includeDeletion: selected['slug'] == 'account-data',
+                  includeImageRemoval: selected['slug'] == 'community-safety',
+                ),
+              ],
             ],
-            if (selected['slug'] == 'account-data' &&
-                widget.hasAccountData) ...[
-              const SizedBox(height: 16),
-              BuyerPrimaryButton(
-                label: 'Open account data & deletion',
-                onPressed: () => Navigator.of(context).pop(true),
+            if (selected == null)
+              TextButton.icon(
+                onPressed: () => showSupportEmail(context),
+                icon: const Icon(Icons.mail_outline),
+                label: const Text('Email us'),
               ),
-            ],
-            if (selected['support'] case final List topics) ...[
-              const SizedBox(height: 16),
-              Text('Email us', style: type.titleMedium),
-              SupportEmailLinks(
-                topicIds: topics.cast<String>(),
-                includeDeletion: selected['slug'] == 'account-data',
-                includeImageRemoval: selected['slug'] == 'community-safety',
-              ),
-            ],
           ],
-          if (selected == null)
-            TextButton.icon(
-              onPressed: () => showSupportEmail(context),
-              icon: const Icon(Icons.mail_outline),
-              label: const Text('Email us'),
-            ),
-        ],
+        ),
       ),
     );
   }
