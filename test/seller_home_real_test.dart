@@ -263,7 +263,6 @@ void main() {
           onProfile: () {},
           onEditProfile: () {},
           onSettings: () {},
-          onNotifications: () {},
           onAccessibility: () {},
           onSafety: () {},
           onHelp: () {},

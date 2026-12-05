@@ -31,7 +31,7 @@ void main() {
   ) async {
     void noop() {}
     var previews = 0;
-    var addresses = 0;
+    var trusted = 0;
     const id = '11111111-1111-4111-8111-111111111111';
     await _pump(
       tester,
@@ -42,12 +42,11 @@ void main() {
         ),
         child: SupportPage(
           onViewPublicProfile: () => previews++,
-          onAddresses: () => addresses++,
+          onTrustedContacts: () => trusted++,
           accent: Colors.pink,
           name: 'Buyer',
           email: 'test@example.com',
           avatarMediaId: id,
-          onNotifications: noop,
           onSaved: noop,
           onSafety: noop,
           onReport: noop,
@@ -66,21 +65,20 @@ void main() {
     await tester.ensureVisible(find.text('View public profile'));
     await tester.tap(find.text('View public profile'));
     expect(previews, 1);
-    await tester.ensureVisible(find.text('Addresses'));
-    await tester.tap(find.text('Addresses'));
-    expect(addresses, 1);
+    await tester.ensureVisible(find.text('Trusted contacts'));
+    await tester.tap(find.text('Trusted contacts'));
+    expect(trusted, 1);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: ApprovedSellerMorePage(
             onViewPublicProfile: () => previews++,
-          onAddresses: () => addresses++,
+            onTrustedContacts: () => trusted++,
             sellerName: 'Seller',
             avatarMediaId: id,
             onProfile: noop,
             onEditProfile: noop,
             onSettings: noop,
-            onNotifications: noop,
             onAccessibility: noop,
             onSafety: noop,
             onHelp: noop,
@@ -95,9 +93,9 @@ void main() {
       id,
     );
     expect(find.text('Edit profile'), findsOneWidget);
-    await tester.ensureVisible(find.text('Locations & addresses'));
-    await tester.tap(find.text('Locations & addresses'));
-    expect(addresses, 2);
+    await tester.ensureVisible(find.text('Trusted contacts'));
+    await tester.tap(find.text('Trusted contacts'));
+    expect(trusted, 2);
     expect(tester.takeException(), isNull);
   });
 

@@ -19,6 +19,7 @@ Offer _offer(
   String id, {
   OfferRevisionStatus? newerRevisionStatus,
   OfferStatus status = OfferStatus.selected,
+  bool buyerHasReplied = true,
 }) {
   final newPriceAccepted = newerRevisionStatus == OfferRevisionStatus.accepted;
   final terms = OfferTerms(
@@ -43,6 +44,7 @@ Offer _offer(
     sellerDisplayName: 'Jonathan Sanchez',
     requestTitle: 'iPad Air 5th Gen (64GB)',
     status: status,
+    buyerHasReplied: buyerHasReplied,
     conversationId: status == OfferStatus.submitted ? null : 'chat-$id',
     acceptedRevisionId: status == OfferStatus.submitted
         ? null
@@ -103,7 +105,7 @@ void main() {
     expect(find.text('No upcoming meetings yet'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
-  testWidgets('a newly received offer appears on Home before chat starts', (t) async {
+  testWidgets('only the offer the buyer replied to appears in Deals in progress', (t) async {
     Offer? opened;
     t.view.physicalSize = const Size(390, 1800);
     t.view.devicePixelRatio = 1;
@@ -113,17 +115,24 @@ void main() {
       name: 'Buyer', requestTitle: '', requestPosted: false,
       onCreate: () {}, onRequestDetails: () {}, onOffers: () {}, onRecentActivity: () {}, onWallet: () {},
       realRequests: const [], realMeetings: const [],
-      homeOffers: [_offer('new', status: OfferStatus.submitted), _offer('closed', status: OfferStatus.declined)],
+      homeOffers: [
+        _offer('new', status: OfferStatus.submitted, buyerHasReplied: false),
+        _offer('replied', status: OfferStatus.submitted),
+        _offer('accepted-without-reply', buyerHasReplied: false),
+        _offer('closed', status: OfferStatus.declined),
+      ],
       onOpenNegotiation: (offer) => opened = offer,
       onAcceptNegotiation: (_) {}, onNegotiationOptions: (_) {},
     )));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-negotiation-new')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-negotiation-new')), findsNothing);
+    expect(find.byKey(const ValueKey('home-negotiation-accepted-without-reply')), findsNothing);
+    expect(find.byKey(const ValueKey('home-negotiation-replied')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-negotiation-closed')), findsNothing);
     expect(find.text('Accept offer and meet'), findsOneWidget);
     await t.ensureVisible(find.byTooltip('Chat with seller'));
     await t.tap(find.byTooltip('Chat with seller'));
-    expect(opened?.id, 'new');
+    expect(opened?.id, 'replied');
     expect(opened?.conversationId, isNull);
     expect(t.takeException(), isNull);
   });

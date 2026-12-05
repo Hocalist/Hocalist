@@ -904,6 +904,7 @@ Offer decodeOfferJson(Map<String, Object?> row, String context) {
     ),
     acceptedRevisionId: _optionalString(row, 'accepted_revision_id'),
     conversationId: _optionalString(row, 'conversation_id'),
+    buyerHasReplied: _optionalBool(row, 'buyer_has_replied') ?? false,
     purchaseSelected: _optionalBool(row, 'purchase_selected') ?? false,
     requestFirstAcceptedAt: _optionalTimestamp(
       row,

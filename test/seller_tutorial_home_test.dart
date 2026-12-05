@@ -113,7 +113,6 @@ void main() {
     onProfile: () {},
     onEditProfile: () {},
     onSettings: () {},
-    onNotifications: () {},
     onAccessibility: () {},
     onSafety: () {},
     onHelp: () {},
@@ -298,7 +297,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sellerSaveProfile')));
     await tester.pumpAndSettle();
-    expect(find.text('Seller mode'), findsOneWidget);
+    expect(find.text('Seller mode'), findsNothing);
     expect(find.byKey(const Key('sellerNavHome')), findsOneWidget);
     expect(find.text('Find more buyers'), findsOneWidget);
   });
@@ -343,7 +342,7 @@ void main() {
     for (final oldLabel in ['Offers', 'Messages', 'Customers', 'Account']) {
       expect(find.text(oldLabel), findsNothing);
     }
-    expect(find.text('Seller mode'), findsOneWidget);
+    expect(find.text('Seller mode'), findsNothing);
     expect(find.text('Find more buyers'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

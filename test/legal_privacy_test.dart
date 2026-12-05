@@ -3,49 +3,60 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hocalist/features/account/legal_privacy.dart';
-import 'package:hocalist/features/seller/approved_seller_account_pages.dart';
-import 'package:hocalist/main.dart' show AppTextSize, BuyerSettingsPage;
+import 'package:hocalist/features/approved/approved_replica_metrics.dart';
+import 'package:hocalist/features/seller/approved_seller_more_page.dart';
+import 'package:hocalist/main.dart' show SupportPage;
 
 void main() {
   for (final seller in [false, true]) {
-    testWidgets(
-      'Account Settings exposes legal policies in Privacy (seller=$seller)',
-      (tester) async {
-        var opened = false;
-        void open() => opened = true;
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: seller
-                    ? ApprovedSellerSettingsPage(
-                        darkMode: false,
-                        textSizeLabel: 'Default',
-                        onBack: () {},
-                        onEditProfile: () {},
-                        onThemeChanged: (_) {},
-                        onAccessibility: () {},
-                        onLegalPrivacy: open,
-                      )
-                    : BuyerSettingsPage(
-                        darkMode: false,
-                        textSize: AppTextSize.values.first,
-                        onEditProfile: () {},
-                        onThemeChanged: (_) {},
-                        onAccessibility: () {},
+    testWidgets('More exposes legal policies (seller=$seller)', (tester) async {
+      var opened = false;
+      void open() => opened = true;
+      void noop() {}
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: seller
+                ? ApprovedSellerMorePage(
+                    sellerName: 'Seller',
+                    onProfile: noop,
+                    onEditProfile: noop,
+                    onSettings: noop,
+                    onAccessibility: noop,
+                    onSafety: noop,
+                    onHelp: noop,
+                    onLogout: noop,
+                    onLegalPrivacy: open,
+                  )
+                : SingleChildScrollView(
+                    child: ApprovedReplicaScope(
+                      metrics: ApprovedReplicaMetrics.resolve(
+                        availableWidth: 390,
+                        textScaler: TextScaler.noScaling,
+                      ),
+                      child: SupportPage(
+                        accent: Colors.blue,
+                        name: 'Buyer',
+                        email: 'buyer@example.com',
+                        onSaved: noop,
+                        onSafety: noop,
+                        onReport: noop,
+                        onHelp: noop,
+                        onEditProfile: noop,
+                        onSettings: noop,
+                        onLogout: noop,
                         onLegalPrivacy: open,
                       ),
-              ),
-            ),
+                    ),
+                  ),
           ),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Privacy'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Legal & Privacy'));
-        expect(opened, isTrue);
-      },
-    );
+        ),
+      );
+      final legal = find.text('Legal & Privacy').last;
+      await tester.scrollUntilVisible(legal, 100);
+      await tester.tap(legal);
+      expect(opened, isTrue);
+    });
   }
 
   testWidgets(

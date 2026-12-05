@@ -10668,12 +10668,12 @@ enum BuyerProfilePhotoAction { camera, gallery, remove }
 
 class SupportPage extends StatelessWidget {
   const SupportPage({
-    this.onAddresses,
+    this.onTrustedContacts,
+    this.onLegalPrivacy,
     this.onViewPublicProfile,
     required this.accent,
     required this.name,
     required this.email,
-    required this.onNotifications,
     this.onRewards,
     required this.onSaved,
     required this.onSafety,
@@ -10687,12 +10687,12 @@ class SupportPage extends StatelessWidget {
     super.key,
   });
 
-  final VoidCallback? onAddresses;
+  final VoidCallback? onTrustedContacts;
+  final VoidCallback? onLegalPrivacy;
   final VoidCallback? onViewPublicProfile;
   final Color accent;
   final String name;
   final String email;
-  final VoidCallback onNotifications;
   final VoidCallback? onRewards;
   final VoidCallback onSaved;
   final VoidCallback onSafety;
@@ -10735,7 +10735,6 @@ class SupportPage extends StatelessWidget {
         SizedBox(height: metrics.spacing(7)),
         _BuyerMoreMenuGroup(
           items: [
-            if (onAddresses != null) _BuyerMoreItem(icon: Icons.location_on_outlined, title: 'Addresses', onTap: onAddresses!),
             if (onViewPublicProfile != null)
               _BuyerMoreItem(icon: Icons.visibility_outlined, title: 'View public profile', onTap: onViewPublicProfile!),
             _BuyerMoreItem(
@@ -10749,11 +10748,6 @@ class SupportPage extends StatelessWidget {
               onTap: onSettings,
             ),
             _BuyerMoreItem(
-              icon: Icons.notifications_outlined,
-              title: 'Notifications',
-              onTap: onNotifications,
-            ),
-            _BuyerMoreItem(
               icon: Icons.bookmark_border,
               title: 'Saved',
               onTap: onSaved,
@@ -10765,6 +10759,12 @@ class SupportPage extends StatelessWidget {
         SizedBox(height: metrics.spacing(7)),
         _BuyerMoreMenuGroup(
           items: [
+            if (onTrustedContacts != null)
+              _BuyerMoreItem(
+                icon: Icons.health_and_safety_outlined,
+                title: 'Trusted contacts',
+                onTap: onTrustedContacts!,
+              ),
             _BuyerMoreItem(
               icon: Icons.shield_outlined,
               title: 'Safety Guide',
@@ -10777,6 +10777,20 @@ class SupportPage extends StatelessWidget {
             ),
           ],
         ),
+        if (onLegalPrivacy != null) ...[
+          SizedBox(height: metrics.spacing(18)),
+          const _BuyerMoreSectionLabel('LEGAL & PRIVACY'),
+          SizedBox(height: metrics.spacing(7)),
+          _BuyerMoreMenuGroup(
+            items: [
+              _BuyerMoreItem(
+                icon: Icons.policy_outlined,
+                title: 'Legal & Privacy',
+                onTap: onLegalPrivacy!,
+              ),
+            ],
+          ),
+        ],
         SizedBox(height: metrics.spacing(20)),
         SizedBox(
           width: double.infinity,
@@ -11934,7 +11948,7 @@ class _BuyerAccountSettingsPage extends StatelessWidget {
     this.securityStatus,
     this.pendingEmailChange,
     this.onAccountLifecycle,
-    this.onLegalPrivacy,
+    this.onNotificationPreferences,
     this.contactEditor,
   });
 
@@ -11950,7 +11964,7 @@ class _BuyerAccountSettingsPage extends StatelessWidget {
   final String? securityStatus;
   final String? pendingEmailChange;
   final VoidCallback? onAccountLifecycle;
-  final VoidCallback? onLegalPrivacy;
+  final VoidCallback? onNotificationPreferences;
   final Widget? contactEditor;
 
   @override
@@ -12005,21 +12019,16 @@ class _BuyerAccountSettingsPage extends StatelessWidget {
               status: textSize.label,
               onTap: onAccessibility,
             ),
+            if (onNotificationPreferences != null)
+              _BuyerSubpageRow(
+                icon: Icons.notifications_outlined,
+                title: 'Notification preferences',
+                body: 'Choose which Hocalist notifications to receive.',
+                onTap: onNotificationPreferences,
+              ),
             const AnalyticsConsentSetting(),
           ],
         ),
-        if (onLegalPrivacy != null)
-          _BuyerSubpageSection(
-            title: 'Legal',
-            children: [
-              _BuyerSubpageRow(
-                icon: Icons.policy_outlined,
-                title: 'Legal & Privacy',
-                body: 'Terms, policies, permissions, and account data.',
-                onTap: onLegalPrivacy,
-              ),
-            ],
-          ),
         if (onAccountLifecycle != null)
           _BuyerSubpageSection(
             title: 'Account Management',
@@ -12272,7 +12281,7 @@ class BuyerSettingsPage extends StatelessWidget {
     this.securityStatus,
     this.pendingEmailChange,
     this.onAccountLifecycle,
-    this.onLegalPrivacy,
+    this.onNotificationPreferences,
     this.contactEditor,
     super.key,
   });
@@ -12295,7 +12304,7 @@ class BuyerSettingsPage extends StatelessWidget {
 
   /// Consent, export and deletion-request entry.
   final VoidCallback? onAccountLifecycle;
-  final VoidCallback? onLegalPrivacy;
+  final VoidCallback? onNotificationPreferences;
   final Widget? contactEditor;
 
   @override
@@ -12312,7 +12321,7 @@ class BuyerSettingsPage extends StatelessWidget {
       securityStatus: securityStatus,
       pendingEmailChange: pendingEmailChange,
       onAccountLifecycle: onAccountLifecycle,
-      onLegalPrivacy: onLegalPrivacy,
+      onNotificationPreferences: onNotificationPreferences,
       contactEditor: contactEditor,
     );
   }
@@ -13918,9 +13927,9 @@ class FormStepPage extends StatelessWidget {
 }
 
 class BuyerEditProfileMenu extends StatelessWidget {
-  const BuyerEditProfileMenu({super.key, required this.onDetails, required this.onVisibility, this.onVehicle, this.onTrustedMeetup, this.onLiveSharing});
+  const BuyerEditProfileMenu({super.key, required this.onDetails, required this.onVisibility, this.onVehicle, this.onAddresses, this.onLiveSharing});
   final VoidCallback onDetails, onVisibility;
-  final VoidCallback? onVehicle, onTrustedMeetup, onLiveSharing;
+  final VoidCallback? onVehicle, onAddresses, onLiveSharing;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     const _BuyerMoreSectionLabel('PROFILE'),
@@ -13929,7 +13938,7 @@ class BuyerEditProfileMenu extends StatelessWidget {
       _BuyerMoreItem(icon: Icons.person_outline, title: 'Profile details', onTap: onDetails),
       _BuyerMoreItem(icon: Icons.visibility_outlined, title: 'Profile visibility', onTap: onVisibility),
       if (onVehicle != null) _BuyerMoreItem(icon: Icons.directions_car_outlined, title: 'Vehicle details', onTap: onVehicle!),
-      if (onTrustedMeetup != null) _BuyerMoreItem(icon: Icons.health_and_safety_outlined, title: 'Trusted contacts', onTap: onTrustedMeetup!),
+      if (onAddresses != null) _BuyerMoreItem(icon: Icons.place_outlined, title: 'Locations & addresses', onTap: onAddresses!),
       if (onLiveSharing != null) _BuyerMoreItem(icon: Icons.location_on_outlined, title: 'Live meetup sharing', onTap: onLiveSharing!),
     ]),
   ]);

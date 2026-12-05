@@ -8,13 +8,13 @@ import 'seller_app_shell.dart';
 
 class ApprovedSellerMorePage extends StatelessWidget {
   const ApprovedSellerMorePage({
-    this.onAddresses,
+    this.onTrustedContacts,
+    this.onLegalPrivacy,
     this.onViewPublicProfile,
     required this.sellerName,
     required this.onProfile,
     required this.onEditProfile,
     required this.onSettings,
-    required this.onNotifications,
     required this.onAccessibility,
     required this.onSafety,
     required this.onHelp,
@@ -27,7 +27,8 @@ class ApprovedSellerMorePage extends StatelessWidget {
     super.key,
   });
 
-  final VoidCallback? onAddresses;
+  final VoidCallback? onTrustedContacts;
+  final VoidCallback? onLegalPrivacy;
   final VoidCallback? onViewPublicProfile;
   final String sellerName;
   final String sellerEmail;
@@ -35,7 +36,6 @@ class ApprovedSellerMorePage extends StatelessWidget {
   final VoidCallback onProfile;
   final VoidCallback onEditProfile;
   final VoidCallback onSettings;
-  final VoidCallback onNotifications;
   final VoidCallback onAccessibility;
   final VoidCallback onSafety;
   final VoidCallback onHelp;
@@ -104,19 +104,12 @@ class ApprovedSellerMorePage extends StatelessWidget {
             _MoreSection(
               title: 'Account',
               items: [
-                if (onAddresses != null) _MoreItem(keyName: 'sellerMoreAddresses', icon: Icons.location_on_outlined, label: 'Locations & addresses', onTap: onAddresses!),
                 if (onViewPublicProfile != null) _MoreItem(keyName: 'sellerMorePublicProfile', icon: Icons.visibility_outlined, label: 'View public profile', onTap: onViewPublicProfile!),
                 _MoreItem(
                   keyName: 'sellerMoreSettings',
                   icon: Icons.settings_outlined,
                   label: 'Account settings',
                   onTap: onSettings,
-                ),
-                _MoreItem(
-                  keyName: 'sellerMoreNotifications',
-                  icon: Icons.notifications_none_rounded,
-                  label: 'Notification preferences',
-                  onTap: onNotifications,
                 ),
                 _MoreItem(
                   keyName: 'sellerMoreAccessibility',
@@ -128,8 +121,15 @@ class ApprovedSellerMorePage extends StatelessWidget {
             ),
             SizedBox(height: metrics.spacing(12)),
             _MoreSection(
-              title: 'Safety & help',
+              title: 'Support & Safety',
               items: [
+                if (onTrustedContacts != null)
+                  _MoreItem(
+                    keyName: 'sellerMoreTrustedContacts',
+                    icon: Icons.health_and_safety_outlined,
+                    label: 'Trusted contacts',
+                    onTap: onTrustedContacts!,
+                  ),
                 _MoreItem(
                   keyName: 'sellerMoreSafety',
                   icon: Icons.shield_outlined,
@@ -144,6 +144,20 @@ class ApprovedSellerMorePage extends StatelessWidget {
                 ),
               ],
             ),
+            if (onLegalPrivacy != null) ...[
+              SizedBox(height: metrics.spacing(12)),
+              _MoreSection(
+                title: 'Legal & Privacy',
+                items: [
+                  _MoreItem(
+                    keyName: 'sellerMoreLegalPrivacy',
+                    icon: Icons.policy_outlined,
+                    label: 'Legal & Privacy',
+                    onTap: onLegalPrivacy!,
+                  ),
+                ],
+              ),
+            ],
             SizedBox(height: metrics.spacing(16)),
             OutlinedButton.icon(
               key: const Key('sellerMoreLogout'),
@@ -398,16 +412,16 @@ class _MoreItem extends StatelessWidget {
 }
 
 class SellerEditProfileMenu extends StatelessWidget {
-  const SellerEditProfileMenu({super.key, required this.onDetails, required this.onVisibility, this.onCategories, this.onVehicle, this.onTrustedMeetup, this.onLiveSharing});
+  const SellerEditProfileMenu({super.key, required this.onDetails, required this.onVisibility, this.onCategories, this.onVehicle, this.onAddresses, this.onLiveSharing});
   final VoidCallback onDetails, onVisibility;
-  final VoidCallback? onCategories, onVehicle, onTrustedMeetup, onLiveSharing;
+  final VoidCallback? onCategories, onVehicle, onAddresses, onLiveSharing;
   @override
   Widget build(BuildContext context) => _MoreSection(title: 'Profile', items: [
     _MoreItem(keyName: 'sellerEditBusiness', icon: Icons.storefront_outlined, label: 'Business profile', onTap: onDetails),
     if (onCategories != null) _MoreItem(keyName: 'sellerEditCategories', icon: Icons.category_outlined, label: 'Categories', onTap: onCategories!),
     _MoreItem(keyName: 'sellerEditVisibility', icon: Icons.visibility_outlined, label: 'Contact & visibility', onTap: onVisibility),
     if (onVehicle != null) _MoreItem(keyName: 'sellerEditVehicle', icon: Icons.directions_car_outlined, label: 'Vehicle details', onTap: onVehicle!),
-    if (onTrustedMeetup != null) _MoreItem(keyName: 'sellerEditTrustedContacts', icon: Icons.health_and_safety_outlined, label: 'Trusted contacts', onTap: onTrustedMeetup!),
+    if (onAddresses != null) _MoreItem(keyName: 'sellerEditAddresses', icon: Icons.place_outlined, label: 'Locations & addresses', onTap: onAddresses!),
     if (onLiveSharing != null) _MoreItem(keyName: 'sellerEditLiveSharing', icon: Icons.location_on_outlined, label: 'Live meetup sharing', onTap: onLiveSharing!),
   ]);
 }

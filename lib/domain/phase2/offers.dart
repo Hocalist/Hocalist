@@ -219,6 +219,7 @@ class Offer {
     this.requestMinimumMinor,
     this.acceptedRevisionId,
     this.conversationId,
+    this.buyerHasReplied = false,
     this.purchaseSelected = false,
     DateTime? requestFirstAcceptedAt,
     DateTime? requestAcceptanceExpiresAt,
@@ -262,6 +263,9 @@ class Offer {
 
   /// Conversation opened for this offer once a seller is selected.
   final String? conversationId;
+
+  /// Whether the buyer sent a message scoped to this offer.
+  final bool buyerHasReplied;
 
   /// True when the buyer designated this negotiation as the final purchase.
   /// Only this seller can complete the request PIN.
@@ -356,6 +360,7 @@ class Offer {
       status: status ?? this.status,
       acceptedRevisionId: acceptedRevisionId ?? this.acceptedRevisionId,
       conversationId: conversationId ?? this.conversationId,
+      buyerHasReplied: buyerHasReplied,
       stamp: stamp ?? this.stamp,
       purchaseSelected: purchaseSelected ?? this.purchaseSelected,
       requestFirstAcceptedAt:

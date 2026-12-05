@@ -5697,12 +5697,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       onSaved: () { if(mounted)setState((){}); });
     final vehicle = _meetupSafety == null ? null : _editMeetupVehicle;
     final liveSharing = _meetupSafety == null ? null : _openLiveMeetupShares;
-    final openTrusted = trusted == null ? null : () => unawaited(_openTrustedMeetup());
+    void openAddresses() => _openAddresses(seller);
     return ProfileOverviewPage(
       key: ValueKey('profile-overview-${account.userId}-$seller'),
       menuBuilder: (edit, visibility, categories) => seller
-          ? SellerEditProfileMenu(onDetails: edit, onVisibility: visibility, onCategories: categories, onVehicle: vehicle, onTrustedMeetup: openTrusted, onLiveSharing: liveSharing)
-          : BuyerEditProfileMenu(onDetails: edit, onVisibility: visibility, onVehicle: vehicle, onTrustedMeetup: openTrusted, onLiveSharing: liveSharing),
+          ? SellerEditProfileMenu(onDetails: edit, onVisibility: visibility, onCategories: categories, onVehicle: vehicle, onAddresses: openAddresses, onLiveSharing: liveSharing)
+          : BuyerEditProfileMenu(onDetails: edit, onVisibility: visibility, onVehicle: vehicle, onAddresses: openAddresses, onLiveSharing: liveSharing),
       seller:seller,name:seller?sellerName:buyerName,avatarId:_profileAvatarMediaId,
       area:profile?.areaLabel,about:profile?.profileNote,
       addressSummary:_buyerHomeAddress?.line1,meetingPreference:profile?.preferredMeetupType,
@@ -7839,7 +7839,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         );
       case AppPage.buyerSupport:
         return SupportPage(
-          onAddresses: widget.accountSession == null ? null : () => _openAddresses(false),
+          onTrustedContacts: _trustedMeetup == null
+              ? null
+              : () => unawaited(_openTrustedMeetup()),
+          onLegalPrivacy: _openLegalPrivacy,
           onViewPublicProfile: _realAccountMode ? () => _previewPublicProfile(false) : null,
           accent: accent,
           name: buyerName,
@@ -7847,7 +7850,6 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           email: _realAccountMode
               ? (widget.accountSession?.email ?? 'Signed in')
               : 'maya.chen@example.com',
-          onNotifications: () => go(AppPage.buyerNotificationPreferences),
           onRewards: () => go(AppPage.buyerRewardsDetail),
           onSaved: () => go(AppPage.savedItems),
           onSafety: () => go(AppPage.safetyGuide),
@@ -7946,7 +7948,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           onAccountLifecycle: widget.accountSession == null
               ? null
               : () => go(AppPage.accountLifecycle),
-          onLegalPrivacy: _openLegalPrivacy,
+          onNotificationPreferences: () => go(AppPage.buyerNotificationPreferences),
         );
       case AppPage.sellerSettings:
         return ApprovedSellerSettingsPage(
@@ -7971,7 +7973,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           onAccountLifecycle: widget.accountSession == null
               ? null
               : () => go(AppPage.accountLifecycle),
-          onLegalPrivacy: _openLegalPrivacy,
+          onNotificationPreferences: () => go(AppPage.sellerNotificationPreferences),
         );
       case AppPage.accountSecurity:
         final securitySession = widget.accountSession;
@@ -8537,7 +8539,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return _sellerShell(
           selected: SellerNavDestination.more,
           child: ApprovedSellerMorePage(
-            onAddresses: widget.accountSession == null ? null : () => _openAddresses(true),
+            onTrustedContacts: _trustedMeetup == null
+                ? null
+                : () => unawaited(_openTrustedMeetup()),
+            onLegalPrivacy: _openLegalPrivacy,
             onViewPublicProfile: _realAccountMode ? () => _previewPublicProfile(true) : null,
             sellerName: sellerName,
             avatarMediaId: _profileAvatarMediaId,
@@ -8547,7 +8552,6 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             onProfile: () => go(AppPage.sellerProfile),
             onEditProfile: () => go(AppPage.editProfile),
             onSettings: () => go(AppPage.sellerSettings),
-            onNotifications: () => go(AppPage.sellerNotificationPreferences),
             onAccessibility: () => go(AppPage.accessibility),
             onSafety: () => go(AppPage.safetyGuide),
             onHelp: () => go(AppPage.helpSupport),

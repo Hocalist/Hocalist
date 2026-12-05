@@ -164,7 +164,7 @@ class ApprovedSellerSettingsPage extends StatelessWidget {
     this.securityStatus,
     this.pendingEmailChange,
     this.onAccountLifecycle,
-    this.onLegalPrivacy,
+    this.onNotificationPreferences,
     this.contactEditor,
     super.key,
   });
@@ -188,7 +188,7 @@ class ApprovedSellerSettingsPage extends StatelessWidget {
 
   /// Consent, export and deletion-request entry.
   final VoidCallback? onAccountLifecycle;
-  final VoidCallback? onLegalPrivacy;
+  final VoidCallback? onNotificationPreferences;
   final Widget? contactEditor;
 
   @override
@@ -239,6 +239,13 @@ class ApprovedSellerSettingsPage extends StatelessWidget {
               status: textSizeLabel,
               onTap: onAccessibility,
             ),
+            if (onNotificationPreferences != null)
+              _SellerSubpageRow(
+                icon: Icons.notifications_outlined,
+                title: 'Notification preferences',
+                body: 'Choose which Hocalist notifications to receive.',
+                onTap: onNotificationPreferences,
+              ),
             const AnalyticsConsentSetting(),
           ],
         ),
@@ -246,18 +253,6 @@ class ApprovedSellerSettingsPage extends StatelessWidget {
           _SellerSubpageSection(
             title: 'Private contact',
             children: [contactEditor!],
-          ),
-        if (onLegalPrivacy != null)
-          _SellerSubpageSection(
-            title: 'Legal',
-            children: [
-              _SellerSubpageRow(
-                icon: Icons.policy_outlined,
-                title: 'Legal & Privacy',
-                body: 'Terms, policies, permissions, and account data.',
-                onTap: onLegalPrivacy,
-              ),
-            ],
           ),
         if (onAccountLifecycle != null)
           _SellerSubpageSection(

@@ -10859,10 +10859,18 @@ class _BuyerNegotiationsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final negotiating = offers.where((offer) =>
-      (offer.status == OfferStatus.submitted || offer.status == OfferStatus.selected) &&
-      !offer.requestClosed &&
-      !meetings.any((m) => m.offerId == offer.id && (m.hasAcceptedSchedule || m.isCancelled))).toList();
+    final negotiating = offers.where((offer) {
+      return offer.buyerHasReplied &&
+          (offer.status == OfferStatus.submitted ||
+              offer.status == OfferStatus.selected) &&
+          !offer.requestClosed &&
+          !meetings.any(
+            (meeting) =>
+                meeting.offerId == offer.id &&
+                (meeting.isCancelled ||
+                    (meeting.hasAcceptedSchedule && !meeting.hasPendingSchedule)),
+          );
+    }).toList();
     if (!loading && error == null && negotiating.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
