@@ -227,7 +227,7 @@ export function OfferChatButton({ id, revision, termsRevision, beginsNegotiation
       <button className="button secondary" onClick={() => setConfirming(false)} disabled={busy}>Go back</button>
     </div> : <button className="button secondary" type="button" disabled={busy} onClick={() => {
       if (beginsNegotiation) setConfirming(true); else void open();
-    }}>{busy ? 'Opening…' : 'Open deal chat'}</button>}
+    }}>{busy ? 'Opening…' : role === 'buyer' ? 'Chat with seller' : 'Open deal chat'}</button>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }
