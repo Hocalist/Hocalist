@@ -1,7 +1,7 @@
 import 'communication_completion.dart';
 import 'notifications.dart';
 
-enum NotificationDestinationKind { offer, chat, meeting, billing, account, trustedMeetup, safetyAlert }
+enum NotificationDestinationKind { offer, chat, meeting, billing, account, trustedMeetup, safetyAlert, supportCase }
 
 /// Only recognized inbox routes become navigation intents. An intent never
 /// grants access: the destination must still be loaded through authorized RPCs.
@@ -51,6 +51,9 @@ class NotificationDestination {
       ('account_update', 'account') => NotificationDestinationKind.account,
       ('account_update', 'trusted-contacts') => NotificationDestinationKind.trustedMeetup,
       ('account_update', 'safety-alert') => NotificationDestinationKind.safetyAlert,
+      ('account_update', 'support-case')
+          when const bool.fromEnvironment('HOCALIST_SUPPORT_NOTIFICATIONS') =>
+        NotificationDestinationKind.supportCase,
       _ => null,
     };
     if (kind == null) return null;

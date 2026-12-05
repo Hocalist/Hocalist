@@ -23,6 +23,7 @@ class SupportCasesPage extends StatefulWidget {
     required this.onBack,
     this.conversationId,
     this.sellerOfferId,
+    this.focusCaseId,
     this.initialReasonCode,
     this.generalHelp = false,
     this.seller = false,
@@ -41,6 +42,7 @@ class SupportCasesPage extends StatefulWidget {
   /// A user-visible reference, not a grant to read the conversation or its messages.
   final String? conversationId;
   final String? sellerOfferId;
+  final String? focusCaseId;
   @override
   State<SupportCasesPage> createState() => _SupportCasesPageState();
 }
@@ -88,6 +90,10 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
       _loading = true;
       _error = null;
     });
+    if (widget.focusCaseId case final id?) {
+      await _loadFocusedCase(id, g);
+      return;
+    }
     final reasons = await widget.adapter.reasons();
     if (!mounted || g != _generation) return;
     final cases = await widget.adapter.cases(cursor: more ? _cursor : null);
@@ -124,6 +130,31 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
             ]
           : page.items;
     });
+  }
+
+  Future<void> _loadFocusedCase(String id, int generation) async {
+    String? cursor;
+    do {
+      final result = await widget.adapter.cases(cursor: cursor);
+      if (!mounted || generation != _generation) return;
+      final page = result.valueOrNull;
+      if (page == null || (cursor != null && page.cursor == cursor)) {
+        setState(() {
+          _loading = false;
+          _error = 'Could not load this case. Try again.';
+        });
+        return;
+      }
+      final matches = page.items.where((item) => item.id == id).toList();
+      if (matches.isNotEmpty || page.cursor == null) {
+        setState(() {
+          _loading = false;
+          _cases = matches;
+        });
+        return;
+      }
+      cursor = page.cursor;
+    } while (cursor != null);
   }
 
   Future<void> _submit() async {
@@ -225,9 +256,11 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           BuyerNestedHeader(
-            title: widget.reportAndBlock ? 'Report & block' : widget.fromChat ? (widget.seller ? 'Report buyer' : 'Report seller')
+            title: widget.focusCaseId != null ? 'Support case' : widget.reportAndBlock ? 'Report & block' : widget.fromChat ? (widget.seller ? 'Report buyer' : 'Report seller')
                 : widget.generalHelp ? 'Help & feedback' : 'Safety report',
-            subtitle: widget.reportAndBlock
+            subtitle: widget.focusCaseId != null
+                ? 'View the status and response for this report.'
+                : widget.reportAndBlock
                 ? 'This stops new messages and calls between you. Hocalist Support can review recent chat evidence. Existing meetups stay scheduled.'
                 : widget.fromChat ? 'Choose a reason and add details if you wish.'
                 : widget.generalHelp
@@ -236,6 +269,7 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
             onBack: widget.onBack,
           ),
           SizedBox(height: metrics.spacing(12)),
+          if (widget.focusCaseId == null) ...[
           if (!_feedback) const BuyerStateNotice(
             icon: Icons.support_agent_outlined,
             tone: BuyerNoticeTone.brand,
@@ -322,6 +356,7 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
             ),
             SizedBox(height: metrics.spacing(14)),
           ],
+          ],
           if (_loading) ...[
             const BuyerProgressStrip(label: 'Loading support…'),
             SizedBox(height: metrics.spacing(12)),
@@ -338,6 +373,7 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
             ),
             SizedBox(height: metrics.spacing(12)),
           ],
+          if (widget.focusCaseId == null) ...[
           if (_ack != null) ...[
             BuyerStateNotice(
               key: const Key('supportAcknowledged'),
@@ -498,6 +534,7 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
               },
             ),
           ],
+          ],
           SizedBox(height: metrics.spacing(18)),
           HocalistSectionIntro(
             title: 'Your cases',
@@ -507,11 +544,15 @@ class _SupportCasesPageState extends State<SupportCasesPage> {
             ),
           ),
           if (!_loading && _error == null && _cases.isEmpty)
-            const BuyerStateNotice(
+            BuyerStateNotice(
               icon: Icons.inbox_outlined,
               tone: BuyerNoticeTone.neutral,
-              title: 'No reports submitted yet.',
-              body: 'Cases you send will appear here with their status.',
+              title: widget.focusCaseId == null
+                  ? 'No reports submitted yet.'
+                  : 'This case is unavailable.',
+              body: widget.focusCaseId == null
+                  ? 'Cases you send will appear here with their status.'
+                  : 'Make sure you’re signed in to the account that sent the report.',
             ),
           for (final c in _cases)
             Padding(

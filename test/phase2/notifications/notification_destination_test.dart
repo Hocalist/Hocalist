@@ -17,6 +17,25 @@ NotificationInboxItem item(
 );
 
 void main() {
+  test('support updates open the exact case only when enabled', () {
+    final notice = item('account_update', 'hocalist://support-case/$id');
+    final destination = NotificationDestination.fromInbox(notice);
+    if (const bool.fromEnvironment('HOCALIST_SUPPORT_NOTIFICATIONS')) {
+      expect(destination?.kind, NotificationDestinationKind.supportCase);
+      expect(destination?.id, id);
+    } else {
+      expect(destination, isNull);
+    }
+    for (final invalid in [
+      item('new_message', 'hocalist://support-case/$id'),
+      item('account_update', 'hocalist://support-case/$id/extra'),
+      item('account_update', 'hocalist://support-case/not-a-case'),
+      item('account_update', 'hocalist://support-case/$id?next=admin'),
+    ]) {
+      expect(NotificationDestination.fromInbox(invalid), isNull);
+    }
+  });
+
   test('enquiry notifications preserve exact context and reject mixed or malformed identity',(){
     final target=NotificationDestination.fromInbox(item('new_message','hocalist://chat/$id',payload:{'enquiry_id':id}));
     expect(target!.enquiryId,id);expect(target.offerId,isNull);

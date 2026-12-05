@@ -1,6 +1,7 @@
 package com.hocalist.app
 
 import io.flutter.embedding.android.FlutterFragmentActivity
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
@@ -67,6 +68,20 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         WebsiteApkUpdates(this).register(flutterEngine.dartExecutor.binaryMessenger)
+        if (packageName == "com.hocalist.app" || packageName == "com.hocalist.app.jonsdev") {
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hocalist/android_notifications")
+                .setMethodCallHandler { call, result ->
+                    if (call.method != "clearAlerts") {
+                        result.notImplemented()
+                    } else {
+                        val manager = getSystemService(NotificationManager::class.java)
+                        manager.activeNotifications
+                            .filter { (it.notification.flags and Notification.FLAG_FOREGROUND_SERVICE) == 0 }
+                            .forEach { manager.cancel(it.tag, it.id) }
+                        result.success(null)
+                    }
+                }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hocalist/meetup_sharing")
             .setMethodCallHandler { call, result ->
                 val link = call.arguments as? String

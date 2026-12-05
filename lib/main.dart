@@ -669,6 +669,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
 
   SupportAdapter? _supportAdapter;
   String? _supportConversationId;
+  String? _supportCaseFocus;
   String? _supportSellerOfferId;
   bool _supportFromChat = false;
   bool _supportReportAndBlock = false;
@@ -681,8 +682,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       : null;
   Widget _realSupportPage() => SupportCasesPage(
     key: ValueKey(
-      'support-${page.name}-${_supportConversationId ?? _supportSellerOfferId ?? 'general'}',
+      'support-${page.name}-${_supportCaseFocus ?? _supportConversationId ?? _supportSellerOfferId ?? 'general'}',
     ),
+    focusCaseId: page == AppPage.supportReviewStatus ? _supportCaseFocus : null,
     initialReasonCode: page == AppPage.reportIssue ? 'safety' : 'general',
     generalHelp: page != AppPage.reportIssue,
     seller: role == UserRole.seller,
@@ -2219,6 +2221,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return _trustedMeetup != null;
       case NotificationDestinationKind.billing:
       case NotificationDestinationKind.account:
+      case NotificationDestinationKind.supportCase:
         return true;
     }
   }
@@ -3121,6 +3124,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   void go(
     AppPage next, {
     String? focusChatOffer,
+    String? focusSupportCase,
     bool reportAndBlock = false,
     String? marketplaceQuery,
   }) {
@@ -3131,6 +3135,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     }
     setState(() {
       _navigationEpoch += 1;
+      _supportCaseFocus = focusSupportCase;
       if (destination == AppPage.marketplace || destination == AppPage.hocatrends) {
         _marketplaceSearch = marketplaceQuery == null
             ? null
@@ -3425,6 +3430,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         go(
           role == UserRole.seller ? AppPage.sellerProfile : AppPage.editProfile,
         );
+      case NotificationDestinationKind.supportCase:
+        go(AppPage.supportReviewStatus, focusSupportCase: destination.id);
     }
   }
 

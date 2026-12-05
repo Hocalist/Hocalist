@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'provider_runtime.dart';
@@ -98,7 +99,13 @@ class HocalistPushService {
       client.auth.onAuthStateChange.listen((event) {
         if (event.event == AuthChangeEvent.signedOut) {
           _generation++;
-          _background(_serial(() => FirebaseMessaging.instance.deleteToken()));
+          _background(_serial(() async {
+            try {
+              await FirebaseMessaging.instance.deleteToken();
+            } finally {
+              await _clearAndroidAlerts();
+            }
+          }));
         } else if (event.event == AuthChangeEvent.signedIn) {
           _background(sync());
         }
@@ -266,11 +273,34 @@ class HocalistPushService {
     }
   }
 
-  Future<void> disableBeforeLogout() {
+  Future<void> disableBeforeLogout({bool clearAlerts = true}) {
     _generation++;
-    if (!_started || client.auth.currentSession == null) return Future.value();
+    if (!_started || client.auth.currentSession == null) {
+      return clearAlerts ? _clearAndroidAlerts() : Future.value();
+    }
     final fence = ProviderSessionFence(client);
-    return _serial(() => _disable(fence));
+    return _serial(() async {
+      try {
+        await _disable(fence);
+      } finally {
+        if (clearAlerts) await _clearAndroidAlerts();
+      }
+    });
+  }
+
+  Future<void> _clearAndroidAlerts() async {
+    if (!supported ||
+        !const bool.fromEnvironment('HOCALIST_CLEAR_ANDROID_ALERTS')) {
+      return;
+    }
+    try {
+      await const MethodChannel('hocalist/android_notifications')
+          .invokeMethod<void>('clearAlerts');
+    } on PlatformException {
+      if (!_closed) _errors.add('push_unavailable');
+    } on MissingPluginException {
+      if (!_closed) _errors.add('push_unavailable');
+    }
   }
 
   Future<void> disableConsent() async {
@@ -279,7 +309,7 @@ class HocalistPushService {
       key: 'hocalist.push.consent.${fence.userId}',
       value: 'false',
     );
-    await disableBeforeLogout();
+    await disableBeforeLogout(clearAlerts: false);
   }
 
   Future<Map<String, dynamic>?> fetchNotification(String id) async {
