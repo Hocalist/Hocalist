@@ -1,17 +1,18 @@
 // Pinned preview assets; the regular Android download remains independent.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4077/Hocalist-Android-Preview-4077.apk',
-  bytes: 119726083,
-  sha256: 'fd8fca0b59afbba80baa394f446647d83ce71b00af6cbc313884c528ad04532d',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4088/Hocalist-Android-Preview-4088.apk',
+  bytes: 119791619,
+  sha256: '540ec9c2dfc97685293f1c0e73c4bca3039ee0bc0523717d79cb68e534ee843a',
 } as const;
 
 export const marketplacePreviewRelease = {
-  build: 4077,
+  build: 4088,
   date: '5 December 2026',
   version: '1.0.0',
-  sourceCommit: '58c91a62cb972dcbbfd3b9c861198b2b784ee9ca',
+  sourceCommit: 'e7cdaf76ddd57257063ebf7b09ed2a0ec265aa77',
   notes: [
-    'Scroll directly on the text in Legal & Privacy. Press and hold to select and copy text.',
+    'Get notified when Hocalist Support replies to or resolves your report. Tap the alert to open your case.',
+    'Hocalist clears its Android alerts when you sign out.',
   ],
   arm64: releaseAsset,
   arm32: releaseAsset,
