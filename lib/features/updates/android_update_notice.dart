@@ -66,11 +66,15 @@ class AndroidUpdateNotice extends StatefulWidget {
   const AndroidUpdateNotice({
     required this.navigatorKey,
     required this.child,
+    this.showStartupPrompt = true,
+    @visibleForTesting this.loadRelease,
     super.key,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
+  final bool showStartupPrompt;
+  final Future<AndroidUpdateRelease?> Function()? loadRelease;
 
   @override
   State<AndroidUpdateNotice> createState() => _AndroidUpdateNoticeState();
@@ -79,14 +83,15 @@ class AndroidUpdateNotice extends StatefulWidget {
 class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
     with WidgetsBindingObserver {
   // The guest and signed-in shells can replace one another in the same launch.
-  static int _presentedBuild = 0;
+  static int _handledBuild = 0;
   DateTime? _lastCheck;
   bool _checking = false;
+  bool _showing = false;
   AndroidUpdateRelease? _available;
   int _readBuild = 0;
 
   bool get _supported =>
-      (_enabled || _qa) &&
+      (_enabled || _qa || widget.loadRelease != null) &&
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android;
 
@@ -105,8 +110,55 @@ class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
   }
 
   @override
+  void didUpdateWidget(covariant AndroidUpdateNotice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.showStartupPrompt && widget.showStartupPrompt) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _presentAvailable());
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_check());
+    if (state == AppLifecycleState.resumed) {
+      _presentAvailable();
+      unawaited(_check());
+    }
+  }
+
+  Future<AndroidUpdateRelease?> _loadRelease(http.Client client) async {
+    final override = widget.loadRelease;
+    if (override != null) return override();
+    final installed = await _channel.invokeMethod<int>('installedBuild');
+    if (installed == null || !mounted) return null;
+    final response = await client
+        .get(_manifestUrl)
+        .timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) return null;
+    return AndroidUpdateRelease.parse(jsonDecode(response.body), installed);
+  }
+
+  void _presentAvailable() {
+    if (!mounted || !widget.showStartupPrompt || _showing ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    final release = _available;
+    final navigator = widget.navigatorKey.currentState;
+    final overlay = navigator?.overlay;
+    if (release == null || release.build <= _handledBuild ||
+        navigator == null || overlay == null) return;
+    _showing = true;
+    unawaited(navigator.push<void>(
+      DialogRoute<void>(
+        context: overlay.context,
+        barrierDismissible: false,
+        builder: (_) => _UpdateDialog(
+          release: release,
+          requireChoice: true,
+          onChoice: () {
+            if (release.build > _handledBuild) _handledBuild = release.build;
+          },
+        ),
+      ),
+    ).whenComplete(() => _showing = false));
   }
 
   Future<void> _check() async {
@@ -119,41 +171,15 @@ class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
     _checking = true;
     final client = http.Client();
     try {
-      final installed = await _channel.invokeMethod<int>('installedBuild');
-      if (installed == null || !mounted) return;
-      final response = await client
-          .get(_manifestUrl)
-          .timeout(const Duration(seconds: 6));
-      if (response.statusCode != 200 || !mounted) return;
-      final release = AndroidUpdateRelease.parse(
-        jsonDecode(response.body),
-        installed,
-      );
+      final release = await _loadRelease(client);
+      if (!mounted) return;
       final preferences = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
         _available = release;
         _readBuild = preferences.getInt('hocalist.update_read_build') ?? 0;
       });
-      final navigator = widget.navigatorKey.currentState;
-      final overlay = navigator?.overlay;
-      if (release == null ||
-          release.build <= _presentedBuild ||
-          navigator == null ||
-          overlay == null ||
-          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-        return;
-      }
-      _presentedBuild = release.build;
-      unawaited(
-        navigator.push<void>(
-          DialogRoute<void>(
-            context: overlay.context,
-            barrierDismissible: false,
-            builder: (_) => _UpdateDialog(release: release),
-          ),
-        ),
-      );
+      _presentAvailable();
     } catch (_) {
       // A version check should never block the app when offline.
     } finally {
@@ -228,8 +254,10 @@ class AndroidUpdateInboxNotice extends StatelessWidget {
 }
 
 class _UpdateDialog extends StatefulWidget {
-  const _UpdateDialog({required this.release});
+  const _UpdateDialog({required this.release, this.requireChoice = false, this.onChoice});
   final AndroidUpdateRelease release;
+  final bool requireChoice;
+  final VoidCallback? onChoice;
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -242,6 +270,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   String? _message;
 
   Future<void> _update() async {
+    widget.onChoice?.call();
     setState(() {
       _busy = true;
       _message = null;
@@ -286,7 +315,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget build(BuildContext context) {
     final size = (widget.release.bytes / 1000000).toStringAsFixed(1);
     return PopScope(
-      canPop: !_busy,
+      canPop: !_busy && !widget.requireChoice,
       child: AlertDialog(
         scrollable: true,
         title: const Text('Update available'),
@@ -332,7 +361,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         ),
         actions: [
           TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            onPressed: _busy ? null : () {
+              widget.onChoice?.call();
+              Navigator.of(context).pop();
+            },
             child: const Text('Later'),
           ),
           FilledButton(

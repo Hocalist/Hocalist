@@ -51,6 +51,7 @@ class HocalistRealProviderBootstrap extends StatefulWidget {
     required this.activeBuilder,
     this.initialize,
     this.shellBuilder,
+    this.loadingShellBuilder,
     this.trustBackend,
     this.trustBackendFactory,
     super.key,
@@ -67,6 +68,7 @@ class HocalistRealProviderBootstrap extends StatefulWidget {
   /// accessibility scaling, messenger, directionality). The active subtree
   /// brings its own shell, so MaterialApps are never nested.
   final HocalistGateShellBuilder? shellBuilder;
+  final HocalistGateShellBuilder? loadingShellBuilder;
 
   /// Manual review status/appeal capability for restricted accounts. Null keeps
   /// the honest refresh/logout-only state.
@@ -147,7 +149,8 @@ class _HocalistRealProviderBootstrapState
         }
         final services = snapshot.data;
         if (services == null) {
-          return _wrap(const _AccountGateLoadingPage());
+          const loading = _AccountGateLoadingPage();
+          return widget.loadingShellBuilder?.call(loading) ?? _wrap(loading);
         }
         final controller = _controller ??= HocalistAccountController(
           auth: services.accountAuth,
@@ -179,6 +182,7 @@ class _HocalistRealProviderBootstrapState
             controller: controller,
             activeBuilder: widget.activeBuilder,
             shellBuilder: widget.shellBuilder,
+            loadingShellBuilder: widget.loadingShellBuilder,
             trustBackend:
                 widget.trustBackend ?? widget.trustBackendFactory?.call(),
           ),
@@ -211,6 +215,7 @@ class HocalistRealAccountGate extends StatelessWidget {
     required this.controller,
     required this.activeBuilder,
     this.shellBuilder,
+    this.loadingShellBuilder,
     this.trustBackend,
     super.key,
   });
@@ -218,6 +223,7 @@ class HocalistRealAccountGate extends StatelessWidget {
   final HocalistAccountController controller;
   final HocalistActiveBuilder activeBuilder;
   final HocalistGateShellBuilder? shellBuilder;
+  final HocalistGateShellBuilder? loadingShellBuilder;
 
   /// When provided, the restricted phase renders the manual-review status and
   /// appeal surface without mounting marketplace content.
@@ -232,7 +238,8 @@ class HocalistRealAccountGate extends StatelessWidget {
       builder: (context, _) {
         switch (controller.phase) {
           case AccountAccessPhase.booting:
-            return _wrap(const _AccountGateLoadingPage());
+            const loading = _AccountGateLoadingPage();
+            return loadingShellBuilder?.call(loading) ?? _wrap(loading);
           case AccountAccessPhase.signedOut:
             return _wrap(_AccountAuthForm(controller: controller));
           case AccountAccessPhase.emailConfirmationPending:

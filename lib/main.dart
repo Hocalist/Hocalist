@@ -217,6 +217,10 @@ class HocalistApp extends StatelessWidget {
       publishableKey: resolved.publishableKey,
       initialize: connectionsInitializer,
       shellBuilder: _hocalistRealModeShell,
+      loadingShellBuilder: (child) => _GuestShell(
+        showUpdatePrompt: false,
+        child: child,
+      ),
       trustBackendFactory: createConfiguredTrustBackend,
       // Keyed by identity so a replacement identity can never reuse the
       // previous account's navigation, forms or marketplace state.
@@ -236,8 +240,9 @@ class HocalistApp extends StatelessWidget {
 Widget _hocalistRealModeShell(Widget child) => _GuestShell(child: child);
 
 class _GuestShell extends StatefulWidget {
-  const _GuestShell({required this.child});
+  const _GuestShell({required this.child, this.showUpdatePrompt = true});
   final Widget child;
+  final bool showUpdatePrompt;
   @override
   State<_GuestShell> createState() => _GuestShellState();
 }
@@ -265,6 +270,7 @@ class _GuestShellState extends State<_GuestShell> {
     navigatorKey: _navigator,
     builder: (context, child) => AndroidUpdateNotice(
       navigatorKey: _navigator,
+      showStartupPrompt: widget.showUpdatePrompt,
       child: _hocalistTextScale(context, child, preferences),
     ),
     home: widget.child,
