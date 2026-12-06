@@ -1,19 +1,16 @@
 // Pinned preview assets; the regular Android download remains independent.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4094/Hocalist-Android-Preview-4094.apk',
-  bytes: 120102939,
-  sha256: '66f932452864f8da52a0bb2adc6baf3b182fe511774ed20f4f1b706e06807dc3',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4097/Hocalist-Android-Preview-4097.apk',
+  bytes: 120102935,
+  sha256: 'e261b93b77612f323f1daf89daa26dfc67c8f0fe0c1261f7d61fdd335bb0e87e',
 } as const;
 
 export const marketplacePreviewRelease = {
-  build: 4094,
+  build: 4097,
   date: '6 December 2026',
   version: '1.0.0',
-  sourceCommit: '8cc82a88e7c5eac17e15ab55990aa0531b60b67b',
-  notes: [
-    'Swipe through Deals in progress on Buyer and Seller Home, with more space between sections.',
-    'Tap any deal photo for a full-screen gallery. Buyers can tap Accept Offer to review the meetup, or press and hold for reschedule and decline options.',
-  ],
+  sourceCommit: '181481a4ec297acd9de1f89c5c30d2bb56b3f398',
+  notes: ['The startup update prompt now waits for Hocalist to finish opening and stays visible until you tap Download update or Later.'],
   arm64: releaseAsset,
   arm32: releaseAsset,
 } as const;
