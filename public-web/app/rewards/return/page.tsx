@@ -14,8 +14,8 @@ export default function BuyerPayoutReturnPage() {
       <main className="billing-page">
         <section className="page-section" aria-labelledby="payout-return-heading">
           <h1 id="payout-return-heading">Return to Hocalist Rewards</h1>
-          <p>Open Rewards in the Hocalist app to check your payout account.</p>
-          <p>If Stripe asked you to try again, open Payout account in Rewards to get a fresh setup link.</p>
+          <p>Return to Rewards to check your payout account or get a fresh setup link.</p>
+          <p><a className="button secondary" href="/dashboard?section=rewards">Open Rewards on the website</a></p>
           <ReturnLink href="com.hocalist.app://billing-return/" />
         </section>
       </main>

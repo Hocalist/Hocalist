@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function DashboardPage() {
-  return <PageShell><Dashboard /></PageShell>;
+export default async function DashboardPage({ searchParams }: {
+  searchParams: Promise<{ section?: string | string[] }>;
+}) {
+  const { section } = await searchParams;
+  return <PageShell><Dashboard openRewards={section === 'rewards'} /></PageShell>;
 }

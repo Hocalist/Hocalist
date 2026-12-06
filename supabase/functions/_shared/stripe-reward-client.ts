@@ -8,6 +8,20 @@ export function stripeSandboxClient(
   if (!secret.startsWith("sk_test_") && !secret.startsWith("rk_test_")) {
     throw Error("stripe_sandbox_key_required");
   }
+  return stripeClient(secret, fetcher);
+}
+
+export function stripeLiveRewardClient(
+  secret: string,
+  fetcher: typeof fetch = fetch,
+) {
+  if (!/^rk_live_[A-Za-z0-9]+$/.test(secret)) {
+    throw Error("stripe_restricted_live_key_required");
+  }
+  return stripeClient(secret, fetcher);
+}
+
+function stripeClient(secret: string, fetcher: typeof fetch) {
   return async function stripe(
     path: string,
     body?: unknown,
@@ -16,6 +30,7 @@ export function stripeSandboxClient(
   ) {
     const response = await fetcher("https://api.stripe.com/v2/" + path, {
       method: body === undefined ? "GET" : "POST",
+      redirect: "error",
       headers: {
         Authorization: "Bearer " + secret,
         "Stripe-Version": stripeVersion,
