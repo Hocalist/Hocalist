@@ -97,7 +97,7 @@ class HomeDealCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const radius = BorderRadius.all(Radius.circular(12));
-    final pending = status == 'Meetup change requested';
+    final pending = status == 'Pending Approval' || status == 'Meetup change requested';
     final ink = HocalistPalette.text(context, const Color(0xff0d1751));
     return Material(
       color: HocalistPalette.surface(context, Colors.white),

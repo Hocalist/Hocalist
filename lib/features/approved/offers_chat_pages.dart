@@ -24,6 +24,7 @@ import '../../domain/phase2/money.dart';
 import '../../domain/phase2/offers.dart';
 import '../../domain/phase2/requests.dart';
 import '../../data/phase2/meetings/meeting_codecs.dart';
+import '../../data/phase2/maps/meeting_directions.dart';
 import '../../domain/phase2/schedule.dart';
 import '../../theme/buyer_ui_foundation.dart';
 import '../../theme/input_foundation.dart';
@@ -330,6 +331,79 @@ class BuyerOfferView {
       MeetupPlaceChoice.specificPlace => 'Public meetup place',
     };
   }
+}
+
+class DealMeetupLocation {
+  const DealMeetupLocation({this.label, this.address, this.placeId});
+
+  DealMeetupLocation.fromSchedule(MeetingScheduleView schedule)
+    : this(label: schedule.placeLabel, address: schedule.placeAddress, placeId: schedule.placeId);
+
+  DealMeetupLocation.fromOffer(MeetingPlace place)
+    : this(label: place.label, address: place.address, placeId: place.placeId);
+
+  final String? label, address, placeId;
+
+  String describe(String fallback) {
+    final name = label?.trim() ?? '';
+    final street = address?.trim() ?? '';
+    if (name.isEmpty) return street.isEmpty ? fallback : street;
+    if (street.isEmpty || street.toLowerCase() == name.toLowerCase()) return name;
+    return '$name\n$street';
+  }
+
+  Uri? get maps => hasConfirmedMeetingDestination(address: address, label: label, placeId: placeId)
+    ? meetingDirectionsUri(address: address, label: label, placeId: placeId) : null;
+}
+
+/// Current terms and the seller's outstanding proposals for one Buyer Home deal.
+class BuyerHomeDealTerms {
+  const BuyerHomeDealTerms._({
+    required this.current,
+    this.proposedPrice,
+    this.proposedMeetup,
+    this.proposedZone,
+    this.proposedLocation,
+  });
+
+  factory BuyerHomeDealTerms(Offer offer, MeetingView? meeting) {
+    final confirmed = meeting?.hasAcceptedSchedule == true;
+    final accepted = offer.acceptedRevision;
+    final latest = offer.latestRevision;
+    final revision = accepted != null && latest.sequence > accepted.sequence &&
+        latest.status == OfferRevisionStatus.proposed &&
+        latest.proposedByUserId == offer.sellerUserId ? latest : null;
+    final proposedPrice = revision != null && revision.terms.price != accepted?.terms.price
+        ? BuyerOfferView.formatOfferPrice(revision.terms.price) : null;
+    final pending = meeting?.pendingSchedule;
+    LocalSchedule? schedule;
+    DealMeetupLocation? place;
+    if (pending != null && pending.proposedByUserId == offer.sellerUserId) {
+      schedule = LocalSchedule(
+        date: pending.date, startTime: pending.startTime,
+        timezoneId: pending.timezoneId, occurrence: pending.occurrence,
+      );
+      place = DealMeetupLocation.fromSchedule(pending);
+    } else if (!confirmed && pending == null && revision != null &&
+        (revision.terms.schedule != accepted?.terms.schedule ||
+         revision.terms.place != accepted?.terms.place)) {
+      schedule = revision.terms.schedule;
+      place = DealMeetupLocation.fromOffer(revision.terms.place);
+    }
+    return BuyerHomeDealTerms._(
+      current: BuyerOfferView.fromOffer(offer, agreedTerms: true, meeting: meeting),
+      proposedPrice: proposedPrice,
+      proposedMeetup: schedule == null ? null : BuyerOfferView.formatSchedule(schedule),
+      proposedZone: schedule?.timezoneId,
+      proposedLocation: place,
+    );
+  }
+
+  final BuyerOfferView current;
+  final String? proposedPrice, proposedMeetup, proposedZone;
+  final DealMeetupLocation? proposedLocation;
+
+  bool get hasChanges => proposedPrice != null || proposedMeetup != null;
 }
 
 /// Buyer/seller-facing inbox row built from one authoritative conversation
@@ -6052,6 +6126,9 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
     this.onReschedule,
     this.onDeclineOffer,
     this.meetingActionLabel,
+    this.buyerHomeTerms,
+    this.meetupLocation,
+    this.onOpenMap,
   });
 
   final bool hideUnavailableAction;
@@ -6065,6 +6142,9 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
   final List<String> photos;
   final VoidCallback? onChat, onAcceptOffer, onReschedule, onDeclineOffer;
   final String? meetingActionLabel;
+  final BuyerHomeDealTerms? buyerHomeTerms;
+  final DealMeetupLocation? meetupLocation;
+  final ValueChanged<Uri>? onOpenMap;
 
   Future<void> _showOfferOptions(BuildContext context) async {
     final action = await showModalBottomSheet<VoidCallback>(
@@ -6090,6 +6170,9 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final updates = buyerHomeTerms;
+    final meetupMap = meetupLocation?.maps;
+    final proposedMap = updates?.proposedLocation?.maps;
     final media = MediaQuery.of(context);
     final metrics =
         ApprovedReplicaScope.maybeOf(context) ??
@@ -6236,9 +6319,12 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
                 ),
                 _DealChangeRow(
                   label: 'Place',
-                  value: deal.placeLabel ?? 'Not specified',
+                  value: meetupLocation?.describe(deal.placeLabel ?? 'Not specified') ??
+                      deal.placeLabel ?? 'Not specified',
+                  mapsLabel: 'Open meetup place in Maps',
+                  onMaps: meetupMap == null || onOpenMap == null ? null : () => onOpenMap!(meetupMap),
                 ),
-                if (deal.pendingLabel != null)
+                if (deal.pendingLabel != null && updates?.proposedMeetup == null)
                   _DealChangeRow(
                     label: 'Pending change',
                     value: deal.pendingLabel!,
@@ -6249,6 +6335,34 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
               ],
             ),
           ),
+          if (updates != null && updates.hasChanges) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: HocalistPalette.surface(context, const Color(0xfffff6e5)),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('Seller proposed changes',
+                  style: _text(context, size: 13, weight: FontWeight.w800, color: _navy)),
+                if (updates.proposedPrice != null)
+                  _DealChangeRow(label: 'Proposed price', value: updates.proposedPrice!),
+                if (updates.proposedMeetup != null) ...[
+                  _DealChangeRow(label: 'Proposed meetup', value: updates.proposedMeetup!),
+                  _DealChangeRow(label: 'Time zone', value: updates.proposedZone!),
+                  _DealChangeRow(
+                    label: 'Proposed place',
+                    value: updates.proposedLocation?.describe('Not specified') ?? 'Not specified',
+                    mapsLabel: 'Open proposed meetup place in Maps',
+                    onMaps: proposedMap == null || onOpenMap == null ? null : () => onOpenMap!(proposedMap),
+                  ),
+                ],
+                Text('Your agreed terms apply until you accept the change.',
+                  style: _text(context, size: 11, color: _muted)),
+              ]),
+            ),
+          ],
           SizedBox(height: metrics.geometry(16)),
           if (onAcceptOffer != null) ...[
             BuyerPrimaryButton(label: 'Accept Offer', onPressed: onAcceptOffer,
@@ -7724,10 +7838,12 @@ class _ApprovedSheetField extends StatelessWidget {
 }
 
 class _DealChangeRow extends StatelessWidget {
-  const _DealChangeRow({required this.label, required this.value});
+  const _DealChangeRow({required this.label, required this.value, this.onMaps, this.mapsLabel});
 
   final String label;
   final String value;
+  final VoidCallback? onMaps;
+  final String? mapsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -7746,10 +7862,18 @@ class _DealChangeRow extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             flex: 5,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w800),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(value, textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+                if (onMaps != null)
+                  TextButton.icon(
+                    onPressed: onMaps,
+                    icon: const Icon(Icons.map_outlined, size: 16),
+                    label: Text('Maps', semanticsLabel: mapsLabel),
+                  ),
+              ],
             ),
           ),
         ],

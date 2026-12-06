@@ -2076,11 +2076,13 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     });
   }
 
-  ApprovedDealView _dealViewFor(MeetingView meeting, {bool completed = false, bool closed = false}) {
+  ApprovedDealView _dealViewFor(MeetingView meeting, {
+    bool completed = false, bool closed = false, BuyerOfferView? buyerHomeOffer,
+  }) {
     final summary = meeting.offerSummary;
     final accepted = meeting.acceptedSchedule;
     final pending = meeting.pendingSchedule;
-    final schedule = accepted ?? pending;
+    final schedule = accepted ?? (buyerHomeOffer == null ? pending : null);
     final pendingStatus = pending?.proposedByUserId == widget.accountSession?.userId
         ? (role == UserRole.buyer ? 'Waiting for seller' : 'Waiting for buyer')
         : 'Your response needed';
@@ -2104,15 +2106,15 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     return ApprovedDealView(
       meetingId: meeting.meetingId,
       offerId: meeting.offerId,
-      title: summary?.title ?? 'Deal terms unavailable',
-      priceLabel: summary?.priceLabel ?? 'Price unavailable',
+      title: buyerHomeOffer?.requestTitle ?? summary?.title ?? 'Deal terms unavailable',
+      priceLabel: buyerHomeOffer?.priceLabel ?? summary?.priceLabel ?? 'Price unavailable',
       statusLabel: statusLabel,
       statusTone: statusTone,
       scheduleLabel: schedule == null
-          ? null
+          ? buyerHomeOffer?.meetingLabel
           : '${schedule.date} ${schedule.startTime}',
       zoneLabel: schedule?.timezoneId,
-      placeLabel: schedule?.placeAddress ?? schedule?.placeLabel,
+      placeLabel: schedule?.placeAddress ?? schedule?.placeLabel ?? buyerHomeOffer?.placeLabel,
       pendingLabel: pending == null || pending == accepted
           ? null
           : 'Meetup change proposed: ${pending.date} ${pending.startTime}',
@@ -4624,12 +4626,19 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   Future<void> _showHomeDealDetails(Offer offer, {bool seller = false}) async {
     final host = appNavigatorKey.currentState?.overlay?.context;
     if (host == null) return;
-    final meeting = _meetingForOffer(offer.id);
+    final meeting = seller ? _meetingForOffer(offer.id) :
+        _marketplace.meetings.where((record) => record.offerId == offer.id).firstOrNull ??
+            _meetingForOffer(offer.id);
+    final buyerTerms = seller ? null : BuyerHomeDealTerms(offer, meeting);
     final hasSchedule = meeting?.hasAcceptedSchedule == true;
     final pending = meeting?.pendingSchedule;
     final canAccept = !seller && !hasSchedule &&
         (pending == null || pending.proposedByUserId != widget.accountSession?.userId);
     final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
+    final currentSchedule = meeting?.acceptedSchedule ?? (seller ? pending : null);
+    final mapLocation = currentSchedule == null
+        ? DealMeetupLocation.fromOffer(terms.place)
+        : DealMeetupLocation.fromSchedule(currentSchedule);
     await showModalBottomSheet<void>(
       context: host,
       sheetAnimationStyle: HocalistMotion.sheetStyle(host),
@@ -4642,7 +4651,17 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         };
         return ApprovedRealDealDetailsSheet(
           deal: meeting == null ? ApprovedDealView.fromSelectedOffer(offer, buyer: !seller, inProgress: true) :
-            _dealViewFor(meeting),
+            _dealViewFor(meeting, buyerHomeOffer: buyerTerms?.current),
+          buyerHomeTerms: buyerTerms,
+          meetupLocation: mapLocation,
+          onOpenMap: (url) async {
+            try {
+              if (await launcher.launchUrl(url, mode: launcher.LaunchMode.externalApplication)) return;
+            } catch (_) {
+              // Keep Deal Details open so the address is still available.
+            }
+            if (mounted) showMessage('Could not open Maps.');
+          },
           offerMessage: terms.message.trim(),
           photos: terms.imageMediaIds,
           viewerIsSeller: seller,

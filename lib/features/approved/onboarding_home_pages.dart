@@ -2,7 +2,7 @@ import '../../theme/marketplace_ui_foundation.dart';
 import '../media/listing_image_placeholder.dart';
 import 'buyer_deal_card.dart';
 import '../../domain/phase2/schedule.dart';
-import 'offers_chat_pages.dart' show BuyerOfferView;
+import 'offers_chat_pages.dart' show BuyerHomeDealTerms, BuyerOfferView;
 import '../meetings/sale_confirmation_panel.dart' show PurchasePinCard;
 import '../meetings/buyer_meetup_manage.dart' show BuyerMeetupManagePanel;
 import '../meetings/meetup_safety.dart' show MeetupCounterpartVehicle;
@@ -10863,19 +10863,21 @@ class _BuyerNegotiationsPanel extends StatelessWidget {
       if (loading) const BuyerProgressStrip(label: 'Loading your conversations…')
       else if (error != null) BuyerStateNotice(title: 'Conversations could not be loaded',
         icon: Icons.chat_bubble_outline, body: error, onAction: onRetry, actionLabel: 'Retry')
-      else HomeDealCards(cards: [
-        for (final offer in negotiating.take(3)) HomeDealCard(
+      else HomeDealCards(cards: negotiating.take(3).map((offer) {
+        final meeting = meetingByOffer[offer.id];
+        final terms = BuyerHomeDealTerms(offer, meeting);
+        return HomeDealCard(
           key: ValueKey('home-negotiation-${offer.id}'),
           counterpart: offer.sellerDisplayName ?? 'Seller',
           title: offer.requestTitle ?? 'Your request',
-          price: BuyerOfferView.fromOffer(offer, agreedTerms: true).priceLabel,
-          status: homeDealStatus(meetingByOffer[offer.id]),
+          price: terms.current.priceLabel,
+          status: terms.hasChanges ? 'Pending Approval' : homeDealStatus(meeting),
           photoId: (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds.firstOrNull,
           loadAvatar: loadSeller == null ? null : () async =>
             (await loadSeller!(offer.sellerProfileId)).avatarId,
           onDetails: onOpen == null ? null : () => onOpen!(offer),
-        ),
-      ]),
+        );
+      }).toList()),
     ]);
   }
 }

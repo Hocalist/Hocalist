@@ -93,6 +93,79 @@ MeetingView _meeting({MeetingScheduleView? accepted, MeetingScheduleView? pendin
 }
 
 void main() {
+  testWidgets('Buyer Home badges seller proposals and keeps the deal card compact', (t) async {
+    t.view.physicalSize = const Size(390, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    MeetingScheduleView changed(String proposer) => MeetingScheduleView(
+      sequence: 2, date: LocalDate(year: 2030, month: 11, day: 24),
+      startTime: LocalTime(hour: 16, minute: 30), timezoneId: 'America/Chicago',
+      offsetMinutes: -360, instant: DateTime.utc(2030, 11, 24, 22, 30),
+      placeChoice: 'specific_place', placeLabel: 'New pickup spot', placeAddress: '50 Market Street',
+      proposedByUserId: proposer, status: 'proposed', createdAt: _now,
+    );
+    Future<void> show(Offer offer, MeetingView meeting) async {
+      await t.pumpWidget(MaterialApp(home: ApprovedBuyerHomePage(
+        name: 'Buyer', requestTitle: '', requestPosted: false,
+        onCreate: () {}, onRequestDetails: () {}, onOffers: () {}, onRecentActivity: () {}, onWallet: () {},
+        realRequests: const [], realMeetings: [meeting], homeOffers: [offer],
+      )));
+      await t.pumpAndSettle();
+    }
+    final card = find.byKey(const ValueKey('home-negotiation-agreed'));
+    Finder line(String text) => find.descendant(of: card, matching: find.text(text));
+    await show(_offer('agreed', newerRevisionStatus: OfferRevisionStatus.proposed),
+      _meeting(pending: changed('seller')));
+    expect(line(r'$650'), findsOneWidget);
+    expect(line('Pending Approval'), findsOneWidget);
+    expect(line('View details'), findsOneWidget);
+    expect(line(r'Proposed price: $900'), findsNothing);
+    expect(line('Proposed place: 50 Market Street'), findsNothing);
+
+    await show(_offer('agreed', newerRevisionStatus: OfferRevisionStatus.rejected),
+      _meeting(pending: changed('buyer')));
+    expect(line(r'$650'), findsOneWidget);
+    expect(line('Pending Approval'), findsNothing);
+
+    await show(_offer('agreed', newerRevisionStatus: OfferRevisionStatus.accepted),
+      _meeting(accepted: changed('seller')));
+    expect(line(r'$900'), findsOneWidget);
+    expect(line('Meetup confirmed'), findsOneWidget);
+    expect(line('Pending Approval'), findsNothing);
+  });
+
+  testWidgets('Deal Details opens independent Maps links for agreed and proposed places', (t) async {
+    final opened = <Uri>[];
+    final offer = _offer('agreed', newerRevisionStatus: OfferRevisionStatus.proposed);
+    final pending = MeetingScheduleView(
+      sequence: 2, date: LocalDate(year: 2030, month: 11, day: 24),
+      startTime: LocalTime(hour: 16, minute: 30), timezoneId: 'America/Chicago',
+      offsetMinutes: -360, instant: DateTime.utc(2030, 11, 24, 22, 30),
+      placeChoice: 'specific_place', placeLabel: 'Library lobby', placeAddress: '50 Market Street',
+      proposedByUserId: 'seller', status: 'proposed', createdAt: _now,
+    );
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: ApprovedRealDealDetailsSheet(
+      deal: ApprovedDealView.fromSelectedOffer(offer), viewerIsSeller: false,
+      onClose: () {}, onOpenMeeting: null, hideUnavailableAction: true,
+      buyerHomeTerms: BuyerHomeDealTerms(offer, _meeting(pending: pending)),
+      meetupLocation: const DealMeetupLocation(label: 'Coffee shop', address: '10 Main Street'),
+      onOpenMap: opened.add,
+    ))));
+    expect(find.text('Coffee shop\n10 Main Street'), findsOneWidget);
+    expect(find.text('Library lobby\n50 Market Street'), findsOneWidget);
+    expect(find.text(r'$900'), findsOneWidget);
+    expect(find.text('Maps'), findsNWidgets(2));
+    for (final button in find.text('Maps').evaluate().toList()) {
+      final finder = find.byElementPredicate((element) => element == button);
+      await t.ensureVisible(finder);
+      await t.tap(finder);
+    }
+    expect(opened.map((url) => url.host), ['www.google.com', 'www.google.com']);
+    expect(opened.map((url) => url.queryParameters['destination']), ['10 Main Street', '50 Market Street']);
+    expect(const DealMeetupLocation(label: 'Seller business').maps, isNull);
+  });
+
   testWidgets('Deal Details separates accepting from long-press offer options', (t) async {
     var confirmed = false;
     String? option;
