@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import '../../theme/adaptive_palette.dart';
 import '../../theme/buyer_ui_foundation.dart';
 import '../../domain/phase2/commercial/commercial.dart' show PlanCode;
+import '../../domain/phase2/offers.dart';
+import '../../data/phase2/meetings/meeting_codecs.dart' show MeetingView;
 import '../media/private_remote_image.dart';
 import '../media/listing_image_placeholder.dart';
 import 'approved_replica_metrics.dart';
@@ -35,6 +37,162 @@ TextStyle dealText(BuildContext context, double size, {bool bold = false, Color?
 
 Widget dealArtwork(String name, {double size = 20}) => BuyerAssetIcon(
   asset: 'assets/approved_offers_chat/$name.png', slotSize: size);
+
+bool isHomeDealInProgress(Offer offer, MeetingView? meeting) =>
+    offer.buyerHasReplied && !offer.requestClosed && meeting?.isCancelled != true &&
+    (offer.status == OfferStatus.submitted || offer.status == OfferStatus.selected);
+
+String homeDealStatus(MeetingView? meeting) {
+  if (meeting?.hasPendingSchedule == true) return 'Meetup change requested';
+  if (meeting?.hasAcceptedSchedule == true) return 'Meetup confirmed';
+  return 'In conversation';
+}
+
+class HomeDealCards extends StatelessWidget {
+  const HomeDealCards({super.key, required this.cards});
+
+  final List<Widget> cards;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = 10.0;
+      const minCardWidth = 155.0;
+      final fittingCards = (constraints.maxWidth + gap) ~/ (minCardWidth + gap);
+      final columns = fittingCards < 1 ? 1 : fittingCards;
+      final width = ((constraints.maxWidth - gap * (columns - 1)) / columns)
+          .clamp(0.0, 190.0).toDouble();
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: gap,
+          children: [
+            for (final card in cards) SizedBox(width: width, child: card),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class HomeDealCard extends StatelessWidget {
+  const HomeDealCard({
+    super.key,
+    required this.title,
+    required this.counterpart,
+    required this.price,
+    required this.status,
+    this.photoId,
+    this.loadAvatar,
+    this.onDetails,
+  });
+
+  final String title, counterpart, price, status;
+  final String? photoId;
+  final Future<String?> Function()? loadAvatar;
+  final VoidCallback? onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(12));
+    final pending = status == 'Meetup change requested';
+    final ink = HocalistPalette.text(context, const Color(0xff0d1751));
+    return Material(
+      color: HocalistPalette.surface(context, Colors.white),
+      borderRadius: radius,
+      elevation: 2,
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        button: onDetails != null,
+        child: InkWell(
+          onTap: onDetails,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    LayoutBuilder(builder: (context, constraints) {
+                      final size = constraints.maxWidth;
+                      return ExcludeSemantics(child: IgnorePointer(
+                        child: photoId == null
+                            ? ListingImagePlaceholder(size: size)
+                            : PrivateRemoteImage(id: photoId!, size: size),
+                      ));
+                    }),
+                    Positioned(
+                      top: 6, right: 6, left: 6,
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xff101c54),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(price, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: dealText(context, 12, bold: true, color: Colors.white)
+                                .copyWith(color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      FutureBuilder<String?>(
+                        future: loadAvatar?.call(),
+                        builder: (context, snapshot) => ClipOval(child: IgnorePointer(
+                          child: snapshot.data != null
+                              ? PrivateRemoteImage(id: snapshot.data!, size: 25)
+                              : Container(width: 25, height: 25, color: HocalistPalette.surface(context, BuyerUiTokens.softSurface),
+                                  child: Icon(Icons.person_outline, size: 16, color: ink)),
+                        )),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(counterpart, maxLines: 1, softWrap: false, overflow: TextOverflow.fade,
+                            style: dealText(context, 10, color: BuyerUiTokens.muted)),
+                          Text(title, maxLines: 1, softWrap: false, overflow: TextOverflow.fade,
+                            style: dealText(context, 12, bold: true)),
+                        ],
+                      )),
+                    ]),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: HocalistPalette.surface(context,
+                          pending ? const Color(0xfffff3d3) : const Color(0xffe4f6f0)),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(status, maxLines: 1, softWrap: false, overflow: TextOverflow.fade,
+                        style: dealText(context, 10, bold: true,
+                          color: pending ? const Color(0xff795208) : const Color(0xff08715f))),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('View details', style: dealText(context, 11, bold: true, color: ink)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class BuyerDealSellerHeader extends StatelessWidget {
   const BuyerDealSellerHeader({super.key, required this.name, this.profileId,

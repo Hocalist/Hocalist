@@ -13,6 +13,8 @@ class PrivateRemoteImage extends StatefulWidget {
     this.read,
     this.showWholeImage = false,
     this.previewFooter,
+    this.onPhotoTap,
+    this.imageBuilder,
     super.key,
   });
   final String id;
@@ -21,6 +23,8 @@ class PrivateRemoteImage extends StatefulWidget {
   final Future<Uint8List> Function(String id)? read;
   final bool showWholeImage;
   final Widget? previewFooter;
+  final VoidCallback? onPhotoTap;
+  final Widget Function(Uint8List bytes)? imageBuilder;
   @override
   State<PrivateRemoteImage> createState() => _PrivateRemoteImageState();
 }
@@ -81,11 +85,13 @@ class _PrivateRemoteImageState extends State<PrivateRemoteImage> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.done &&
             snapshot.hasData) {
-          return PhotoPreview(
-            bytes: snapshot.data!,
+          final bytes = snapshot.data!;
+          return widget.imageBuilder?.call(bytes) ?? PhotoPreview(
+            bytes: bytes,
             showWholeImage: widget.showWholeImage,
             footer: widget.previewFooter,
-            child: Image.memory(snapshot.data!, fit: BoxFit.cover),
+            onTap: widget.onPhotoTap,
+            child: Image.memory(bytes, fit: BoxFit.cover),
           );
         }
         if (snapshot.hasError) {

@@ -2945,10 +2945,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
     this.negotiationsError,
     this.onRefreshNegotiations,
     this.onOpenNegotiation,
-    this.onAcceptNegotiation,
-    this.onNegotiationOptions,
     this.loadDealSeller,
-    this.presentHomeOffer,
     this.onMeetingDirections,
     this.onMeetingMessage,
     this.onMeetingCall,
@@ -3013,9 +3010,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
   final String? negotiationsError;
   final VoidCallback? onRefreshNegotiations;
   final ValueChanged<Offer>? onOpenNegotiation;
-  final ValueChanged<Offer>? onAcceptNegotiation, onNegotiationOptions;
   final BuyerDealSellerLoader? loadDealSeller;
-  final BuyerOfferView Function(Offer)? presentHomeOffer;
   final ValueChanged<MeetingView>? onMeetingDirections, onMeetingMessage, onMeetingCall;
 
   /// Real inbox summaries for the home Recent activity section. Null keeps the
@@ -3228,7 +3223,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                         SizedBox(height: metrics.geometry(10)),
                         _ApprovedPostRequest(onTap: onCreate),
                         if (realMeetings != null) ...[
-                          SizedBox(height: metrics.geometry(8)),
+                          const SizedBox(height: homeSectionSpacing),
                           if (today != null && todayPin != null)
                             TodayMeetupCard(
                               key: ValueKey(today.meetingId),
@@ -3267,7 +3262,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                             ),
                         ],
                         if (requestPosted || usesRealRequests) ...[
-                          SizedBox(height: metrics.geometry(10)),
+                          const SizedBox(height: homeSectionSpacing),
                           Row(
                             children: [
                               Expanded(
@@ -3353,7 +3348,8 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                                 onAction: onCreate,
                               )
                             else
-                              for (final request in requests.take(4)) ...[
+                              for (final (index, request) in requests.take(4).indexed) ...[
+                                if (index > 0) SizedBox(height: metrics.geometry(8)),
                                 _ApprovedActiveRequest(
                                   key: ValueKey(request.requestId),
                                   title: request.title,
@@ -3373,7 +3369,6 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                                     }
                                   },
                                 ),
-                                SizedBox(height: metrics.geometry(8)),
                               ],
                           ] else
                             _ApprovedActiveRequest(
@@ -3393,7 +3388,6 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                               ),
                             ]),
                         ],
-                        SizedBox(height: metrics.geometry(8)),
                         _BuyerNegotiationsPanel(
                           offers: homeOffers,
                           meetings: realMeetings ?? const [],
@@ -3401,12 +3395,10 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                           error: negotiationsError,
                           onRetry: onRefreshNegotiations,
                           onOpen: onOpenNegotiation,
-                          onAccept: onAcceptNegotiation,
-                          onOptions: onNegotiationOptions,
                           loadSeller: loadDealSeller,
-                          presentOffer: presentHomeOffer,
                           onViewAll: onChats,
                         ),
+                        const SizedBox(height: homeSectionSpacing),
                         Row(
                           children: [
                             Expanded(
@@ -3440,7 +3432,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                             onTap: onMeetingDetails ?? onRecentActivity,
                             meetingConfirmed: meetingConfirmed,
                           ),
-                        SizedBox(height: metrics.geometry(12)),
+                        const SizedBox(height: homeSectionSpacing),
                         Row(
                           children: [
                             Expanded(
@@ -3478,7 +3470,7 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                           )
                         else
                           _ApprovedActivityPanel(onTap: onRecentActivity),
-                        SizedBox(height: metrics.geometry(12)),
+                        const SizedBox(height: homeSectionSpacing),
                         const _ApprovedKeepEarningBanner(),
                       ],
                     ),
@@ -10847,32 +10839,23 @@ class _BuyerHomeSectionLink extends StatelessWidget {
 class _BuyerNegotiationsPanel extends StatelessWidget {
   const _BuyerNegotiationsPanel({required this.offers, required this.meetings,
     required this.loading, required this.error, this.onRetry, this.onOpen,
-    this.onAccept, this.onOptions, this.loadSeller, this.onViewAll, this.presentOffer});
+    this.loadSeller, this.onViewAll});
   final List<Offer> offers;
   final List<MeetingView> meetings;
   final bool loading;
   final String? error;
   final VoidCallback? onRetry, onViewAll;
-  final ValueChanged<Offer>? onOpen, onAccept, onOptions;
+  final ValueChanged<Offer>? onOpen;
   final BuyerDealSellerLoader? loadSeller;
-  final BuyerOfferView Function(Offer)? presentOffer;
 
   @override
   Widget build(BuildContext context) {
-    final negotiating = offers.where((offer) {
-      return offer.buyerHasReplied &&
-          (offer.status == OfferStatus.submitted ||
-              offer.status == OfferStatus.selected) &&
-          !offer.requestClosed &&
-          !meetings.any(
-            (meeting) =>
-                meeting.offerId == offer.id &&
-                (meeting.isCancelled ||
-                    (meeting.hasAcceptedSchedule && !meeting.hasPendingSchedule)),
-          );
-    }).toList();
+    final meetingByOffer = {for (final meeting in meetings) meeting.offerId: meeting};
+    final negotiating = offers.where((offer) =>
+      isHomeDealInProgress(offer, meetingByOffer[offer.id])).toList();
     if (!loading && error == null && negotiating.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: homeSectionSpacing),
       Row(children: [
         Expanded(child: Text('Deals in progress', style: _text(context, size: 14, weight: FontWeight.w800, color: _navy))),
         _BuyerHomeSectionLink(onPressed: onViewAll),
@@ -10880,20 +10863,19 @@ class _BuyerNegotiationsPanel extends StatelessWidget {
       if (loading) const BuyerProgressStrip(label: 'Loading your conversations…')
       else if (error != null) BuyerStateNotice(title: 'Conversations could not be loaded',
         icon: Icons.chat_bubble_outline, body: error, onAction: onRetry, actionLabel: 'Retry')
-      else for (final offer in negotiating.take(3)) BuyerDealCard(
-        key: ValueKey('home-negotiation-${offer.id}'),
-        sellerName: offer.sellerDisplayName ?? 'Seller', sellerProfileId: offer.sellerProfileId,
-        loadSeller: loadSeller, title: offer.requestTitle ?? 'Your request',
-        price: BuyerOfferView.fromOffer(offer, agreedTerms: true).priceLabel,
-        meeting: (presentOffer?.call(offer) ?? BuyerOfferView.fromOffer(offer, agreedTerms: true)).meetingLabel,
-        place: (presentOffer?.call(offer) ?? BuyerOfferView.fromOffer(offer, agreedTerms: true)).placeLabel,
-        distanceLabel: presentOffer?.call(offer).distanceLabel,
-        message: (offer.acceptedRevision ?? offer.latestRevision).terms.message,
-        photos: (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds,
-        onChat: onOpen == null ? null : () => onOpen!(offer),
-        onAccept: onAccept == null ? null : () => onAccept!(offer),
-        onOptions: onOptions == null ? null : () => onOptions!(offer),
-      ),
+      else HomeDealCards(cards: [
+        for (final offer in negotiating.take(3)) HomeDealCard(
+          key: ValueKey('home-negotiation-${offer.id}'),
+          counterpart: offer.sellerDisplayName ?? 'Seller',
+          title: offer.requestTitle ?? 'Your request',
+          price: BuyerOfferView.fromOffer(offer, agreedTerms: true).priceLabel,
+          status: homeDealStatus(meetingByOffer[offer.id]),
+          photoId: (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds.firstOrNull,
+          loadAvatar: loadSeller == null ? null : () async =>
+            (await loadSeller!(offer.sellerProfileId)).avatarId,
+          onDetails: onOpen == null ? null : () => onOpen!(offer),
+        ),
+      ]),
     ]);
   }
 }

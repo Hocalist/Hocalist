@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'accessibility_visuals.dart';
 
+const homeSectionSpacing = 24.0;
+
 /// The marketplace design is an explicit shared variant, not a replacement for
 /// other approved Buyer/Seller surfaces. Values preserve the reviewed layout.
 enum MarketplaceSurface { comparison, meetup }

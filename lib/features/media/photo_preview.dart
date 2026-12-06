@@ -9,23 +9,25 @@ class PhotoPreview extends StatelessWidget {
     required this.child,
     this.showWholeImage = false,
     this.footer,
+    this.onTap,
     super.key,
   });
   final Uint8List bytes;
   final Widget child;
   final bool showWholeImage;
   final Widget? footer;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       container: true,
       button: true,
-      label: 'Open photo preview',
+      label: onTap == null ? 'Open photo preview' : null,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => showDialog<void>(
+          onTap: onTap ?? () => showDialog<void>(
             context: context,
             builder: (context) => Dialog.fullscreen(
               backgroundColor: Colors.transparent,

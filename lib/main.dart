@@ -4567,6 +4567,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       builder: (sheet) => ApprovedRealDealDetailsSheet(
         deal: ApprovedDealView.fromSelectedOffer(offer, buyer: false),
         offerMessage: (offer.acceptedRevision ?? offer.latestRevision).terms.message.trim(),
+        photos: (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds,
         viewerIsSeller: true,
         onClose: () => Navigator.pop(sheet),
         hideUnavailableAction: true,
@@ -4582,6 +4583,131 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     );
   }
 
+  Widget? _sellerHomeDealCards() {
+    final offers = _marketplace.sellerOffers.where((offer) =>
+      isHomeDealInProgress(offer, _meetingForOffer(offer.id))).take(3).toList();
+    if (offers.isEmpty) return null;
+    final leads = _recentSellerLeads;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Deals in progress', style: dealText(context, 14, bold: true)),
+        const SizedBox(height: 8),
+        HomeDealCards(cards: offers.map((offer) {
+          final conversation = _marketplace.chatInbox.where((item) =>
+            item.conversation.id == offer.conversationId).firstOrNull;
+          final profileId = conversation?.counterpartProfileId;
+          final lead = leads.where((item) => item.requestId == offer.requestId).firstOrNull;
+          final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
+          return HomeDealCard(
+            key: ValueKey('seller-home-deal-${offer.id}'),
+            title: offer.requestTitle ?? lead?.request ?? 'Buyer request',
+            counterpart: conversation?.counterpartDisplayName ?? lead?.name ?? 'Buyer',
+            price: BuyerOfferView.formatOfferPrice(terms.price),
+            status: homeDealStatus(_meetingForOffer(offer.id)),
+            photoId: terms.imageMediaIds.firstOrNull,
+            loadAvatar: profileId == null ? null : () async =>
+              (await _profileAvatarBackend?.loadMemberAvatar(profileId))?.imageMediaId,
+            onDetails: () => unawaited(_showHomeDealDetails(offer, seller: true)),
+          );
+        }).toList()),
+      ],
+    );
+  }
+
+  Future<void> _showHomeDealDetails(Offer offer, {bool seller = false}) async {
+    final host = appNavigatorKey.currentState?.overlay?.context;
+    if (host == null) return;
+    final meeting = _meetingForOffer(offer.id);
+    final hasSchedule = meeting?.hasAcceptedSchedule == true;
+    final pending = meeting?.pendingSchedule;
+    final canAccept = !seller && !hasSchedule &&
+        (pending == null || pending.proposedByUserId != widget.accountSession?.userId);
+    final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
+    await showModalBottomSheet<void>(
+      context: host,
+      sheetAnimationStyle: HocalistMotion.sheetStyle(host),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) {
+        VoidCallback leaveThen(Future<void> Function() action) => () {
+          Navigator.pop(sheet);
+          unawaited(action());
+        };
+        return ApprovedRealDealDetailsSheet(
+          deal: meeting == null ? ApprovedDealView.fromSelectedOffer(offer, buyer: !seller, inProgress: true) :
+            _dealViewFor(meeting),
+          offerMessage: terms.message.trim(),
+          photos: terms.imageMediaIds,
+          viewerIsSeller: seller,
+          onClose: () => Navigator.pop(sheet),
+          hideUnavailableAction: true,
+          onChat: offer.conversationId == null ? null : leaveThen(() => seller
+            ? _openSellerOffer(offer) : _openBuyerOfferChat(BuyerOfferView.fromOffer(offer))),
+          onAcceptOffer: canAccept ? () => unawaited(_buyerHomeMeetingAction(
+            offer,
+            onConfirmed: () {
+              if (sheet.mounted && ModalRoute.of(sheet)?.isCurrent == true) Navigator.pop(sheet);
+            },
+          )) : null,
+          onDeclineOffer: !seller && !hasSchedule
+            ? leaveThen(() => _declineBuyerOffer(BuyerOfferView.fromOffer(offer))) : null,
+          onReschedule: seller || pending != null ? null : hasSchedule
+            ? leaveThen(() => _buyerHomeMeetingAction(offer, reschedule: true))
+            : offer.conversationId == null ? null : leaveThen(() => _requestOfferedTimeInChat(offer)),
+          onOpenMeeting: meeting != null && (seller || hasSchedule || pending != null)
+            ? leaveThen(() => _openMeetingById(meeting.meetingId)) : null,
+          meetingActionLabel: hasSchedule && pending == null ? 'View meetup' : null,
+        );
+      },
+    );
+  }
+
+  Future<void> _requestOfferedTimeInChat(Offer offer) async {
+    final host = appNavigatorKey.currentContext;
+    final conversation = offer.conversationId;
+    final user = widget.accountSession?.userId;
+    final epoch = _navigationEpoch;
+    if (host == null || conversation == null || user == null || role != UserRole.buyer) return;
+    bool current() => mounted && host.mounted && role == UserRole.buyer &&
+        user == widget.accountSession?.userId && epoch == _navigationEpoch;
+    final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final offered = DateTime(terms.schedule.date.year, terms.schedule.date.month, terms.schedule.date.day);
+    final initialDate = offered.isBefore(today) ? today : offered;
+    final date = await showDatePicker(context: host, initialDate: initialDate, firstDate: today,
+      lastDate: initialDate.add(const Duration(days: 365)), helpText: 'Request a new date');
+    if (date == null || !host.mounted || !current()) return;
+    final time = await showTimePicker(context: host,
+      initialTime: TimeOfDay(hour: terms.schedule.startTime.hour, minute: terms.schedule.startTime.minute),
+      helpText: 'Request a new time');
+    if (time == null || !host.mounted || !current()) return;
+    final dateLabel = MaterialLocalizations.of(host).formatFullDate(date);
+    final timeLabel = time.format(host);
+    final proposal = '$dateLabel at $timeLabel (${terms.schedule.timezoneId})';
+    final approved = await showModalBottomSheet<bool>(
+      context: host, isScrollControlled: true, backgroundColor: Colors.transparent,
+      builder: (sheet) => BuyerModalSheet(
+        title: 'Request a new time',
+        subtitle: '$proposal. This sends a chat message to the seller and leaves the offer open.',
+        onClose: () => Navigator.pop(sheet),
+        child: BuyerPrimaryButton(label: 'Send request', onPressed: () => Navigator.pop(sheet, true)),
+      ),
+    );
+    if (approved != true || !current()) return;
+    await _marketplace.openChatConversation(conversation, offerId: offer.id);
+    if (!current() || _marketplace.activeChatOfferId != offer.id ||
+        _marketplace.activeConversationId != conversation) return;
+    if (_marketplace.chatMessagesError != null) {
+      showMessage(_marketplace.chatMessagesError!);
+      return;
+    }
+    final sent = await _sendChatMessage('Could we meet on $proposal instead?');
+    if (!current()) return;
+    if (sent) showMessage('Time request sent in chat.');
+    else showMessage('Could not send the time request. Open chat to try again.');
+  }
+
   Future<void> _showBuyerDealTerms(Offer offer) async {
     final host = appNavigatorKey.currentState?.overlay?.context;
     if (host == null) return;
@@ -4593,6 +4719,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       builder: (sheet) => ApprovedRealDealDetailsSheet(
         deal: ApprovedDealView.fromSelectedOffer(offer, buyer: true),
         offerMessage: (offer.acceptedRevision ?? offer.latestRevision).terms.message.trim(),
+        photos: (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds,
         viewerIsSeller: false,
         onClose: () => Navigator.pop(sheet),
         hideUnavailableAction: true,
@@ -4788,7 +4915,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     return true;
   }
 
-  Future<void> _buyerHomeMeetingAction(Offer offer, {bool reschedule = false}) async {
+  Future<void> _buyerHomeMeetingAction(Offer offer, {bool reschedule = false, VoidCallback? onConfirmed}) async {
     if (_homeMeetingActionBusy || role != UserRole.buyer) return;
     final user = widget.accountSession?.userId;
     final originalPage = page;
@@ -4831,6 +4958,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         timezone: pending?.timezoneId ?? terms.schedule.timezoneId,
         place: pending?.placeAddress ?? pending?.placeLabel ?? terms.place.address ?? terms.place.label ?? 'Meeting place not provided');
       if (!approved || !mounted || epoch != _navigationEpoch || page != originalPage || user != widget.accountSession?.userId) return;
+      onConfirmed?.call();
       await _openBuyerOfferChat(BuyerOfferView.fromOffer(offer));
       if (!mounted || user != widget.accountSession?.userId || _marketplace.activeChatOfferId != offer.id || page != AppPage.buyerChat) return;
       final selected = _selectedBuyerOffer;
@@ -6854,11 +6982,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             negotiationsLoading: _buyerHomeOffersLoading,
             negotiationsError: _buyerHomeOffersError,
             onRefreshNegotiations: () => unawaited(_refreshBuyerHomeOffers()),
-            onOpenNegotiation: (offer) => unawaited(_openBuyerOfferChat(BuyerOfferView.fromOffer(offer))),
-            onAcceptNegotiation: (offer) => unawaited(_buyerHomeMeetingAction(offer)),
-            onNegotiationOptions: (offer) => unawaited(_buyerDealOptions(offer)),
+            onOpenNegotiation: (offer) => unawaited(_showHomeDealDetails(offer)),
             loadDealSeller: _loadDealSeller,
-            presentHomeOffer: _buyerDealView,
             onMeetingDirections: (meeting) => unawaited(_openMeetingDirections(meeting)),
             onMeetingMessage: (meeting) => unawaited(_openMeetingChat(meeting)),
             onMeetingCall: (meeting) async {
@@ -8244,6 +8369,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               loadSummary:_realAccountMode ? _loadSellerHomeSummary : null,
               loadPlan: _realAccountMode ? _loadSellerHomePlan : null,
               todayMeetup: _sellerTodayMeetup(),
+              dealsInProgress: _sellerHomeDealCards(),
               onRefresh: () async {
                 await Future.wait([_marketplace.refreshSellerLeads(), _marketplace.refreshSellerOffers(),
                   _refreshRecommendedLeads(),_refreshAccountHealth(),

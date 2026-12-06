@@ -4,9 +4,49 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hocalist/features/media/private_remote_image.dart';
+import 'package:hocalist/features/media/private_photo_gallery.dart';
 import 'package:hocalist/features/media/photo_preview.dart';
 
 void main() {
+  testWidgets('gallery opens on the tapped photo and swipes both ways at fit size', (tester) async {
+    final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=');
+    final pages = <int>[];
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (context) => PrivatePhotoGallery(
+            ids: const ['one', 'two', 'three'],
+            initialIndex: 1,
+            onPageChanged: pages.add,
+            read: (_) async => png,
+          ),
+        ),
+        child: const Text('Open second photo'),
+      ),
+    ))));
+    await tester.tap(find.text('Open second photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 3'), findsOneWidget);
+    final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+    viewer.transformationController!.value = Matrix4.diagonal3Values(2, 2, 1);
+    await tester.pump();
+    expect(tester.widget<PageView>(find.byType(PageView)).physics, isA<NeverScrollableScrollPhysics>());
+    viewer.transformationController!.value = Matrix4.identity();
+    await tester.pump();
+
+    await tester.drag(find.byType(InteractiveViewer), const Offset(-560, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('3 of 3'), findsOneWidget);
+    await tester.drag(find.byType(InteractiveViewer), const Offset(560, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 3'), findsOneWidget);
+    expect(pages, [2, 1]);
+    await tester.tap(find.byTooltip('Close photo preview'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrivatePhotoGallery), findsNothing);
+  });
+
   testWidgets('photo preview has its own accessible action apart from removal', (tester) async {
     final semantics = tester.ensureSemantics();
     final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=');

@@ -12,6 +12,7 @@ import '../../theme/approved_interface_icons.dart';
 import '../../theme/preserved_raster_glyph.dart';
 import '../../theme/control_foundation.dart';
 import '../media/private_remote_image.dart';
+import '../media/private_photo_gallery.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/local_marketplace_repository.dart';
@@ -1149,14 +1150,15 @@ class ApprovedDealView {
   final String? offerId;
   String get id => meetingId ?? offerId!;
 
-  factory ApprovedDealView.fromSelectedOffer(Offer offer, {bool buyer = true}) {
+  factory ApprovedDealView.fromSelectedOffer(Offer offer, {bool buyer = true, bool inProgress = false}) {
     final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
     final historical = offer.status != OfferStatus.selected;
     return ApprovedDealView(
       offerId: offer.id,
       title: offer.requestTitle ?? 'Selected offer',
       priceLabel: BuyerOfferView.formatOfferPrice(terms.price),
-      statusLabel: offer.requestClosed && offer.status != OfferStatus.completed ? 'Request closed' : historical
+      statusLabel: inProgress && offer.status == OfferStatus.submitted ? 'In conversation' :
+          offer.requestClosed && offer.status != OfferStatus.completed ? 'Request closed' : historical
           ? (offer.status == OfferStatus.completed ? 'Purchase completed' : 'Deal closed')
           : offer.purchaseSelected
           ? 'Seller chosen · review meetup details'
@@ -6044,6 +6046,12 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
     required this.onOpenMeeting,
     this.onMeetingOptions,
     this.onViewOriginalRequest,
+    this.photos = const [],
+    this.onChat,
+    this.onAcceptOffer,
+    this.onReschedule,
+    this.onDeclineOffer,
+    this.meetingActionLabel,
   });
 
   final bool hideUnavailableAction;
@@ -6054,6 +6062,31 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
   final VoidCallback? onOpenMeeting;
   final VoidCallback? onMeetingOptions;
   final VoidCallback? onViewOriginalRequest;
+  final List<String> photos;
+  final VoidCallback? onChat, onAcceptOffer, onReschedule, onDeclineOffer;
+  final String? meetingActionLabel;
+
+  Future<void> _showOfferOptions(BuildContext context) async {
+    final action = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      isScrollControlled: true,
+      sheetAnimationStyle: HocalistMotion.sheetStyle(context),
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => BuyerModalSheet(
+        title: 'Offer options',
+        onClose: () => Navigator.pop(sheet),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (onReschedule != null)
+            BuyerPrimaryButton(label: 'Reschedule', onPressed: () => Navigator.pop(sheet, onReschedule)),
+          if (onReschedule != null && onDeclineOffer != null) const SizedBox(height: 8),
+          if (onDeclineOffer != null)
+            BuyerSecondaryButton(label: 'Decline offer',
+              color: const Color(0xffd92d20), onPressed: () => Navigator.pop(sheet, onDeclineOffer)),
+        ]),
+      ),
+    );
+    if (context.mounted) action?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -6091,30 +6124,10 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: metrics.artSize(76),
-                height: metrics.artSize(88),
-                decoration: BoxDecoration(
-                  color: HocalistPalette.surface(
-                    context,
-                    const Color(0xfff8f8ff),
-                  ),
-                  borderRadius: BorderRadius.circular(metrics.geometry(14)),
-                  border: Border.all(
-                    color: HocalistPalette.border(context, _line),
-                  ),
-                ),
-                child: Center(
-                  child: BuyerGlyphIcon(
-                    icon: Icons.devices_other_outlined,
-                    slotSize: metrics.artSize(34),
-                    glyphSize: metrics.artSize(34),
-                    color: HocalistPalette.text(context, _blue),
-                  ),
-                ),
-              ),
-              SizedBox(width: metrics.geometry(12)),
+              Flexible(flex: 4, child: _DealDetailsGallery(ids: photos)),
+              const SizedBox(width: 12),
               Expanded(
+                flex: 6,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -6202,7 +6215,7 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
               ),
             ],
           ),
-          SizedBox(height: metrics.geometry(18)),
+          const SizedBox(height: 12),
           Container(
             padding: metrics.geometryInsets(const EdgeInsets.all(12)),
             decoration: BoxDecoration(
@@ -6237,10 +6250,14 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
             ),
           ),
           SizedBox(height: metrics.geometry(16)),
-          if (onOpenMeeting != null || !hideUnavailableAction) BuyerPrimaryButton(
+          if (onAcceptOffer != null) ...[
+            BuyerPrimaryButton(label: 'Accept Offer', onPressed: onAcceptOffer,
+              onLongPress: onReschedule == null && onDeclineOffer == null ? null : () => _showOfferOptions(context)),
+            SizedBox(height: metrics.geometry(8)),
+          ] else if (onOpenMeeting != null || !hideUnavailableAction) BuyerPrimaryButton(
             key: const ValueKey('approved-real-deal-open-meeting'),
             label:
-                deal.actionLabel ??
+                meetingActionLabel ?? deal.actionLabel ??
                 (deal.meetingId == null
                     ? 'Arrange meeting'
                     : viewerIsSeller
@@ -6249,7 +6266,7 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
             onPressed: onOpenMeeting,
             onLongPress: onMeetingOptions,
           ),
-          if (onOpenMeeting == null && !hideUnavailableAction) ...[
+          if (onAcceptOffer == null && onOpenMeeting == null && !hideUnavailableAction) ...[
             SizedBox(height: metrics.geometry(6)),
             Text(
               'Meeting details are currently unavailable.',
@@ -6266,6 +6283,17 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
               onPressed: onViewOriginalRequest,
             ),
           ],
+          if (onChat != null)
+            BuyerSecondaryButton(label: 'Open chat', onPressed: onChat),
+          if (onAcceptOffer == null && onReschedule != null) ...[
+            SizedBox(height: metrics.geometry(8)),
+            BuyerSecondaryButton(label: 'Reschedule meetup', onPressed: onReschedule),
+          ],
+          if (onAcceptOffer == null && onDeclineOffer != null) ...[
+            SizedBox(height: metrics.geometry(8)),
+            BuyerSecondaryButton(label: 'Decline offer', onPressed: onDeclineOffer,
+                color: const Color(0xffd92d20)),
+          ],
           SizedBox(height: metrics.geometry(12)),
           Text(
             deal.completed
@@ -6277,6 +6305,102 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DealDetailsGallery extends StatefulWidget {
+  const _DealDetailsGallery({required this.ids});
+
+  final List<String> ids;
+
+  @override
+  State<_DealDetailsGallery> createState() => _DealDetailsGalleryState();
+}
+
+class _DealDetailsGalleryState extends State<_DealDetailsGallery> {
+  int _selected = 0;
+
+  Future<void> _openPhotos(int index) async {
+    final ids = List<String>.of(widget.ids);
+    var viewed = index;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => PrivatePhotoGallery(
+        ids: ids,
+        initialIndex: index,
+        onPageChanged: (page) => viewed = page,
+      ),
+    );
+    if (!mounted) return;
+    final selected = widget.ids.indexOf(ids[viewed]);
+    if (selected >= 0) setState(() => _selected = selected);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final ids = widget.ids;
+      final side = math.min(constraints.maxWidth, 144.0);
+      final selected = _selected < ids.length ? _selected : 0;
+      const gap = 5.0;
+      final thumbnailSize = ((side - 2 * gap) / 3).clamp(0.0, side);
+      return SizedBox(
+        width: side,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: ColoredBox(
+                color: HocalistPalette.surface(context, _lavender),
+                child: SizedBox.square(
+                  dimension: side,
+                  child: ids.isEmpty
+                    ? Icon(Icons.image_outlined, color: HocalistPalette.text(context, _blue))
+                    : Semantics(
+                        label: 'Open photo gallery',
+                        child: PrivateRemoteImage(id: ids[selected], size: side,
+                          onPhotoTap: () => _openPhotos(selected)),
+                      ),
+                ),
+              ),
+            ),
+            if (ids.length > 1) ...[
+              const SizedBox(height: gap),
+              Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (var i = 0; i < ids.length; i++)
+                    Semantics(
+                      label: 'Photo ${i + 1} of ${ids.length}',
+                      selected: i == selected,
+                      child: Container(
+                        width: thumbnailSize,
+                        height: thumbnailSize,
+                        foregroundDecoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(7),
+                          border: i == selected
+                            ? Border.all(color: HocalistPalette.text(context, _blue), width: 2)
+                            : null,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(7),
+                          color: HocalistPalette.surface(context, _lavender),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: PrivateRemoteImage(
+                          id: ids[i], size: thumbnailSize, onPhotoTap: () => _openPhotos(i),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _ApprovedConversationDealsSheet extends StatelessWidget {

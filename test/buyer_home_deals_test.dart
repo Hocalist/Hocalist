@@ -9,6 +9,7 @@ import 'package:hocalist/domain/phase2/schedule.dart';
 import 'package:hocalist/domain/phase2/requests.dart';
 import 'package:hocalist/data/phase2/meetings/meeting_codecs.dart';
 import 'package:hocalist/features/approved/buyer_deal_card.dart';
+import 'package:hocalist/features/approved/confirm_offered_meeting_sheet.dart';
 import 'package:hocalist/features/approved/offers_chat_pages.dart';
 import 'package:hocalist/features/approved/onboarding_home_pages.dart';
 import 'test_fonts.dart';
@@ -92,6 +93,89 @@ MeetingView _meeting({MeetingScheduleView? accepted, MeetingScheduleView? pendin
 }
 
 void main() {
+  testWidgets('Deal Details separates accepting from long-press offer options', (t) async {
+    var confirmed = false;
+    String? option;
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: ApprovedRealDealDetailsSheet(
+        deal: ApprovedDealView.fromSelectedOffer(_offer('open', status: OfferStatus.submitted), buyer: true),
+        viewerIsSeller: false,
+        onClose: () {},
+        onOpenMeeting: null,
+        hideUnavailableAction: true,
+        onAcceptOffer: () async {
+          confirmed = await confirmOfferedMeeting(context,
+            title: 'Desk lamp', time: 'Sunday at 3 PM',
+            timezone: 'America/Chicago', place: 'Business address');
+        },
+        onReschedule: () => option = 'reschedule',
+        onDeclineOffer: () => option = 'decline',
+      ),
+    ))));
+    final accept = find.text('Accept Offer');
+    await t.ensureVisible(accept);
+    await t.tap(accept);
+    await t.pumpAndSettle();
+    expect(find.text('Confirm meeting'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(confirmed, isFalse);
+    expect(accept, findsOneWidget);
+
+    await t.longPress(accept);
+    await t.pumpAndSettle();
+    expect(find.text('Confirm meeting'), findsNothing);
+    expect(find.text('Decline offer'), findsOneWidget);
+    await t.tap(find.text('Reschedule'));
+    await t.pumpAndSettle();
+    expect(option, 'reschedule');
+
+    await t.longPress(accept);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Decline offer'));
+    await t.pumpAndSettle();
+    expect(option, 'decline');
+  });
+
+  testWidgets('Home deal cards fit across one row and swipe to reveal more', (t) async {
+    final opened = <int>[];
+    Future<void> pumpRow(double width) => t.pumpWidget(MaterialApp(
+      home: Scaffold(body: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(width: width, child: HomeDealCards(cards: [
+          for (var index = 0; index < 5; index++)
+            HomeDealCard(
+              key: ValueKey(index),
+              title: 'Deal ${index + 1}',
+              counterpart: 'Test account',
+              price: '\$25.00',
+              status: 'In conversation',
+              onDetails: () => opened.add(index),
+            ),
+        ])),
+      )),
+    ));
+    Finder card(int index) => find.byKey(ValueKey(index));
+    final row = find.byType(HomeDealCards);
+
+    await pumpRow(320);
+    expect(t.getRect(card(1)).right, t.getRect(row).right);
+    expect(t.getTopLeft(card(2)).dy, t.getTopLeft(card(0)).dy);
+    expect(card(2).hitTestable(), findsNothing);
+
+    await t.drag(row, const Offset(-240, 0));
+    await t.pumpAndSettle();
+    expect(opened, isEmpty);
+    await t.tap(card(2));
+    expect(opened, [2]);
+
+    await t.drag(row, const Offset(650, 0));
+    await t.pumpAndSettle();
+    await pumpRow(650);
+    expect(t.getRect(card(3)).right, t.getRect(row).right);
+    expect(card(4).hitTestable(), findsNothing);
+  });
+
   testWidgets('cancelled meeting stays out of both active Home sections', (t) async {
     await t.pumpWidget(MaterialApp(home: ApprovedBuyerHomePage(
       name: 'Buyer', requestTitle: '', requestPosted: false,
@@ -122,16 +206,16 @@ void main() {
         _offer('closed', status: OfferStatus.declined),
       ],
       onOpenNegotiation: (offer) => opened = offer,
-      onAcceptNegotiation: (_) {}, onNegotiationOptions: (_) {},
     )));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-negotiation-new')), findsNothing);
     expect(find.byKey(const ValueKey('home-negotiation-accepted-without-reply')), findsNothing);
     expect(find.byKey(const ValueKey('home-negotiation-replied')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-negotiation-closed')), findsNothing);
-    expect(find.text('Accept offer and meet'), findsOneWidget);
-    await t.ensureVisible(find.byTooltip('Chat with seller'));
-    await t.tap(find.byTooltip('Chat with seller'));
+    expect(find.text('Accept offer and meet'), findsNothing);
+    final details = find.text('View details');
+    await t.ensureVisible(details);
+    await t.tap(details);
     expect(opened?.id, 'replied');
     expect(opened?.conversationId, isNull);
     expect(t.takeException(), isNull);
@@ -203,7 +287,7 @@ void main() {
         testWidgets('home deals and meeting fit $platform $width/$scale and keep actions scoped', (t) async {
           t.view.devicePixelRatio = 1; t.view.physicalSize = Size(width, 2400);
           addTearDown(t.view.resetPhysicalSize); addTearDown(t.view.resetDevicePixelRatio);
-          String? accepted, chatted, mapped, called, messaged;
+          String? opened, mapped, called, messaged;
           await t.pumpWidget(MaterialApp(theme: ThemeData(platform: platform, fontFamily: 'Nunito'),
             home: MediaQuery(data: MediaQueryData(size: Size(width, 2400), textScaler: TextScaler.linear(scale)),
               child: RepaintBoundary(key: const Key('home-deals-proof'), child: ApprovedBuyerHomePage(
@@ -215,8 +299,7 @@ void main() {
                   _offer('agreed', newerRevisionStatus: OfferRevisionStatus.proposed),
                 ],
                 loadDealSeller: (_) => SynchronousFuture(const BuyerDealSeller(verified: true, rating: 4.9, reviewCount: 128, sales: 42)),
-                onOpenNegotiation: (o) => chatted = o.id, onAcceptNegotiation: (o) => accepted = o.id,
-                onNegotiationOptions: (_) {}, onOpenMeeting: (_) {},
+                onOpenNegotiation: (o) => opened = o.id, onOpenMeeting: (_) {},
                 onMeetingDirections: (m) => mapped = m.meetingId,
                 onMeetingCall: (m) => called = m.meetingId,
                 onMeetingMessage: (m) => messaged = m.meetingId,
@@ -232,13 +315,14 @@ void main() {
             expect(link.style, sectionLinks.first.style,
               reason: 'All Home section links must use the same approved typography.');
           }
-          expect(find.text('Accept offer and meet'), findsOneWidget);
+          expect(find.text('Accept offer and meet'), findsNothing);
+          expect(find.byKey(const ValueKey('home-negotiation-agreed')), findsOneWidget);
           expect(find.text(r'$900'), findsNothing);
-          await t.ensureVisible(find.text('Accept offer and meet'));
-          await t.tap(find.text('Accept offer and meet')); expect(accepted, 'negotiating');
           final negotiation = find.byKey(const ValueKey('home-negotiation-negotiating'));
-          await t.tap(find.descendant(of: negotiation, matching: find.byTooltip('Chat with seller')));
-          expect(chatted, 'negotiating');
+          final details = find.descendant(of: negotiation, matching: find.text('View details'));
+          await t.ensureVisible(details);
+          await t.tap(details);
+          expect(opened, 'negotiating');
           final meetupChat = find.byKey(const ValueKey('buyer-upcoming-meetup-message'));
           await t.ensureVisible(meetupChat); await t.tap(meetupChat);
           expect(messaged, 'meeting');

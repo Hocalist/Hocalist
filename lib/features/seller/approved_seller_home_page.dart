@@ -51,6 +51,7 @@ class ApprovedSellerHomePage extends StatefulWidget {
     this.onOpenVerification,
     this.onAppealRestriction,
     this.todayMeetup,
+    this.dealsInProgress,
     super.key,
   });
 
@@ -96,6 +97,7 @@ class ApprovedSellerHomePage extends StatefulWidget {
   final VoidCallback? onOpenVerification;
   final ValueChanged<SellerHealthRestriction>? onAppealRestriction;
   final Widget? todayMeetup;
+  final Widget? dealsInProgress;
 
   bool get usesRealLeads => realLeads != null;
 
@@ -219,7 +221,7 @@ class _ApprovedSellerHomePageState extends State<ApprovedSellerHomePage>
                 onOpenVerification: widget.onOpenVerification,
                 onAppealRestriction: widget.onAppealRestriction,
               ),
-              SizedBox(height: metrics.spacing(14)),
+              const SizedBox(height: homeSectionSpacing),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -260,13 +262,17 @@ class _ApprovedSellerHomePageState extends State<ApprovedSellerHomePage>
                   ),
                 ],
               ),
-              SizedBox(height: metrics.spacing(13)),
+              const SizedBox(height: homeSectionSpacing),
               _FindBuyersBanner(onTap: widget.onBrowseRequests),
               if (widget.todayMeetup != null) ...[
-                SizedBox(height: metrics.spacing(8)),
+                const SizedBox(height: homeSectionSpacing),
                 widget.todayMeetup!,
               ],
-              SizedBox(height: metrics.spacing(14)),
+              if (widget.dealsInProgress != null) ...[
+                const SizedBox(height: homeSectionSpacing),
+                widget.dealsInProgress!,
+              ],
+              const SizedBox(height: homeSectionSpacing),
               if (realLeads == null) ...[
                 _SectionTitle(
                   title: 'Recent leads',
@@ -275,7 +281,7 @@ class _ApprovedSellerHomePageState extends State<ApprovedSellerHomePage>
                 ),
                 SizedBox(height: metrics.spacing(8)),
                 _RecentLeadsCard(onTap: widget.onLeads),
-                SizedBox(height: metrics.spacing(14)),
+                const SizedBox(height: homeSectionSpacing),
                 _SectionTitle(
                   title: 'Recommended leads for you',
                   subtitle: 'Suggested requests based on your seller setup',
@@ -353,7 +359,7 @@ class _ApprovedSellerHomePageState extends State<ApprovedSellerHomePage>
                         ? widget.onOpenLead!(lead)
                         : widget.onLeads(),
                   ),
-                SizedBox(height: metrics.spacing(14)),
+                const SizedBox(height: homeSectionSpacing),
                 _SectionTitle(
                   title: 'Recommended leads for you',
                   subtitle: 'Suggested requests based on your seller setup',
