@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import BuyerWithdrawals from './BuyerWithdrawals';
 
 type Wallet = {
   earned: number; available: number; held: number;
@@ -40,5 +41,6 @@ export default function BuyerRewards() {
         </div></li>)}
       </ul>}
     </>}
+    <BuyerWithdrawals onBalanceChange={() => setRefresh(value => value + 1)} />
   </div>;
 }

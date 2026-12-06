@@ -70,8 +70,10 @@ function readableDate(value: string | null) {
   }).format(date);
 }
 
-export default function Dashboard() {
-  const [selection, setSelection] = useState<Selection>(initialSelection);
+export default function Dashboard({ openRewards = false }: { openRewards?: boolean }) {
+  const [selection, setSelection] = useState<Selection>(
+    openRewards ? { role: 'buyer', section: 'rewards' } : initialSelection,
+  );
   const [load, setLoad] = useState<Load | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -133,7 +135,7 @@ export default function Dashboard() {
       }
       notifications.clear();
       setLoad(null);
-      setSelection(initialSelection);
+      setSelection(openRewards ? { role: 'buyer', section: 'rewards' } : initialSelection);
       setReload(value => value + 1);
     } catch {
       setNotice('Could not reach Hocalist. Try again.');
