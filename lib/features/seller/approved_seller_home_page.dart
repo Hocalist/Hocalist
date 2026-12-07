@@ -52,6 +52,7 @@ class ApprovedSellerHomePage extends StatefulWidget {
     this.onAppealRestriction,
     this.todayMeetup,
     this.dealsInProgress,
+    this.upcomingMeetings,
     super.key,
   });
 
@@ -98,6 +99,7 @@ class ApprovedSellerHomePage extends StatefulWidget {
   final ValueChanged<SellerHealthRestriction>? onAppealRestriction;
   final Widget? todayMeetup;
   final Widget? dealsInProgress;
+  final Widget? upcomingMeetings;
 
   bool get usesRealLeads => realLeads != null;
 
@@ -271,6 +273,10 @@ class _ApprovedSellerHomePageState extends State<ApprovedSellerHomePage>
               if (widget.dealsInProgress != null) ...[
                 const SizedBox(height: homeSectionSpacing),
                 widget.dealsInProgress!,
+              ],
+              if (widget.upcomingMeetings != null) ...[
+                const SizedBox(height: homeSectionSpacing),
+                widget.upcomingMeetings!,
               ],
               const SizedBox(height: homeSectionSpacing),
               if (realLeads == null) ...[

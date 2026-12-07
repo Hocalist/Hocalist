@@ -9,6 +9,7 @@ import 'package:hocalist/domain/phase2/schedule.dart';
 import 'package:hocalist/domain/phase2/requests.dart';
 import 'package:hocalist/data/phase2/meetings/meeting_codecs.dart';
 import 'package:hocalist/features/approved/buyer_deal_card.dart';
+import 'package:hocalist/features/approved/home_upcoming_meeting_card.dart';
 import 'package:hocalist/features/approved/confirm_offered_meeting_sheet.dart';
 import 'package:hocalist/features/approved/offers_chat_pages.dart';
 import 'package:hocalist/features/approved/onboarding_home_pages.dart';
@@ -93,6 +94,147 @@ MeetingView _meeting({MeetingScheduleView? accepted, MeetingScheduleView? pendin
 }
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets('Resolved home review can reopen details with reduced motion $reduced', (t) async {
+      final motion = HomeMeetupMotion();
+      final meeting = _meeting();
+      motion.recordDecision('buyer', meeting, accepted: true);
+      var opened = 0;
+      await t.pumpWidget(MaterialApp(home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: Scaffold(body: HomeUpcomingMeetingCard(
+          meeting: meeting,
+          viewerUserId: 'buyer',
+          motion: motion,
+          onOpen: () => opened++,
+        )),
+      )));
+      expect(find.byIcon(Icons.check_circle_outline),
+        reduced ? findsNothing : findsOneWidget);
+      await t.pumpAndSettle();
+      expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+      final photo = find.byKey(const ValueKey('upcoming-meeting-photo-meeting'));
+      await t.tapAt(t.getCenter(photo));
+      expect(opened, 1);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final proposer in ['buyer', 'seller']) {
+    testWidgets('Only the recipient sees Review change for a $proposer proposal', (t) async {
+      final original = _meeting().acceptedSchedule!;
+      final pending = MeetingScheduleView(
+        sequence: 2, date: original.date,
+        startTime: LocalTime(hour: 16, minute: 15),
+        timezoneId: original.timezoneId, offsetMinutes: original.offsetMinutes,
+        instant: original.instant.add(const Duration(hours: 1, minutes: 15)),
+        placeChoice: 'specific_place', placeLabel: 'New library entrance',
+        proposedByUserId: proposer, status: 'proposed', createdAt: _now,
+      );
+      final recipient = proposer == 'buyer' ? 'seller' : 'buyer';
+      String? opened;
+      final review = find.byKey(const ValueKey('upcoming-meeting-review-meeting'));
+      final photo = find.byKey(const ValueKey('upcoming-meeting-photo-meeting'));
+      Future<void> show(String viewer, MeetingView meeting) async {
+        await t.pumpWidget(MaterialApp(home: Scaffold(
+          body: SizedBox(width: 318, child: HomeUpcomingMeetingCard(
+            meeting: meeting, viewerUserId: viewer,
+            onOpen: () => opened = meeting.meetingId,
+          )),
+        )));
+        await t.pumpAndSettle();
+      }
+      final changed = _meeting(pending: pending, status: 'reschedule_proposed');
+      await show(proposer, changed);
+      final normalSize = t.getSize(find.byType(HomeUpcomingMeetingCard));
+      expect(review, findsNothing);
+      expect(photo, findsOneWidget);
+      await show('unrelated', changed);
+      expect(review, findsNothing);
+      await show(recipient, changed);
+      expect(review, findsOneWidget);
+      expect(photo, findsNothing);
+      expect(t.getSize(find.byType(HomeUpcomingMeetingCard)), normalSize);
+      expect(find.text('3:00 PM'), findsOneWidget);
+      expect(find.text('4:15 PM'), findsNothing);
+      await t.tap(review);
+      expect(opened, 'meeting');
+      await show(recipient, _meeting(accepted: pending));
+      expect(review, findsNothing);
+      expect(find.text('4:15 PM'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Upcoming cards match in size and open details from their photo', (t) async {
+    final base = _meeting();
+    String? opened;
+    final longSchedule = MeetingScheduleView(
+      sequence: 2,
+      date: base.acceptedSchedule!.date,
+      startTime: base.acceptedSchedule!.startTime,
+      timezoneId: 'America/Chicago',
+      offsetMinutes: -360,
+      instant: DateTime.utc(2030, 11, 23, 21),
+      placeChoice: 'specific_place',
+      placeLabel: 'Library entrance',
+      placeAddress: '112 North Green Street, Second Floor, West Entrance, Chicago, IL 60607',
+      proposedByUserId: 'seller',
+      status: 'accepted',
+      createdAt: _now,
+    );
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 370,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              HomeUpcomingMeetingCard(
+                key: const ValueKey('short-meetup'),
+                meeting: base,
+                offer: _offer('agreed'),
+                onOpen: () => opened = 'first',
+              ),
+              HomeUpcomingMeetingCard(
+                key: const ValueKey('long-meetup'),
+                meeting: _meeting(accepted: longSchedule, pending: base.acceptedSchedule,
+                  status: 'reschedule_proposed'),
+                onOpen: () => opened = 'second',
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    final short = find.byKey(const ValueKey('short-meetup'));
+    final long = find.byKey(const ValueKey('long-meetup'));
+    expect(t.getSize(short), t.getSize(long));
+    expect(find.text('Awaiting agreement'), findsNothing);
+    expect(find.text('Manage'), findsNothing);
+    final title = t.widget<Text>(
+      find.descendant(of: short, matching: find.text('iPad Air 5th Gen (64GB)')),
+    );
+    expect(title.maxLines, 1);
+    expect(title.softWrap, isFalse);
+    expect(title.overflow, TextOverflow.fade);
+    final photo = find.descendant(
+      of: short,
+      matching: find.byKey(const ValueKey('upcoming-meeting-photo-meeting')),
+    );
+    expect(t.getSize(photo).width, t.getSize(photo).height);
+    await t.tapAt(t.getCenter(photo));
+    await t.pumpAndSettle();
+    expect(opened, 'first');
+    await t.tapAt(t.getCenter(long));
+    await t.pumpAndSettle();
+    expect(opened, 'second');
+    expect(find.text('Cancel meetup'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Buyer Home badges seller proposals and keeps the deal card compact', (t) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
@@ -208,6 +350,40 @@ void main() {
     await t.tap(find.text('Decline offer'));
     await t.pumpAndSettle();
     expect(option, 'decline');
+  });
+
+  testWidgets('Meetup review compares both schedules in the shared sheet for a seller', (t) async {
+    final opened = <Uri>[];
+    final agreed = _meeting().acceptedSchedule!;
+    final pending = MeetingScheduleView(
+      sequence: 2, date: agreed.date, startTime: LocalTime(hour: 17, minute: 30),
+      timezoneId: agreed.timezoneId, offsetMinutes: agreed.offsetMinutes,
+      instant: agreed.instant.add(const Duration(hours: 2, minutes: 30)),
+      placeChoice: 'specific_place', placeLabel: 'Library lobby',
+      placeAddress: '50 Market Street', proposedByUserId: 'buyer',
+      status: 'proposed', createdAt: _now,
+    );
+    await t.pumpWidget(MaterialApp(home: Scaffold(
+      body: ApprovedRealDealDetailsSheet(
+        deal: ApprovedDealView.fromSelectedOffer(_offer('agreed')),
+        viewerIsSeller: true, onClose: () {}, onOpenMeeting: null,
+        hideUnavailableAction: true,
+        meetupLocation: DealMeetupLocation.fromSchedule(agreed),
+        pendingMeetup: pending, onOpenMap: opened.add,
+        meetupReviewActions: const Text('Accept change'),
+      ),
+    )));
+    expect(t.getTopLeft(find.text('Agreed meetup')).dy,
+      lessThan(t.getTopLeft(find.text('Proposed meetup')).dy));
+    expect(find.text('Pending change'), findsNothing);
+    expect(find.text('Accept change'), findsOneWidget);
+    for (final button in find.text('Maps').evaluate().toList()) {
+      final finder = find.byElementPredicate((element) => element == button);
+      await t.ensureVisible(finder);
+      await t.tap(finder);
+    }
+    expect(opened.map((url) => url.queryParameters['destination']),
+      ['112 N Green St, Chicago, IL 60607, USA', '50 Market Street']);
   });
 
   testWidgets('Home deal cards fit across one row and swipe to reveal more', (t) async {
@@ -360,7 +536,7 @@ void main() {
         testWidgets('home deals and meeting fit $platform $width/$scale and keep actions scoped', (t) async {
           t.view.devicePixelRatio = 1; t.view.physicalSize = Size(width, 2400);
           addTearDown(t.view.resetPhysicalSize); addTearDown(t.view.resetDevicePixelRatio);
-          String? opened, mapped, called, messaged;
+          String? opened, mapped, called, messaged, meetingOpened;
           await t.pumpWidget(MaterialApp(theme: ThemeData(platform: platform, fontFamily: 'Nunito'),
             home: MediaQuery(data: MediaQueryData(size: Size(width, 2400), textScaler: TextScaler.linear(scale)),
               child: RepaintBoundary(key: const Key('home-deals-proof'), child: ApprovedBuyerHomePage(
@@ -372,7 +548,7 @@ void main() {
                   _offer('agreed', newerRevisionStatus: OfferRevisionStatus.proposed),
                 ],
                 loadDealSeller: (_) => SynchronousFuture(const BuyerDealSeller(verified: true, rating: 4.9, reviewCount: 128, sales: 42)),
-                onOpenNegotiation: (o) => opened = o.id, onOpenMeeting: (_) {},
+                onOpenNegotiation: (o) => opened = o.id, onOpenMeeting: (m) => meetingOpened = m.meetingId,
                 onMeetingDirections: (m) => mapped = m.meetingId,
                 onMeetingCall: (m) => called = m.meetingId,
                 onMeetingMessage: (m) => messaged = m.meetingId,
@@ -381,7 +557,7 @@ void main() {
           expect(t.takeException(), isNull);
           expect(find.text('Deals in progress'), findsOneWidget);
           expect(find.text('112 N Green St, Chicago, IL 60607, USA'), findsOneWidget);
-          expect(find.byKey(const ValueKey('buyer-upcoming-meetup-message')), findsOneWidget);
+          expect(find.byKey(const ValueKey('buyer-upcoming-meetup-message')), findsNothing);
           final sectionLinks = t.widgetList<Text>(find.text('View all')).toList();
           expect(sectionLinks.length, greaterThanOrEqualTo(3));
           for (final link in sectionLinks.skip(1)) {
@@ -396,9 +572,12 @@ void main() {
           await t.ensureVisible(details);
           await t.tap(details);
           expect(opened, 'negotiating');
-          final meetupChat = find.byKey(const ValueKey('buyer-upcoming-meetup-message'));
-          await t.ensureVisible(meetupChat); await t.tap(meetupChat);
-          expect(messaged, 'meeting');
+          final photo = find.byKey(const ValueKey('upcoming-meeting-photo-meeting'));
+          await t.ensureVisible(photo);
+          await t.tapAt(t.getCenter(photo));
+          await t.pumpAndSettle();
+          expect(meetingOpened, 'meeting');
+          expect(messaged, isNull);
           expect(mapped, isNull); expect(called, isNull);
           expect(t.takeException(), isNull);
           if (const bool.fromEnvironment('HOCALIST_BUYER_DEAL_CAPTURE')) {

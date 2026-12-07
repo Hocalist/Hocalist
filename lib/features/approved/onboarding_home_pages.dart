@@ -1,6 +1,6 @@
 import '../../theme/marketplace_ui_foundation.dart';
-import '../media/listing_image_placeholder.dart';
 import 'buyer_deal_card.dart';
+import 'home_upcoming_meeting_card.dart';
 import '../../domain/phase2/schedule.dart';
 import 'offers_chat_pages.dart' show BuyerHomeDealTerms, BuyerOfferView;
 import '../meetings/sale_confirmation_panel.dart' show PurchasePinCard;
@@ -2928,6 +2928,8 @@ class ApprovedBuyerHomePage extends StatelessWidget {
     this.onCloseFromHome,
     this.loadRealRewards,
     this.realMeetings,
+    this.meetingViewerUserId,
+    this.homeMeetupMotion,
     this.meetingsLoading = false,
     this.meetingsError,
     this.onRefreshMeetings,
@@ -2993,6 +2995,8 @@ class ApprovedBuyerHomePage extends StatelessWidget {
   /// the approved prototype figures.
   final Future<Map<String, dynamic>> Function()? loadRealRewards;
   final List<MeetingView>? realMeetings;
+  final String? meetingViewerUserId;
+  final HomeMeetupMotion? homeMeetupMotion;
   final bool meetingsLoading;
   final String? meetingsError;
   final VoidCallback? onRefreshMeetings;
@@ -3423,9 +3427,9 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                             onRetry: onRefreshMeetings,
                             onOpen: onOpenMeeting,
                             homeOffers: homeOffers,
-                            loadSeller: loadDealSeller,
-                            onMessage: onMeetingMessage,
-                            onManage: onManageTodayMeetup,
+                            viewerUserId: meetingViewerUserId,
+                            motion: homeMeetupMotion,
+                            onHome: true,
                           )
                         else
                           _ApprovedUpcomingMeetingsPanel(
@@ -10882,279 +10886,6 @@ class _BuyerNegotiationsPanel extends StatelessWidget {
   }
 }
 
-class _BuyerHomeMeetingSummary extends StatefulWidget {
-  const _BuyerHomeMeetingSummary({
-    required this.meeting,
-    this.offer,
-    this.onMessage,
-    this.onManage,
-    this.loadSeller,
-    super.key,
-  });
-
-  final MeetingView meeting;
-  final Offer? offer;
-  final ValueChanged<MeetingView>? onMessage;
-  final void Function(MeetingView, String, BuyerMeetupChange)? onManage;
-  final BuyerDealSellerLoader? loadSeller;
-
-  @override
-  State<_BuyerHomeMeetingSummary> createState() =>
-      _BuyerHomeMeetingSummaryState();
-}
-
-class _BuyerHomeMeetingSummaryState extends State<_BuyerHomeMeetingSummary> {
-  bool _manageOpen = false;
-  final _panelKey = GlobalKey();
-
-  void _toggleManage() {
-    setState(() => _manageOpen = !_manageOpen);
-    if (!_manageOpen) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final panel = _panelKey.currentContext;
-      if (!mounted || !_manageOpen || panel == null) return;
-      Scrollable.ensureVisible(
-        panel,
-        duration: const Duration(milliseconds: 180),
-        alignment: .72,
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final meeting = widget.meeting;
-    final offer = widget.offer;
-    final schedule = meeting.acceptedSchedule ?? meeting.pendingSchedule;
-    final terms = (offer?.acceptedRevision ?? offer?.latestRevision)?.terms;
-    final image = terms?.imageMediaIds.firstOrNull;
-    final sellerName = offer?.sellerDisplayName ?? 'Your seller';
-    final message = widget.onMessage;
-    final manage = meeting.hasAcceptedSchedule ? widget.onManage : null;
-    final price =
-        meeting.offerSummary?.priceLabel ??
-        (offer == null
-            ? null
-            : BuyerOfferView.fromOffer(offer, agreedTerms: true).priceLabel);
-    final soft = HocalistPalette.surface(context, BuyerUiTokens.softSurface);
-    final border = HocalistPalette.border(context, BuyerUiTokens.border);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        BuyerDealSellerHeader(
-          name: sellerName,
-          profileId: offer?.sellerProfileId,
-          load: widget.loadSeller,
-          showSales: false,
-          compact: true,
-          sellerLabelBelow: true,
-          trailing: message == null
-              ? null
-              : IconButton(
-                  key: const ValueKey('buyer-upcoming-meetup-message'),
-                  tooltip: 'Chat with seller',
-                  onPressed: () => message(meeting),
-                  icon: dealArtwork('nav-chats', size: 24),
-                ),
-        ),
-        Divider(height: 16, color: border),
-        Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: image == null
-                  ? const ListingImagePlaceholder(size: 74)
-                  : PrivateRemoteImage(
-                      id: image,
-                      size: 74,
-                      showWholeImage: true,
-                    ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    meeting.offerSummary?.title ??
-                        offer?.requestTitle ??
-                        'Meeting',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: dealText(context, 14, bold: true),
-                  ),
-                  if (price != null) ...[
-                    const SizedBox(height: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: soft,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Wrap(
-                        spacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          const BuyerAssetIcon(
-                            asset: 'assets/post_request/field-title-tag.png',
-                            slotSize: 16,
-                          ),
-                          Text(
-                            price,
-                            style: dealText(
-                              context,
-                              20,
-                              bold: true,
-                              color: BuyerUiTokens.action,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (schedule != null) ...[
-          const SizedBox(height: 9),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-            decoration: BoxDecoration(
-              color: soft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final time = _UpcomingMeetingFact(
-                  asset: 'offers-calendar',
-                  label: 'Meet-up',
-                  value: BuyerOfferView.formatSchedule(
-                    LocalSchedule(
-                      date: schedule.date,
-                      startTime: schedule.startTime,
-                      timezoneId: schedule.timezoneId,
-                      occurrence: schedule.occurrence,
-                    ),
-                  ),
-                );
-                final place = _UpcomingMeetingFact(
-                  asset: 'detail-location',
-                  label: 'Meet-up place',
-                  value: BuyerOfferView.formatPlaceLabel(
-                    address: schedule.placeAddress,
-                    label: schedule.placeLabel,
-                  ),
-                );
-                if (constraints.maxWidth < 220 ||
-                    MediaQuery.textScalerOf(context).scale(14) >= 20) {
-                  return Column(
-                    children: [time, const SizedBox(height: 6), place],
-                  );
-                }
-                return IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 4, child: time),
-                      VerticalDivider(width: 12, thickness: 1, color: border),
-                      Expanded(flex: 5, child: place),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-        if (meeting.hasPendingSchedule)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              meeting.hasAcceptedSchedule
-                  ? 'Change awaiting agreement · original details shown'
-                  : 'Awaiting agreement',
-              style: _text(context, size: 11, color: _muted),
-            ),
-          ),
-        if (manage != null) ...[
-          const SizedBox(height: 9),
-          OutlinedButton(
-            key: const ValueKey('buyer-upcoming-meetup-manage'),
-            onPressed: _toggleManage,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 46),
-              backgroundColor: soft,
-              side: BorderSide(color: HocalistPalette.border(context, _blue)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
-              ),
-            ),
-            child: Text(
-              'Manage',
-              style: dealText(
-                context,
-                14,
-                bold: true,
-                color: BuyerUiTokens.action,
-              ),
-            ),
-          ),
-          if (_manageOpen) ...[
-            const SizedBox(height: 7),
-            BuyerMeetupManagePanel(
-              key: _panelKey,
-              canReschedule: !meeting.hasPendingSchedule,
-              onClose: _toggleManage,
-              onContinue: (change) {
-                _toggleManage();
-                manage(meeting, sellerName, change);
-              },
-            ),
-          ],
-        ],
-      ],
-    );
-  }
-}
-
-class _UpcomingMeetingFact extends StatelessWidget {
-  const _UpcomingMeetingFact({
-    required this.asset,
-    required this.label,
-    required this.value,
-  });
-
-  final String asset;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      dealArtwork(asset, size: 15),
-      const SizedBox(width: 5),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: dealText(context, 10, color: BuyerUiTokens.muted),
-            ),
-            Text(value, style: dealText(context, 11)),
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
 class _ApprovedRealMeetingsPanel extends StatelessWidget {
   const _ApprovedRealMeetingsPanel({
     required this.meetings,
@@ -11166,9 +10897,9 @@ class _ApprovedRealMeetingsPanel extends StatelessWidget {
     this.limit = 3,
     this.onReport,
     this.homeOffers = const [],
-    this.loadSeller,
-    this.onMessage,
-    this.onManage,
+    this.onHome = false,
+    this.viewerUserId,
+    this.motion,
   });
 
   final List<MeetingView> meetings;
@@ -11180,9 +10911,9 @@ class _ApprovedRealMeetingsPanel extends StatelessWidget {
   final int? limit;
   final Future<bool> Function(MeetingView)? onReport;
   final List<Offer> homeOffers;
-  final BuyerDealSellerLoader? loadSeller;
-  final ValueChanged<MeetingView>? onMessage;
-  final void Function(MeetingView, String, BuyerMeetupChange)? onManage;
+  final bool onHome;
+  final String? viewerUserId;
+  final HomeMeetupMotion? motion;
 
   @override
   Widget build(BuildContext context) {
@@ -11221,6 +10952,16 @@ class _ApprovedRealMeetingsPanel extends StatelessWidget {
             'a time.',
       );
     }
+    if (!past && onHome) {
+      return Column(
+        key: const Key('buyerRealMeetings'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          for (final meeting in rows) _homeMeetingCard(meeting),
+        ],
+      );
+    }
     final metrics = _replicaMetrics(context);
     return Container(
       key: const Key('buyerRealMeetings'),
@@ -11232,14 +10973,10 @@ class _ApprovedRealMeetingsPanel extends StatelessWidget {
               margin: EdgeInsets.only(
                 bottom: past || meeting == rows.last ? 0 : metrics.geometry(12),
               ),
-              decoration: past ? null : onManage == null
-                  ? _panelDecoration(context)
-                  : _panelDecoration(context).copyWith(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
+              decoration: past ? null : _panelDecoration(context),
               child: InkWell(
               key: ValueKey('buyerMeeting-${meeting.meetingId}'),
-              borderRadius: BorderRadius.circular(onManage == null ? metrics.geometry(14) : 18),
+              borderRadius: BorderRadius.circular(metrics.geometry(14)),
               onTap: onOpen == null ? null : () => onOpen!(meeting),
               child: Padding(
                 padding: metrics.geometryInsets(
@@ -11248,16 +10985,6 @@ class _ApprovedRealMeetingsPanel extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (!past && (onMessage != null || onManage != null)) ...[
-                      _BuyerHomeMeetingSummary(
-                        key: ValueKey('buyer-upcoming-summary-${meeting.meetingId}'),
-                        loadSeller: loadSeller,
-                        meeting: meeting,
-                        offer: homeOffers.where((o) => o.id == meeting.offerId).firstOrNull,
-                        onMessage: onMessage,
-                        onManage: onManage,
-                      ),
-                    ] else ...[
                     Text(
                       meeting.offerSummary?.title ?? 'Meeting',
                       maxLines: 1,
@@ -11286,7 +11013,6 @@ class _ApprovedRealMeetingsPanel extends StatelessWidget {
                       'reschedule_proposed' => 'Reschedule requested',
                       _ => 'Awaiting update',
                     }, style: _text(context, size: 10, color: _blue)),
-                    ],
                     if (past && onReport != null)
                       _PastPurchaseReport(
                         key: ValueKey(meeting.meetingId),
@@ -11302,6 +11028,18 @@ class _ApprovedRealMeetingsPanel extends StatelessWidget {
       ),
     );
   }
+  Widget _homeMeetingCard(MeetingView meeting) {
+    final offer = homeOffers.where((offer) => offer.id == meeting.offerId).firstOrNull;
+    return HomeUpcomingMeetingCard(
+      key: ValueKey('buyerMeeting-${meeting.meetingId}'),
+      meeting: meeting,
+      viewerUserId: viewerUserId,
+      motion: motion,
+      offer: offer,
+      onOpen: onOpen == null ? null : () => onOpen!(meeting),
+    );
+  }
+
 }
 
 class _PastPurchaseReport extends StatefulWidget {

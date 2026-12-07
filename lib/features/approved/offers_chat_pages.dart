@@ -6129,6 +6129,8 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
     this.buyerHomeTerms,
     this.meetupLocation,
     this.onOpenMap,
+    this.pendingMeetup,
+    this.meetupReviewActions,
   });
 
   final bool hideUnavailableAction;
@@ -6145,6 +6147,8 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
   final BuyerHomeDealTerms? buyerHomeTerms;
   final DealMeetupLocation? meetupLocation;
   final ValueChanged<Uri>? onOpenMap;
+  final MeetingScheduleView? pendingMeetup;
+  final Widget? meetupReviewActions;
 
   Future<void> _showOfferOptions(BuildContext context) async {
     final action = await showModalBottomSheet<VoidCallback>(
@@ -6171,8 +6175,18 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final updates = buyerHomeTerms;
+    final proposed = pendingMeetup;
+    final proposedTime = proposed == null ? updates?.proposedMeetup :
+        BuyerOfferView.formatSchedule(LocalSchedule(
+          date: proposed.date,
+          startTime: proposed.startTime,
+          timezoneId: proposed.timezoneId,
+          occurrence: proposed.occurrence,
+        ));
+    final proposedLocation = proposed == null ? updates?.proposedLocation :
+        DealMeetupLocation.fromSchedule(proposed);
     final meetupMap = meetupLocation?.maps;
-    final proposedMap = updates?.proposedLocation?.maps;
+    final proposedMap = proposedLocation?.maps;
     final media = MediaQuery.of(context);
     final metrics =
         ApprovedReplicaScope.maybeOf(context) ??
@@ -6310,7 +6324,7 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _DealChangeRow(
-                  label: 'Meeting',
+                  label: proposed == null ? 'Meeting' : 'Agreed meetup',
                   value: deal.scheduleLabel ?? 'Not scheduled yet',
                 ),
                 _DealChangeRow(
@@ -6318,13 +6332,13 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
                   value: deal.zoneLabel ?? 'Not available',
                 ),
                 _DealChangeRow(
-                  label: 'Place',
+                  label: proposed == null ? 'Place' : 'Agreed place',
                   value: meetupLocation?.describe(deal.placeLabel ?? 'Not specified') ??
                       deal.placeLabel ?? 'Not specified',
                   mapsLabel: 'Open meetup place in Maps',
                   onMaps: meetupMap == null || onOpenMap == null ? null : () => onOpenMap!(meetupMap),
                 ),
-                if (deal.pendingLabel != null && updates?.proposedMeetup == null)
+                if (deal.pendingLabel != null && proposedTime == null)
                   _DealChangeRow(
                     label: 'Pending change',
                     value: deal.pendingLabel!,
@@ -6335,7 +6349,7 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
               ],
             ),
           ),
-          if (updates != null && updates.hasChanges) ...[
+          if (proposedTime != null || updates?.proposedPrice != null) ...[
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(12),
@@ -6344,16 +6358,16 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('Seller proposed changes',
+                Text(proposed == null ? 'Seller proposed changes' : 'Proposed meetup change',
                   style: _text(context, size: 13, weight: FontWeight.w800, color: _navy)),
-                if (updates.proposedPrice != null)
-                  _DealChangeRow(label: 'Proposed price', value: updates.proposedPrice!),
-                if (updates.proposedMeetup != null) ...[
-                  _DealChangeRow(label: 'Proposed meetup', value: updates.proposedMeetup!),
-                  _DealChangeRow(label: 'Time zone', value: updates.proposedZone!),
+                if (updates?.proposedPrice case final price?)
+                  _DealChangeRow(label: 'Proposed price', value: price),
+                if (proposedTime != null) ...[
+                  _DealChangeRow(label: 'Proposed meetup', value: proposedTime),
+                  _DealChangeRow(label: 'Time zone', value: proposed?.timezoneId ?? updates?.proposedZone ?? 'Not available'),
                   _DealChangeRow(
                     label: 'Proposed place',
-                    value: updates.proposedLocation?.describe('Not specified') ?? 'Not specified',
+                    value: proposedLocation?.describe('Not specified') ?? 'Not specified',
                     mapsLabel: 'Open proposed meetup place in Maps',
                     onMaps: proposedMap == null || onOpenMap == null ? null : () => onOpenMap!(proposedMap),
                   ),
@@ -6364,6 +6378,7 @@ class ApprovedRealDealDetailsSheet extends StatelessWidget {
             ),
           ],
           SizedBox(height: metrics.geometry(16)),
+          if (meetupReviewActions != null) meetupReviewActions!,
           if (onAcceptOffer != null) ...[
             BuyerPrimaryButton(label: 'Accept Offer', onPressed: onAcceptOffer,
               onLongPress: onReschedule == null && onDeclineOffer == null ? null : () => _showOfferOptions(context)),

@@ -1,5 +1,6 @@
 import 'features/approved/confirm_offered_meeting_sheet.dart';
 import 'features/approved/buyer_deal_card.dart';
+import 'features/approved/home_upcoming_meeting_card.dart';
 import 'domain/phase2/failures.dart';
 import 'features/commercial/buyer_payout_setup.dart';
 import 'data/phase2/providers/launch_usage.dart';
@@ -642,6 +643,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       if (!mounted || role != UserRole.seller || _callOpen || user != widget.accountSession?.userId ||
           _marketplace.meetingsError != null) return;
       final pending = _marketplace.meetings.where((m) => m.sellerUserId == user &&
+          // Reschedules already open the shared review from their notification.
+          !m.hasAcceptedSchedule &&
           m.pendingSchedule?.proposedByUserId == m.buyerUserId &&
           !seen.contains('${m.meetingId}-${m.revision}')).toList();
       final host = appNavigatorKey.currentContext;
@@ -3320,6 +3323,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   String? _buyerCompletionError;
   String? _meetingError;
   String? _focusedPinMeetingId;
+  final _homeMeetupMotion = HomeMeetupMotion();
   final Map<String, ({String key, bool accept, int revision, bool uncertain})>
   _meetingResponseIntents = {};
   String? _meetingCancelKey;
@@ -3343,6 +3347,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         await _openMeetingById(
           destination.id,
           notificationGeneration: generation,
+          reviewPending: true,
         );
       case NotificationDestinationKind.chat:
         if (!_marketplace.isChatBacked) return;
@@ -3914,6 +3919,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     String id, {
     int? notificationGeneration,
     bool focusPurchasePin = false,
+    bool reviewPending = false,
+    Offer? reviewOffer,
   }) async {
     final userId = widget.accountSession?.userId;
     var epoch = _navigationEpoch;
@@ -3929,6 +3936,14 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     }
     if (loaded == null) {
       showMessage(_marketplace.meetingsError ?? 'This meeting is unavailable.');
+      return;
+    }
+    if (reviewPending && homeMeetupNeedsReview(loaded, userId)) {
+      final offers = role == UserRole.seller ? _marketplace.sellerOffers : _buyerHomeOffers;
+      await _showMeetupChangeReview(
+        loaded,
+        offer: reviewOffer ?? offers.where((offer) => offer.id == loaded.offerId).firstOrNull,
+      );
       return;
     }
     setState(() {
@@ -4266,9 +4281,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   Future<MeetingActionResult?> _respondToMeeting({
     required bool accept,
     MeetingView? chatMeeting,
+    MeetingView? reviewedMeeting,
   }) async {
     final repository = _marketplace;
-    final meeting = chatMeeting ?? repository.meetingDetail;
+    final meeting = chatMeeting ?? reviewedMeeting ?? repository.meetingDetail;
     if (meeting == null) return null;
     if (_meetingBusy) {
       return const MeetingActionResult.failure('Another meetup action is in progress.');
@@ -4293,7 +4309,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     const changed = MeetingActionResult.failure(
       'This proposal changed or was already answered. Close this window to see the latest meetup.',
     );
-    if (chatMeeting != null && !current()) return changed;
+    if ((chatMeeting != null || reviewedMeeting != null) && !current()) return changed;
     if (accept && role == UserRole.buyer && schedule != null) {
       _meetingBusy = true;
       try {
@@ -4591,6 +4607,60 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     );
   }
 
+  Widget? _sellerHomeUpcomingMeetings() {
+    final user = widget.accountSession?.userId;
+    if (user == null || !_marketplace.isMeetingsBacked) return null;
+    final now = DateTime.now();
+    final meetings = _marketplace.meetings.where((meeting) =>
+      meeting.matchesParticipantRole(user, seller: true) &&
+      _confirmedMeetingIds?.contains(meeting.meetingId) != true &&
+      meeting.isUpcomingAt(now),
+    ).take(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Upcoming meetings', style: dealText(context, 14, bold: true))),
+            TextButton(
+              onPressed: () => go(AppPage.sellerMeets),
+              child: Text('View all', style: dealText(context, 14)),
+            ),
+          ],
+        ),
+        if (meetings.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              for (final meeting in meetings) _sellerUpcomingMeetingCard(meeting),
+            ],
+          )
+        else
+          Text(
+            _marketplace.meetingsLoading ? 'Loading your meetings…'
+                : _marketplace.meetingsError ?? 'No upcoming meetings yet',
+            style: dealText(context, 12),
+          ),
+      ],
+    );
+  }
+
+  Widget _sellerUpcomingMeetingCard(MeetingView meeting) {
+    final offer = _marketplace.sellerOffers
+        .where((offer) => offer.id == meeting.offerId).firstOrNull;
+    return HomeUpcomingMeetingCard(
+      key: ValueKey('seller-upcoming-meeting-${meeting.meetingId}'),
+      meeting: meeting,
+      viewerUserId: widget.accountSession?.userId,
+      motion: _homeMeetupMotion,
+      offer: offer,
+      onOpen: () => unawaited(_openMeetingById(
+        meeting.meetingId, reviewPending: true, reviewOffer: offer,
+      )),
+    );
+  }
+
   Widget? _sellerHomeDealCards() {
     final offers = _marketplace.sellerOffers.where((offer) =>
       isHomeDealInProgress(offer, _meetingForOffer(offer.id))).take(3).toList();
@@ -4623,12 +4693,91 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     );
   }
 
+  Future<void> _openDealMap(Uri url) async {
+    try {
+      if (await launcher.launchUrl(url, mode: launcher.LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // Keep Deal Details open with its address.
+    }
+    if (mounted) showMessage('Could not open Maps.');
+  }
+
+  Future<void> _showMeetupChangeReview(MeetingView meeting, {Offer? offer}) async {
+    final user = widget.accountSession?.userId;
+    final host = appNavigatorKey.currentState?.overlay?.context;
+    if (host == null || user == null) return;
+    final repository = _marketplace;
+    final epoch = _navigationEpoch;
+    bool current() => mounted && host.mounted && epoch == _navigationEpoch &&
+        identical(repository, _marketplace) && widget.accountSession?.userId == user;
+    final terms = offer?.acceptedRevision?.terms ?? offer?.latestRevision.terms;
+    var busy = false;
+    String? error;
+    await showModalBottomSheet<void>(
+      context: host,
+      sheetAnimationStyle: HocalistMotion.sheetStyle(host),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, update) {
+          Future<void> respond(bool accept) async {
+            if (busy || !current()) return;
+            update(() { busy = true; error = null; });
+            final result = await _respondToMeeting(accept: accept, reviewedMeeting: meeting);
+            if (result?.meeting case final saved? when current() && !saved.hasPendingSchedule) {
+              setState(() => _homeMeetupMotion.recordDecision(user, saved, accepted: accept));
+              if (sheet.mounted && ModalRoute.of(sheet)?.isCurrent == true) Navigator.pop(sheet);
+              return;
+            }
+            if (sheet.mounted && current()) {
+              update(() {
+                busy = false;
+                error = result?.error;
+              });
+            }
+          }
+          return ApprovedRealDealDetailsSheet(
+            deal: _dealViewFor(meeting),
+            viewerIsSeller: role == UserRole.seller,
+            offerMessage: terms?.message.trim(),
+            photos: terms?.imageMediaIds ?? const [],
+            onClose: () { if (!busy) Navigator.pop(sheet); },
+            hideUnavailableAction: true,
+            onOpenMeeting: null,
+            meetupLocation: DealMeetupLocation.fromSchedule(meeting.acceptedSchedule!),
+            pendingMeetup: meeting.pendingSchedule,
+            onOpenMap: _openDealMap,
+            meetupReviewActions: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (error != null) Semantics(liveRegion: true, child: Text(error!)),
+                BuyerPrimaryButton(
+                  label: busy ? 'Saving…' : 'Accept change',
+                  onPressed: busy ? null : () => unawaited(respond(true)),
+                ),
+                const SizedBox(height: 8),
+                BuyerSecondaryButton(
+                  label: 'Decline change',
+                  onPressed: busy ? null : () => unawaited(respond(false)),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showHomeDealDetails(Offer offer, {bool seller = false}) async {
     final host = appNavigatorKey.currentState?.overlay?.context;
     if (host == null) return;
     final meeting = seller ? _meetingForOffer(offer.id) :
         _marketplace.meetings.where((record) => record.offerId == offer.id).firstOrNull ??
             _meetingForOffer(offer.id);
+    if (meeting != null && homeMeetupNeedsReview(meeting, widget.accountSession?.userId)) {
+      await _openMeetingById(meeting.meetingId, reviewPending: true, reviewOffer: offer);
+      return;
+    }
     final buyerTerms = seller ? null : BuyerHomeDealTerms(offer, meeting);
     final hasSchedule = meeting?.hasAcceptedSchedule == true;
     final pending = meeting?.pendingSchedule;
@@ -4654,14 +4803,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             _dealViewFor(meeting, buyerHomeOffer: buyerTerms?.current),
           buyerHomeTerms: buyerTerms,
           meetupLocation: mapLocation,
-          onOpenMap: (url) async {
-            try {
-              if (await launcher.launchUrl(url, mode: launcher.LaunchMode.externalApplication)) return;
-            } catch (_) {
-              // Keep Deal Details open so the address is still available.
-            }
-            if (mounted) showMessage('Could not open Maps.');
-          },
+          onOpenMap: _openDealMap,
           offerMessage: terms.message.trim(),
           photos: terms.imageMediaIds,
           viewerIsSeller: seller,
@@ -4681,7 +4823,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             ? leaveThen(() => _buyerHomeMeetingAction(offer, reschedule: true))
             : offer.conversationId == null ? null : leaveThen(() => _requestOfferedTimeInChat(offer)),
           onOpenMeeting: meeting != null && (seller || hasSchedule || pending != null)
-            ? leaveThen(() => _openMeetingById(meeting.meetingId)) : null,
+            ? leaveThen(() => _openMeetingById(meeting.meetingId, reviewPending: true, reviewOffer: offer)) : null,
           meetingActionLabel: hasSchedule && pending == null ? 'View meetup' : null,
         );
       },
@@ -7017,6 +7159,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
                   _marketplace.activeChatOfferId == meeting.offerId) await _openCall();
             },
             onCloseFromHome: _closeRequestFromHome,
+            meetingViewerUserId: widget.accountSession?.userId,
+            homeMeetupMotion: _homeMeetupMotion,
             realMeetings: _marketplace.isMeetingsBacked
                 ? _marketplace.meetings
                       .where(
@@ -7034,7 +7178,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               unawaited(_refreshConfirmedBuyerMeetings());
             },
             onOpenMeeting: (meeting) =>
-                unawaited(_openMeetingById(meeting.meetingId)),
+                unawaited(_openMeetingById(meeting.meetingId, reviewPending: true)),
             onOpenPinMeeting: (meeting) => unawaited(
               _openMeetingById(meeting.meetingId, focusPurchasePin: true),
             ),
@@ -8395,6 +8539,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               loadPlan: _realAccountMode ? _loadSellerHomePlan : null,
               todayMeetup: _sellerTodayMeetup(),
               dealsInProgress: _sellerHomeDealCards(),
+              upcomingMeetings: _sellerHomeUpcomingMeetings(),
               onRefresh: () async {
                 await Future.wait([_marketplace.refreshSellerLeads(), _marketplace.refreshSellerOffers(),
                   _refreshRecommendedLeads(),_refreshAccountHealth(),
