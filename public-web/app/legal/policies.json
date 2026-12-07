@@ -50,11 +50,12 @@
       {
         "title": "Retention, security, and your choices",
         "body": [
-          "Retention depends on the type of information and why we need it, including operating your account, resolving disputes, preventing abuse, and meeting recordkeeping obligations. A meetup link expiring ends access through that link. Account data and deletion options are available in Account Settings. You can also choose Data Support to request access, correction, or deletion. We may verify your identity and retain records where needed for legal, security, or dispute purposes."
+          "Retention depends on the type of information and why we need it, including operating your account, resolving disputes, preventing abuse, and meeting recordkeeping obligations. A meetup link expiring ends access through that link. Account data and deletion options are available in Account Settings. You can also choose Data Support to request access, correction, or deletion. We may verify your identity and retain records where needed for legal, security, or dispute purposes.",
+          "To open Home faster, the Android app temporarily saves some request, deal, and meetup titles and photo thumbnails in its app cache. Hocalist uses this cache for the signed-in account and refreshes Home with current information. Signing out clears the Home cache for that account. You can also clear the app cache in Android Settings."
         ]
       }
     ],
-    "version": "2026-12-01",
+    "version": "2026-12-07",
     "support": [
       "data",
       "privacy",
