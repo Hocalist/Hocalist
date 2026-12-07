@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../components/pull_refresh.dart';
 import 'package:hocalist/theme/adaptive_palette.dart';
 import 'package:flutter/material.dart';
+import '../approved/home_startup_snapshot.dart';
 import '../../components/hocalist_motion.dart';
 import '../../components/hocalist_status_fact.dart';
 
@@ -17,6 +18,7 @@ import '../../domain/phase2/commercial/commercial.dart';
 import '../media/private_remote_image.dart';
 
 class ApprovedSellerHomePage extends StatefulWidget {
+  final List<List<String>>? startupSnapshot;
   const ApprovedSellerHomePage({
     required this.onLeads,
     this.onOpenLead,
@@ -27,6 +29,7 @@ class ApprovedSellerHomePage extends StatefulWidget {
     this.onSetupBusiness,
     this.sellerName,
     this.avatarMediaId,
+    this.startupSnapshot,
     this.loadSummary,
     this.loadPlan,
     this.realLeads,
@@ -168,7 +171,7 @@ class _ApprovedSellerHomePageState extends State<ApprovedSellerHomePage>
     final refresh = widget.onRefreshOffers;
     if (refresh != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) refresh();
+        if (mounted && !widget.offersLoading) refresh();
       });
     }
   }
@@ -266,6 +269,8 @@ class _ApprovedSellerHomePageState extends State<ApprovedSellerHomePage>
               ),
               const SizedBox(height: homeSectionSpacing),
               _FindBuyersBanner(onTap: widget.onBrowseRequests),
+              if (widget.startupSnapshot case final rows? when rows.isNotEmpty)
+                HomeStartupSnapshot(rows),
               if (widget.todayMeetup != null) ...[
                 const SizedBox(height: homeSectionSpacing),
                 widget.todayMeetup!,
@@ -616,7 +621,7 @@ class _SellerHero extends StatelessWidget {
     final portrait = ClipOval(
       key:const Key('sellerHomeAvatar'),
       child: realName!=null ? (avatarMediaId?.isNotEmpty==true
-        ? PrivateRemoteImage(id:avatarMediaId!,size:portraitSize)
+        ? PrivateRemoteImage(id:avatarMediaId!,size:portraitSize,dashboardThumbnail:true)
         : Container(width:portraitSize,height:portraitSize,
             color:HocalistPalette.surface(context,SellerUiColors.lavender),
             alignment:Alignment.center,child:Text(_sellerInitials(name),style:sellerText(metrics,24,weight:FontWeight.w800)))) : Image.asset(

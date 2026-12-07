@@ -951,7 +951,6 @@ class LocalMarketplaceRepository extends ChangeNotifier {
 
   List<MeetingView> _meetings = const <MeetingView>[];
   bool _meetingsLoading = false;
-  bool _meetingsRefreshing = false;
   String? _meetingsError;
   int _meetingsToken = 0;
   MeetingView? _meetingDetail;
@@ -988,12 +987,24 @@ class LocalMarketplaceRepository extends ChangeNotifier {
   }
 
   /// Loads the participant meetings, newest first.
-  Future<void> refreshMeetings({String? status, bool background = false}) async {
+  Future<void>? _meetingsRead;
+  bool meetingsLoaded = false;
+
+  Future<void> refreshMeetings({String? status, bool background = false}) {
+    final pending = _meetingsRead;
+    if (pending != null && _meetingsStatus == status) return pending;
+    late final Future<void> read;
+    read = _readMeetings(status: status, background: background).whenComplete(() {
+      if (identical(_meetingsRead, read)) _meetingsRead = null;
+    });
+    _meetingsRead = read;
+    return read;
+  }
+
+  Future<void> _readMeetings({String? status, bool background = false}) async {
     final backend = meetingsBackend;
     if (backend == null) return;
-    if (background && _meetingsRefreshing) return;
     final token = ++_meetingsToken;
-    _meetingsRefreshing = true;
     if (!background) {
       _meetingsLoading = true;
       _meetingsError = null;
@@ -1004,6 +1015,7 @@ class LocalMarketplaceRepository extends ChangeNotifier {
       final page = await backend.loadMeetings(status: status, limit: 50);
       if (_disposed || token != _meetingsToken) return;
       _meetings = page.items;
+      meetingsLoaded = true;
       _meetingsCursor = page.nextCursor;
       _meetingsError = null;
     } catch (error) {
@@ -1014,7 +1026,6 @@ class LocalMarketplaceRepository extends ChangeNotifier {
     } finally {
       if (!_disposed && token == _meetingsToken) {
         _meetingsLoading = false;
-        _meetingsRefreshing = false;
         _notifyStore();
       }
     }
@@ -1443,10 +1454,23 @@ class LocalMarketplaceRepository extends ChangeNotifier {
   bool get isSellerOffersBacked => sellerOffersBackend != null;
 
   /// Loads the seller's own offers. No-op without a backend.
-  Future<void> refreshSellerOffers({bool background = false}) async {
+  Future<void>? _sellerOffersRead;
+  bool sellerOffersLoaded = false;
+
+  Future<void> refreshSellerOffers({bool background = false}) {
+    final pending = _sellerOffersRead;
+    if (pending != null) return pending;
+    late final Future<void> read;
+    read = _readSellerOffers(background: background).whenComplete(() {
+      if (identical(_sellerOffersRead, read)) _sellerOffersRead = null;
+    });
+    _sellerOffersRead = read;
+    return read;
+  }
+
+  Future<void> _readSellerOffers({bool background = false}) async {
     final backend = sellerOffersBackend;
     if (backend == null) return;
-    if (background && _sellerOffersLoading) return;
     final token = ++_sellerOffersToken;
     _sellerOffersLoading = !background;
     _sellerOffersError = null;
@@ -1455,6 +1479,7 @@ class LocalMarketplaceRepository extends ChangeNotifier {
       final offers = await backend.loadSellerOffers();
       if (_disposed || token != _sellerOffersToken) return;
       _sellerOffers = offers;
+      sellerOffersLoaded = true;
     } catch (error) {
       if (_disposed || token != _sellerOffersToken) return;
       _sellerOffersError = error is StoreBackendException
@@ -2352,7 +2377,6 @@ class LocalMarketplaceRepository extends ChangeNotifier {
 
   List<MarketplaceRequest> _buyerRequests = const <MarketplaceRequest>[];
   bool _buyerRequestsLoading = false;
-  bool _buyerRequestsRefreshing = false;
   String? _buyerRequestsError;
   int _buyerRequestsToken = 0;
   List<CatalogueCategoryOption> _requestCategories =
@@ -2381,12 +2405,24 @@ class LocalMarketplaceRepository extends ChangeNotifier {
 
   /// Loads the buyer's own requests. No-op without a backend; overlapping
   /// refreshes are versioned and a disposed repository applies nothing.
-  Future<void> refreshBuyerRequests({bool background = false}) async {
+  Future<void>? _buyerRequestsRead;
+  bool buyerRequestsLoaded = false;
+
+  Future<void> refreshBuyerRequests({bool background = false}) {
+    final pending = _buyerRequestsRead;
+    if (pending != null) return pending;
+    late final Future<void> read;
+    read = _readBuyerRequests(background: background).whenComplete(() {
+      if (identical(_buyerRequestsRead, read)) _buyerRequestsRead = null;
+    });
+    _buyerRequestsRead = read;
+    return read;
+  }
+
+  Future<void> _readBuyerRequests({bool background = false}) async {
     final backend = requestsBackend;
     if (backend == null) return;
-    if (background && _buyerRequestsRefreshing) return;
     final token = ++_buyerRequestsToken;
-    _buyerRequestsRefreshing = true;
     if (!background) {
       _buyerRequestsLoading = true;
       _buyerRequestsError = null;
@@ -2396,6 +2432,7 @@ class LocalMarketplaceRepository extends ChangeNotifier {
       final requests = await backend.loadBuyerRequests();
       if (_disposed || token != _buyerRequestsToken) return;
       _buyerRequests = requests;
+      buyerRequestsLoaded = true;
       _buyerRequestsError = null;
     } catch (error) {
       if (_disposed || token != _buyerRequestsToken) return;
@@ -2405,7 +2442,6 @@ class LocalMarketplaceRepository extends ChangeNotifier {
     } finally {
       if (!_disposed && token == _buyerRequestsToken) {
         _buyerRequestsLoading = false;
-        _buyerRequestsRefreshing = false;
         _notifyStore();
       }
     }

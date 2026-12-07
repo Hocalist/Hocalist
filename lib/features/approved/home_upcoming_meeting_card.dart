@@ -216,13 +216,14 @@ class _HomeUpcomingMeetingCardState extends State<HomeUpcomingMeetingCard>
     final image = ClipRRect(
       key: ValueKey('upcoming-meeting-photo-${meeting.meetingId}'),
       borderRadius: BorderRadius.circular(8),
-      child: ExcludeSemantics(
-        child: IgnorePointer(
-          child: photoId == null
-              ? ListingImagePlaceholder(size: side)
-              : PrivateRemoteImage(id: photoId, size: side),
-        ),
-      ),
+      child: photoId == null
+          ? ListingImagePlaceholder(size: side)
+          : PrivateRemoteImage(
+              id: photoId,
+              size: side,
+              dashboardThumbnail: true,
+              previewOnTap: false,
+            ),
     );
     return Material(
       color: Color.lerp(

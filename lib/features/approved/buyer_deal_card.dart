@@ -118,11 +118,14 @@ class HomeDealCard extends StatelessWidget {
                   children: [
                     LayoutBuilder(builder: (context, constraints) {
                       final size = constraints.maxWidth;
-                      return ExcludeSemantics(child: IgnorePointer(
-                        child: photoId == null
-                            ? ListingImagePlaceholder(size: size)
-                            : PrivateRemoteImage(id: photoId!, size: size),
-                      ));
+                      return photoId == null
+                          ? ListingImagePlaceholder(size: size)
+                          : PrivateRemoteImage(
+                              id: photoId!,
+                              size: size,
+                              dashboardThumbnail: true,
+                              previewOnTap: false,
+                            );
                     }),
                     Positioned(
                       top: 6, right: 6, left: 6,
@@ -151,12 +154,12 @@ class HomeDealCard extends StatelessWidget {
                     Row(children: [
                       FutureBuilder<String?>(
                         future: loadAvatar?.call(),
-                        builder: (context, snapshot) => ClipOval(child: IgnorePointer(
+                        builder: (context, snapshot) => ClipOval(
                           child: snapshot.data != null
-                              ? PrivateRemoteImage(id: snapshot.data!, size: 25)
+                              ? PrivateRemoteImage(id: snapshot.data!, size: 25, dashboardThumbnail: true, previewOnTap: false)
                               : Container(width: 25, height: 25, color: HocalistPalette.surface(context, BuyerUiTokens.softSurface),
                                   child: Icon(Icons.person_outline, size: 16, color: ink)),
-                        )),
+                        ),
                       ),
                       const SizedBox(width: 6),
                       Expanded(child: Column(

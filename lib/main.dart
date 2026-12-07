@@ -1,6 +1,7 @@
 import 'features/approved/confirm_offered_meeting_sheet.dart';
 import 'features/approved/buyer_deal_card.dart';
 import 'features/approved/home_upcoming_meeting_card.dart';
+import 'data/home_read_cache.dart';
 import 'domain/phase2/failures.dart';
 import 'features/commercial/buyer_payout_setup.dart';
 import 'data/phase2/providers/launch_usage.dart';
@@ -189,6 +190,7 @@ part 'features/screens.dart';
 part 'theme/hocalist_theme.dart';
 
 Future<void> main() async {
+  if (homeCacheEnabled) homeLaunchClock.start();
   WidgetsFlutterBinding.ensureInitialized();
   configureAndroidPlugins();
   installFrameworkAssertionCapture();
@@ -1101,9 +1103,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       meetingsBackend: _createMeetingsBackend(session),
     );
     _configureChatRefresh();
+    _restoreHomeSnapshot();
     unawaited(_loadLeadHistory());
     unawaited(_loadBuyerGestureTip());
-    if (_marketplace.isSellerOffersBacked) unawaited(_marketplace.refreshSellerOffers());
+    final sellerOffersRead = _marketplace.isSellerOffersBacked
+        ? _marketplace.refreshSellerOffers() : null;
+    if (sellerOffersRead != null) unawaited(sellerOffersRead);
     _reopenFlow = ReopenFlowCoordinator(
       reopen: ({required requestId, required expectedRevision}) =>
           _marketplace.reopenBuyerRequest(
@@ -1119,32 +1124,46 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     _reviewBackend = createConfiguredReviewBackend();
     if (_discoveryBackend != null) {
       unawaited(_refreshRecommendedLeads());
-      unawaited(_refreshHocatrends());
-      unawaited(_refreshDiscoveryOrigin());
     }
     _refreshAccountHealth();
     _configureAccountHealthRefresh();
     _chatSafety = createConfiguredChatSafetyCoordinator();
     _marketplace.addListener(_onMarketplaceChanged);
-    if (_marketplace.isStoreBacked) {
-      unawaited(_marketplace.refreshStore());
+    final repository = _marketplace;
+    final requestsRead = repository.isRequestsBacked ? repository.refreshBuyerRequests() : null;
+    final meetingsRead = repository.isMeetingsBacked ? repository.refreshMeetings() : null;
+    if (repository.isLeadsBacked) unawaited(repository.refreshSellerLeads());
+    if (repository.isNotificationsBacked) unawaited(repository.refreshNotifications());
+
+    void loadSecondary() {
+      if (!mounted || !identical(_marketplace, repository)) return;
+      traceHomeStartup('secondary reads started');
+      if (repository.isStoreBacked && !repository.storeLoading && !repository.storeCatalogueLoaded) {
+        unawaited(repository.refreshStore());
+      }
+      if (_discoveryBackend != null) {
+        unawaited(_refreshHocatrends());
+        unawaited(_refreshDiscoveryOrigin());
+      }
+      if (repository.isOffersBacked) unawaited(repository.refreshOfferTimezones());
+      if (repository.isRequestsBacked && !repository.requestCategoriesLoading) {
+        unawaited(repository.refreshRequestCategories());
+      }
+      if (repository.isNotificationsBacked) unawaited(repository.refreshNotificationPreferences());
     }
-    if (_marketplace.isLeadsBacked) {
-      unawaited(_marketplace.refreshSellerLeads());
-    }
-    if (_marketplace.isOffersBacked) {
-      unawaited(_marketplace.refreshOfferTimezones());
-    }
-    if (_marketplace.isRequestsBacked) {
-      unawaited(_marketplace.refreshBuyerRequests());
-      unawaited(_marketplace.refreshRequestCategories());
-    }
-    if (_marketplace.isNotificationsBacked) {
-      unawaited(_marketplace.refreshNotifications());
-      unawaited(_marketplace.refreshNotificationPreferences());
-    }
-    if (_marketplace.isMeetingsBacked) {
-      unawaited(_marketplace.refreshMeetings());
+
+    if (homeStartupOptimized && session != null) {
+      final firstReads = Future.wait<void>([
+        if (sellerOffersRead != null) sellerOffersRead,
+        if (requestsRead != null) requestsRead,
+        if (meetingsRead != null) meetingsRead,
+      ]);
+      unawaited(Future.any<void>([
+        firstReads.then<void>((_) => traceHomeStartup('primary Home reads finished')),
+        Future<void>.delayed(const Duration(milliseconds: 900)),
+      ]).then((_) => loadSecondary()));
+    } else {
+      loadSecondary();
     }
     if (session != null) {
       session.addListener(_onAccountSessionChanged);
@@ -1644,6 +1663,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   bool _conversationHadReadError = false;
 
   void _onMarketplaceChanged() {
+    _recordHomeSnapshot();
     _syncChatLiveConversation();
     final active = _marketplace.activeConversationId;
     final readFailed = _marketplace.chatMessagesError != null;
@@ -2473,6 +2493,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     authenticated = true;
     if (!initial) {
       _attachStoreBackendIfNeeded();
+      _restoreHomeSnapshot();
     }
     if (initial) {
       // A freshly authorized real identity starts on its own dashboard, never
@@ -5169,18 +5190,98 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     if (action == 'reschedule') await _buyerHomeMeetingAction(offer, reschedule: true);
     if (action == 'decline') await _declineBuyerOffer(BuyerOfferView.fromOffer(offer));
   }
+  List<List<String>>? _cachedHomeRows;
+  String? _cachedHomeIdentity;
+  bool? _cachedHomeSeller;
+  String? _homeSnapshotFingerprint;
+  bool _homePaintRecorded = false;
+  bool _freshHomePaintRecorded = false;
+
+  bool _homeHasFreshData(bool seller) =>
+      _marketplace.meetingsLoaded &&
+      (seller ? _marketplace.sellerOffersLoaded
+          : _marketplace.buyerRequestsLoaded && _buyerHomeOffersReady);
+
+  void _restoreHomeSnapshot() {
+    final session = widget.accountSession;
+    final user = session?.userId;
+    if (!homeCacheEnabled || user == null) return;
+    final seller = session?.selectedRole == HocalistRole.seller;
+    if (_cachedHomeIdentity == user && _cachedHomeSeller == seller) return;
+    _cachedHomeIdentity = user;
+    _cachedHomeSeller = seller;
+    _cachedHomeRows = null;
+    _homeSnapshotFingerprint = null;
+    unawaited(HomeReadCache.instance.snapshot(user, seller).then((rows) {
+      if (mounted && widget.accountSession?.userId == user &&
+          _cachedHomeSeller == seller && rows != null && !_homeHasFreshData(seller)) {
+        setState(() => _cachedHomeRows = rows);
+      }
+    }));
+  }
+
+  List<List<String>>? _visibleHomeSnapshot(bool seller) {
+    if (!homeCacheEnabled || _cachedHomeSeller != seller ||
+        _cachedHomeIdentity != widget.accountSession?.userId) return null;
+    final fresh = _homeHasFreshData(seller);
+    final rows = fresh ? null : _cachedHomeRows;
+    if ((fresh && !_freshHomePaintRecorded) ||
+        (!_homePaintRecorded && rows?.isNotEmpty == true)) {
+      _homePaintRecorded = true;
+      if (fresh) _freshHomePaintRecorded = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) debugPrint('HOCALIST_HOME ${fresh ? 'fresh' : 'cached'} frame ${homeLaunchClock.elapsedMilliseconds} ms');
+      });
+    }
+    return rows;
+  }
+
+  void _recordHomeSnapshot() {
+    final user = widget.accountSession?.userId;
+    final seller = role == UserRole.seller;
+    if (!homeCacheEnabled || user == null ||
+        widget.accountSession?.phase != AccountAccessPhase.active ||
+        _cachedHomeIdentity != user || _cachedHomeSeller != seller ||
+        !_homeHasFreshData(seller)) return;
+    final offers = seller ? _marketplace.sellerOffers : _buyerHomeOffers;
+    final active = offers.where((offer) =>
+        isHomeDealInProgress(offer, _meetingForOffer(offer.id)));
+    final rows = <List<String>>[
+      if (!seller)
+        for (final request in _marketplace.buyerRequests.where((r) =>
+            r.status != RequestStatus.closed && r.status != RequestStatus.cancelled).take(2))
+          ['My requests', request.draft.title, ''],
+      for (final offer in active.take(3))
+        ['Deals in progress', offer.requestTitle ?? 'Offer',
+          (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds.firstOrNull ?? ''],
+      for (final meeting in _marketplace.meetings.where((m) =>
+          m.matchesParticipantRole(user, seller: seller) && m.isUpcomingAt(DateTime.now())).take(2))
+        ['Upcoming meetings', meeting.offerSummary?.title ?? 'Meetup',
+          (offers.where((o) => o.id == meeting.offerId).firstOrNull?.latestRevision
+              .terms.imageMediaIds.firstOrNull ?? '')],
+    ];
+    final fingerprint = jsonEncode(rows);
+    if (_homeSnapshotFingerprint == fingerprint) return;
+    _homeSnapshotFingerprint = fingerprint;
+    unawaited(HomeReadCache.instance.saveSnapshot(user, seller, rows));
+  }
+
   bool _buyerHomeOffersLoading = false;
-  bool _buyerHomeOffersRefreshing = false;
+  Future<void>? _buyerHomeRead;
   String? _buyerHomeOffersError;
   int _buyerHomeOffersGeneration = 0;
 
-  Future<void> _refreshBuyerHomeOffers({bool background = false}) async {
+  Future<void> _refreshBuyerHomeOffers({bool background = false}) {
+    return _buyerHomeRead ??= _readBuyerHomeOffers(background: background)
+        .whenComplete(() { _buyerHomeRead = null; });
+  }
+
+  Future<void> _readBuyerHomeOffers({bool background = false}) async {
     final repository = _marketplace;
     final backend = repository.buyerOffersBackend;
-    if (backend == null || role != UserRole.buyer || (background && _buyerHomeOffersRefreshing)) return;
+    if (backend == null || role != UserRole.buyer) return;
     final generation = ++_buyerHomeOffersGeneration;
     final user = widget.accountSession?.userId;
-    _buyerHomeOffersRefreshing = true;
     if (!background) setState(() { _buyerHomeOffersLoading = true; _buyerHomeOffersError = null; });
     try {
       await repository.refreshBuyerRequests(background: background);
@@ -5193,9 +5294,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           if (m.isUpcomingAt(DateTime.now())) m.requestId,
       };
       final rows = <Offer>[];
-      for (final id in ids) {
-        rows.addAll(await backend.loadRequestOffers(id));
+      final pending = ids.toList();
+      for (var index = 0; index < pending.length; index += 4) {
+        final group = pending.skip(index).take(4);
+        final replies = await Future.wait(group.map(backend.loadRequestOffers));
         if (!mounted || generation != _buyerHomeOffersGeneration || user != widget.accountSession?.userId) return;
+        rows.addAll(replies.expand((batch) => batch));
       }
       rows.sort((a, b) => b.stamp.updatedAt.compareTo(a.stamp.updatedAt));
       if (!mounted || generation != _buyerHomeOffersGeneration || user != widget.accountSession?.userId) return;
@@ -5204,13 +5308,14 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         _buyerHomeOffersReady = true;
         _buyerHomeOffersError = null;
       });
+      _recordHomeSnapshot();
     } catch (_) {
       if (mounted && generation == _buyerHomeOffersGeneration && user == widget.accountSession?.userId) {
         if (!background) setState(() { _buyerHomeOffersError = 'Please retry to load your offers.'; });
       }
     } finally {
       if (mounted && generation == _buyerHomeOffersGeneration && user == widget.accountSession?.userId) {
-        setState(() { _buyerHomeOffersLoading = false; _buyerHomeOffersRefreshing = false; });
+        setState(() => _buyerHomeOffersLoading = false);
       }
     }
   }
@@ -7103,6 +7208,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             },
             name: buyerName,
             avatarMediaId: _profileAvatarMediaId,
+            startupSnapshot: _visibleHomeSnapshot(false),
             requestTitle: requestTitle,
             requestPosted: requestPosted,
             onCreate: () => go(AppPage.createRequest),
@@ -8535,6 +8641,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             builder: (context, _) => ApprovedSellerHomePage(
               key:ValueKey('seller-home-${widget.accountSession?.userId ?? 'demo'}'),
               avatarMediaId:_profileAvatarMediaId,
+              startupSnapshot: _visibleHomeSnapshot(true),
               loadSummary:_realAccountMode ? _loadSellerHomeSummary : null,
               loadPlan: _realAccountMode ? _loadSellerHomePlan : null,
               todayMeetup: _sellerTodayMeetup(),

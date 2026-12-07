@@ -74,6 +74,35 @@ void main() {
     expect(reads,2);expect(tester.takeException(),isNull);
   });
 
+  testWidgets('photo retry takes priority over the card tap until the image loads', (tester) async {
+    final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=');
+    var reads = 0;
+    var detailsOpened = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: Center(child: InkWell(
+        onTap: () => detailsOpened++,
+        child: PrivateRemoteImage(
+          id: 'dashboard-photo',
+          previewOnTap: false,
+          read: (_) async {
+            if (++reads == 1) throw StateError('unavailable');
+            return png;
+          },
+        ),
+      )),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Retry photo'));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(detailsOpened, 0);
+    expect(find.byTooltip('Retry photo'), findsNothing);
+    await tester.tap(find.byType(Image));
+    await tester.pumpAndSettle();
+    expect(detailsOpened, 1);
+    expect(find.byType(InteractiveViewer), findsNothing);
+  });
+
   testWidgets('document preview shows the entire image without circular cropping', (tester) async {
     final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PrivateRemoteImage(id: 'evidence', read: (_) async => png, showWholeImage: true))));

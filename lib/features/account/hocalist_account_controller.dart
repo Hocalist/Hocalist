@@ -17,6 +17,8 @@ library;
 
 import 'dart:async';
 import '../../data/marketplace_analytics.dart';
+import '../../data/home_read_cache.dart';
+import '../../data/phase2/accounts/account_adapter.dart';
 import '../commercial/payout_return_stub.dart'
     if (dart.library.js_interop) '../commercial/payout_return_web.dart' as payout_return;
 import 'dart:math';
@@ -426,6 +428,7 @@ class HocalistAccountController extends ChangeNotifier {
 
     if (_roleResolvedForUser != userId) {
       final memberships = await _accounts.fetchMemberships();
+      traceHomeStartup('membership list finished');
       if (!_isCurrent(token, generation, userId)) return;
       if (memberships.isFailure) {
         _fail(memberships.errorOrNull!);
@@ -467,6 +470,7 @@ class HocalistAccountController extends ChangeNotifier {
     }
 
     final membership = membershipResult.valueOrNull!;
+    traceHomeStartup('selected membership verified');
     _membership = membership;
     if (membership.status == MembershipStatus.pending) {
       _profile = null;
@@ -495,7 +499,17 @@ class HocalistAccountController extends ChangeNotifier {
       return;
     }
 
-    final profileResult = await _accounts.fetchRoleProfile(role: _selectedRole);
+    final accounts = _accounts;
+    final profileRead = (homeStartupOptimized && accounts is AccountDataAdapter
+        ? accounts.fetchProfileForVerifiedMembership(membership)
+        : accounts.fetchRoleProfile(role: _selectedRole)).then((result) {
+      traceHomeStartup('role profile finished');
+      return result;
+    });
+    // The optional contact and role profile are both for the verified identity.
+    final (profileResult, prefetchedContact) = homeStartupOptimized
+        ? await (profileRead, accounts.fetchPrivateContact()).wait
+        : (await profileRead, null);
     if (!_isCurrent(token, generation, userId)) return;
     if (profileResult.isFailure) {
       _fail(profileResult.errorOrNull!);
@@ -506,7 +520,8 @@ class HocalistAccountController extends ChangeNotifier {
     // Contacts are optional private data and never gate access. A missing row
     // (or hidden contact) leaves the record empty; a transport failure is
     // reported as unavailable instead of pretending it was empty.
-    final contactResult = await _accounts.fetchPrivateContact();
+    final contactResult = prefetchedContact ?? await _accounts.fetchPrivateContact();
+    traceHomeStartup('private contact finished');
     if (!_isCurrent(token, generation, userId)) return;
     if (contactResult.isSuccess) {
       _contact = contactResult.valueOrNull;

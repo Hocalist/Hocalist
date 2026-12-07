@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart' show launchUrl;
 
 import 'provider_runtime.dart';
+import '../../home_read_cache.dart';
 
 /// Authentication only. A valid Auth session is not membership or plan access.
 /// The account adapter must authorize the chosen role before entering its UI.
@@ -337,6 +338,9 @@ class HocalistAuthService {
     } finally {
       if (client.auth.currentUser?.id == identity) {
         await client.auth.signOut(scope: SignOutScope.local);
+      }
+      if (homeCacheEnabled && identity != null && client.auth.currentUser?.id != identity) {
+        await HomeReadCache.instance.clear(identity);
       }
     }
   }

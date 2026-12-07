@@ -1,6 +1,7 @@
 import '../../theme/marketplace_ui_foundation.dart';
 import 'buyer_deal_card.dart';
 import 'home_upcoming_meeting_card.dart';
+import 'home_startup_snapshot.dart';
 import '../../domain/phase2/schedule.dart';
 import 'offers_chat_pages.dart' show BuyerHomeDealTerms, BuyerOfferView;
 import '../meetings/sale_confirmation_panel.dart' show PurchasePinCard;
@@ -2901,7 +2902,9 @@ class ApprovedBuyerMeetingsPage extends StatelessWidget {
 }
 
 class ApprovedBuyerHomePage extends StatelessWidget {
+  final List<List<String>>? startupSnapshot;
   const ApprovedBuyerHomePage({
+    this.startupSnapshot,
     required this.name,
     this.avatarMediaId,
     required this.requestTitle,
@@ -3189,6 +3192,8 @@ class ApprovedBuyerHomePage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (startupSnapshot case final rows? when rows.isNotEmpty)
+                          HomeStartupSnapshot(rows),
                         if (loadRealRewards != null)
                           _ApprovedRealRewardCards(
                             load: loadRealRewards!,
@@ -9654,7 +9659,7 @@ class _ApprovedDashboardHero extends StatelessWidget {
                   label: 'Profile picture',
                   image: true,
                   child: ClipOval(
-                    child: PrivateRemoteImage(id: mediaId, size: portraitSize),
+                    child: PrivateRemoteImage(id: mediaId, size: portraitSize, dashboardThumbnail: true),
                   ),
                 )
               : CircleAvatar(

@@ -226,6 +226,23 @@ void main() {
       },
     );
 
+    test('a verified membership skips a repeat query and fences account changes', () async {
+      transport.onSelect = (query) => query.table == 'memberships'
+          ? rowsResponse([membershipRow()])
+          : rowsResponse([roleProfileRow()]);
+      final selected = await adapter.fetchMembership(role: HocalistRole.buyer);
+      final profile = await adapter.fetchProfileForVerifiedMembership(selected.valueOrNull!);
+
+      expect(profile.valueOrNull?.membershipId, syntheticMembershipId);
+      expect(transport.selectQueries.map((query) => query.table),
+          ['memberships', 'role_profiles']);
+
+      session.currentUserId = syntheticOtherUserId;
+      final stale = await adapter.fetchProfileForVerifiedMembership(selected.valueOrNull!);
+      expect(stale.errorOrNull, isA<PermissionDeniedError>());
+      expect(transport.selectCallCount, 2);
+    });
+
     test('a hidden profile is not-found, not fabricated data', () async {
       transport.onSelect = (query) => query.table == 'memberships'
           ? rowsResponse([membershipRow(status: 'pending')])

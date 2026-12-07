@@ -125,7 +125,8 @@ void main() {
       final loadingStates = <bool>[];
       repository.addListener(() => loadingStates.add(repository.buyerRequestsLoading));
       final refresh = repository.refreshBuyerRequests(background: true);
-      await repository.refreshBuyerRequests(background: true);
+      final duplicate = repository.refreshBuyerRequests(background: true);
+      expect(duplicate, same(refresh));
       expect(reads, 1);
       expect(repository.buyerRequestsLoading, isFalse);
       expect(repository.buyerRequests, hasLength(1));

@@ -165,7 +165,22 @@ class AccountDataAdapter implements AccountRepository {
             ),
       );
     }
-    if (!_isStillCurrent(userId)) return _sessionChanged();
+    return _fetchRoleProfileFor(userId, membership);
+  }
+
+  /// Reuse the membership verified by the account gate in this same load.
+  Future<RepositoryResult<AccountRoleProfile>> fetchProfileForVerifiedMembership(
+    MembershipRecord membership,
+  ) async {
+    final userId = _captureIdentity();
+    if (userId == null) return _failure(_unauthenticated);
+    return _fetchRoleProfileFor(userId, membership);
+  }
+
+  Future<RepositoryResult<AccountRoleProfile>> _fetchRoleProfileFor(
+    String userId, MembershipRecord membership,
+  ) async {
+    if (membership.userId != userId || !_isStillCurrent(userId)) return _sessionChanged();
     final response = await transport.selectRows(
       AccountTableQuery(
         schema: schema,
@@ -203,7 +218,7 @@ class AccountDataAdapter implements AccountRepository {
           }
           final profile = decodeRoleProfileRow(
             rows.single,
-            role: role,
+            role: membership.role,
             userId: membership.userId,
           );
           if (profile.membershipId != membership.membershipId) {

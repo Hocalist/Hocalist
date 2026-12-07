@@ -422,7 +422,8 @@ void main() {
       final loadingStates = <bool>[];
       repository.addListener(() => loadingStates.add(repository.meetingsLoading));
       final refresh = repository.refreshMeetings(background: true);
-      await repository.refreshMeetings(background: true);
+      final duplicate = repository.refreshMeetings(background: true);
+      expect(duplicate, same(refresh));
       expect(reads, 1);
       expect(repository.meetingsLoading, isFalse);
       expect(repository.meetings, hasLength(1));
