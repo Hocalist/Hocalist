@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { privatePhotoPath } from './ProfilePhoto';
 import { changeSavedSeller } from './SavedSellers';
 
-export default function OfferPhotos({ id, title, photos, price, seller, description, trigger, actions }: {
+export default function OfferPhotos({ id, title, photos, price, seller, description, trigger, actions, allowSave = true }: {
   id: string;
   title: string;
   photos: string[];
@@ -13,6 +13,7 @@ export default function OfferPhotos({ id, title, photos, price, seller, descript
   description?: string | null;
   trigger?: (open: () => void) => ReactNode;
   actions?: (close: () => void) => ReactNode;
+  allowSave?: boolean;
 }) {
   const [index, setIndex] = useState(0);
   const [enlarged, setEnlarged] = useState(false);
@@ -86,12 +87,12 @@ export default function OfferPhotos({ id, title, photos, price, seller, descript
         {seller && <p>{seller}</p>}
         {price && <strong>{price}</strong>}
         {description && <p>{description}</p>}
-        <button type="button" className="button secondary" disabled={saveState === 'saving' || saveState === 'saved'}
+        {allowSave && <button type="button" className="button secondary" disabled={saveState === 'saving' || saveState === 'saved'}
           onClick={async () => {
             setSaveState('saving');
             try { await changeSavedSeller('save', id); setSaveState('saved'); }
             catch { setSaveState('failed'); }
-          }}>{saveState === 'saved' ? 'Seller saved' : 'Save seller'}</button>
+          }}>{saveState === 'saved' ? 'Seller saved' : 'Save seller'}</button>}
         {saveState === 'failed' && <p role="alert">Could not save the seller. Try again.</p>}
         {showActions && actions?.(() => dialog.current?.close())}
       </>}

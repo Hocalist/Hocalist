@@ -223,6 +223,7 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
       const conversationId = uuidHint(conversation?.id);
       if (!conversationId || !isMember(conversation) || conversation?.origin !== 'targeted_request') return [];
       return [{ id: conversationId, defaultOffer: uuidHint(conversation.offer_id),
+        name: short(item.counterpart_display_name, 120),
         updated: short(conversation.updated_at, 64), preview: short(record(item.latest_message)?.text, 500) }];
     });
     return success({ items: threads, next: short(data.next_cursor, 512) || null });
@@ -300,14 +301,20 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
         ? success({ id: reportId }) : fail(503);
     }
     if (action === 'conversationDeals') {
-      const result = await rpc('chat_deals', { p_conversation: id });
+      const [result, meetings] = await Promise.all([
+        rpc('chat_deals', { p_conversation: id }), rpc('meeting_list', { p_status: null, p_limit: 50, p_cursor: null }),
+      ]);
       if (!result.ok) return error(result);
+      const meetingByOffer = new Map(items(meetings.ok ? record(meetings.data)?.items : null)
+        .filter(owned).map(meeting => [meeting.offer_id, meeting]));
       const deals = await Promise.all(items(record(result.data)?.items).map(async item => {
         const id = uuidHint(item.id);
         if (!id || !owned(item)) return null;
         const termsRevision = uuidHint(item.accepted_revision_id);
         const version = revision(item.revision);
         const terms = items(item.revisions).find(row => row.id === termsRevision);
+        const confirmedMeeting = meetingByOffer.get(id);
+        const location = record(confirmedMeeting?.accepted_schedule) ?? terms;
         const meetup = role === 'buyer' && item.status === 'selected' && item.request_status === 'active' &&
           item.purchase_selected !== true && termsRevision && version && terms?.schedule_date && terms.schedule_time
           ? { revision: version, termsRevision, hasReply: await dashboardBuyerHasReplied(config, token, { ...item, conversation_id: row.id }, userId),
@@ -316,7 +323,15 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
               zone: short(terms.schedule_timezone, 100), instant: short(terms.schedule_utc_instant, 64),
               place: short(terms.place_label, 160), address: short(terms.place_address, 250) } }
           : null;
-        return { id, title: short(item.request_title, 160) || short(item.title, 160) || 'Marketplace deal', meetup };
+        return { id, title: short(item.request_title, 160) || short(item.title, 160) || 'Marketplace deal', meetup,
+          name: short(item[role === 'buyer' ? 'seller_display_name' : 'buyer_display_name'], 120),
+          price: minorAmount(terms?.price_minor) ? terms.price_minor : null, currency: short(terms?.currency_code, 3) || 'USD',
+          place: short(location?.place_label, 160) || short(location?.place_address, 250),
+          description: short(terms?.message, 2000), photos: Array.isArray(terms?.image_media_ids)
+            ? terms.image_media_ids.flatMap(value => uuidHint(value) ?? []).slice(0, 4) : [],
+          meetingId: uuidHint(confirmedMeeting?.id), meetingStatus: short(confirmedMeeting?.status, 40),
+          purchaseConfirmed: Boolean(confirmedMeeting?.purchase_status === 'confirmed' || item.status === 'completed'),
+        };
       }));
       return success(deals.filter(deal => deal !== null));
     }
