@@ -2,6 +2,7 @@ import { dashboardAccess, record, type DashboardRole } from './marketplace-dashb
 import { callRpc, type SiteConfig } from './website-session';
 import { uuidHint } from './website-rules';
 import { reportReasons, seriousChatReasons } from './chat-report-reasons';
+import { dashboardBuyerHasReplied } from './dashboard-buyer-reply';
 
 const fail = (status: number, message?: string) => ({ ok: false as const, status, message });
 const success = <T>(data: T) => ({ ok: true as const, data });
@@ -301,22 +302,23 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
     if (action === 'conversationDeals') {
       const result = await rpc('chat_deals', { p_conversation: id });
       if (!result.ok) return error(result);
-      return success(items(record(result.data)?.items).flatMap(item => {
+      const deals = await Promise.all(items(record(result.data)?.items).map(async item => {
         const id = uuidHint(item.id);
-        if (!id || !owned(item)) return [];
+        if (!id || !owned(item)) return null;
         const termsRevision = uuidHint(item.accepted_revision_id);
         const version = revision(item.revision);
         const terms = items(item.revisions).find(row => row.id === termsRevision);
         const meetup = role === 'buyer' && item.status === 'selected' && item.request_status === 'active' &&
           item.purchase_selected !== true && termsRevision && version && terms?.schedule_date && terms.schedule_time
-          ? { revision: version, termsRevision, hasReply: item.buyer_has_replied === true,
+          ? { revision: version, termsRevision, hasReply: await dashboardBuyerHasReplied(config, token, { ...item, conversation_id: row.id }, userId),
             needsSellerConfirmation: terms.proposed_by_user_id === userId,
             schedule: { date: short(terms.schedule_date, 10), time: short(terms.schedule_time, 8),
               zone: short(terms.schedule_timezone, 100), instant: short(terms.schedule_utc_instant, 64),
               place: short(terms.place_label, 160), address: short(terms.place_address, 250) } }
           : null;
-        return [{ id, title: short(item.request_title, 160) || short(item.title, 160) || 'Marketplace deal', meetup }];
+        return { id, title: short(item.request_title, 160) || short(item.title, 160) || 'Marketplace deal', meetup };
       }));
+      return success(deals.filter(deal => deal !== null));
     }
     const params = { p_conversation: id, p_offer: offer };
     if (action === 'markRead') {

@@ -1,0 +1,24 @@
+const paths = {
+  home: 'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
+  offers: 'M20 13 13 20 3 10V3h7z M7 7h.01',
+  chats: 'M21 11a7 7 0 0 1-7 7H8l-5 3 1-6a7 7 0 0 1 6-11h4a7 7 0 0 1 7 7z',
+  rewards: 'M3 8h18v4H3z M5 12v8h14v-8 M12 8v12 M12 8C6 8 6 3 9 3c2 0 3 3 3 5 6 0 6-5 3-5-2 0-3 3-3 5z',
+  bell: 'M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9 M10 21h4',
+  plus: 'M12 5v14 M5 12h14',
+  place: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M12 10h.01',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2',
+  lock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
+  star: 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',
+  meeting: 'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 15l2 2 5-5',
+  key: 'M14 3a5 5 0 1 1-3 9l-7 7H2v-4l8-7a5 5 0 0 1 4-5z M16 7h.01',
+  manage: 'M4 6h16 M4 12h16 M4 18h16 M9 3v6 M15 9v6 M9 15v6',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+  product: 'M5 5h14v16H5z M8 5V3h8v2 M8 10h8 M8 14h8 M8 18h5',
+  arrow: 'm9 5 7 7-7 7',
+  search: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M15 15l6 6',
+};
+
+export default function DashboardIcon({ name }: { name: keyof typeof paths }) {
+  return <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+}

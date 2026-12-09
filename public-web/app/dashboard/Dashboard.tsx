@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BrandLoading } from '../brand-loading';
 import type { DashboardEntry, DashboardRole, DashboardSection } from '../lib/marketplace-dashboard';
 import ProfilePhoto, { privatePhotoPath } from './ProfilePhoto';
@@ -12,6 +12,9 @@ import { DealChat, MeetupTools, OfferChatButton, OfferComposer, type ChatTarget 
 import { NotificationList, useDashboardNotifications } from './DashboardNotifications';
 import LeadInsights from './LeadInsights';
 import AccountAccess, { AccountSetup } from './AccountAccess';
+import DashboardOverview, { DashboardIdentity } from './DashboardOverview';
+import OfferPhotos from './OfferPhotos';
+import DashboardIcon from './DashboardIcon';
 
 type Selection = {
   role: DashboardRole | null;
@@ -19,6 +22,7 @@ type Selection = {
   request?: Pick<DashboardEntry, 'id' | 'title'>;
   chat?: { conversation: string; offer: string | null };
   focus?: string;
+  jumpTo?: string;
 };
 type Page = {
   ok: true;
@@ -43,8 +47,8 @@ const copy = {
   recommended: { label: 'Recommended Leads', description: 'Requests matched to your seller categories and service area.', empty: 'No matching requests right now.' },
 };
 const navigation: Record<DashboardRole, DashboardSection[]> = {
-  buyer: ['requests', 'offers', 'chats', 'meetups', 'rewards', 'notifications'],
-  seller: ['leads', 'recommended', 'offers', 'chats', 'meetups', 'store', 'notifications'],
+  buyer: ['offers', 'chats', 'rewards'],
+  seller: ['store', 'leads', 'recommended', 'offers', 'chats', 'meetups'],
 };
 const initialSelection: Selection = { role: null, section: null };
 
@@ -70,6 +74,54 @@ function readableDate(value: string | null) {
   }).format(date);
 }
 
+function DashboardSearch({ role, onOpen }: { role: DashboardRole; onOpen: (section: DashboardSection, entry: DashboardEntry) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<{ section: DashboardSection; entry: DashboardEntry }[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (!opened) return;
+    const controller = new AbortController();
+    const sections: DashboardSection[] = role === 'buyer' ? ['requests', 'offers', 'meetups'] : ['leads', 'offers', 'meetups'];
+    void Promise.allSettled(sections.map(async section => {
+      const response = await fetch(dashboardUrl({ role, section }), { signal: controller.signal, cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not load dashboard entries');
+      const page: Page = await response.json();
+      return page.entries.map(entry => ({ section, entry }));
+    })).then(pages => {
+      if (controller.signal.aborted) return;
+      setFailed(pages.some(page => page.status === 'rejected'));
+      setResults(pages.flatMap(page => page.status === 'fulfilled' ? page.value : []));
+    });
+    return () => controller.abort();
+  }, [opened, role]);
+
+  const term = query.trim().toLowerCase();
+  const matches = term ? results?.filter(({ entry }) => [entry.title, entry.partyName, entry.location]
+    .some(value => value?.toLowerCase().includes(term))).slice(0, 12) : [];
+  return <>
+    <button className="button secondary" type="button" onClick={() => {
+      setQuery(''); setResults(null); setFailed(false); setOpened(true); dialog.current?.showModal();
+    }}><DashboardIcon name="search" />Search</button>
+    <dialog ref={dialog} className="dashboard-photo-modal dashboard-search" aria-labelledby="dashboard-search-title" onClose={() => setOpened(false)}>
+      <header className="dashboard-photo-modal-head"><h2 id="dashboard-search-title">Search your recent dashboard items</h2>
+        <button type="button" className="button secondary" onClick={() => dialog.current?.close()}>Close</button>
+      </header>
+      <input autoFocus type="search" aria-label="Search dashboard items" placeholder="Search requests, offers, and meetups" value={query}
+        onChange={event => setQuery(event.target.value)} />
+      {failed && <p role="status">Some results are unavailable.</p>}
+      {term && !results && <p role="status">Loading dashboard items…</p>}
+      {term && results && !matches?.length && <p role="status">No matching items.</p>}
+      {!!matches?.length && <ul>{matches.map(({ section, entry }) => <li key={section + entry.id}>
+        <button type="button" onClick={() => { dialog.current?.close(); onOpen(section, entry); }}>
+          <strong>{entry.title}</strong><small>{copy[section].label}</small>
+        </button>
+      </li>)}</ul>}
+    </dialog>
+  </>;
+}
+
 export default function Dashboard({ openRewards = false }: { openRewards?: boolean }) {
   const [selection, setSelection] = useState<Selection>(
     openRewards ? { role: 'buyer', section: 'rewards' } : initialSelection,
@@ -85,6 +137,12 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
   const [tools, setTools] = useState<string | null>(null);
   const [listingEditor, setListingEditor] = useState<{ id?: string } | null>(null);
   const notifications = useDashboardNotifications(load?.state === 'ready');
+
+  useEffect(() => {
+    if (load?.state === 'ready' && selection.jumpTo) {
+      document.getElementById('dashboard-item-' + selection.jumpTo)?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [load, selection.jumpTo]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -109,7 +167,7 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
     if (busy) return;
     setConfirmation(null);
     setRequestEditor(null);
-    setTools(next.section === 'meetups' ? next.focus ?? null : null);
+    setTools(next.section === 'meetups' ? next.focus ?? next.jumpTo ?? null : null);
     setListingEditor(null);
     setNotice('');
     setLoad(null);
@@ -248,6 +306,9 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
 
   const { page } = load;
   const section = copy[page.section];
+  const isHome = selection.section === null;
+  const compactRequests = isHome && page.role === 'buyer' && page.section === 'requests' && !requestEditor;
+  const hasPhotoCards = page.role === 'buyer' && page.section === 'offers';
   const leadSection = page.section === 'leads' || page.section === 'recommended';
   const openChat = (chat: ChatTarget) => change({ role: page.role, section: 'chats', chat });
   const listingSaved = (message: string) => {
@@ -255,44 +316,19 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
     setNotice(message);
     setReload(value => value + 1);
   };
-  return <main className="dashboard-shell">
-    <header className="dashboard-hero">
-      <div>
-        <p className="eyebrow">My Hocalist</p>
-        <h1>{page.role === 'buyer' ? 'Buyer dashboard' : 'Seller dashboard'}</h1>
-        <p>{page.role === 'buyer' ? 'Keep track of requests, offers, and meetups.' : 'Follow buyer requests, offers, meetups, and your store listings.'}</p>
-      </div>
-      {page.roles.length > 1 && <div className="dashboard-roles" role="group" aria-label="Dashboard role">
-        {page.roles.map(role => <button key={role} type="button" aria-pressed={role === page.role} disabled={busy}
-          onClick={() => change({ role, section: null })}>{readableLabel(role)}</button>)}
-      </div>}
-    </header>
-    <div className="dashboard-grid">
-      <aside className="dashboard-card dashboard-sidebar">
-        <ProfilePhoto key={page.role} role={page.role} />
-        <nav aria-label="Dashboard sections">
-          {navigation[page.role].map(item => <button key={item} type="button"
-            aria-current={item === page.section && !selection.request ? 'page' : undefined} disabled={busy || notifications.busy}
-            onClick={() => change({ role: page.role, section: item })}>{copy[item].label}
-            {item === 'notifications' && !!notifications.page?.unread &&
-              <span className="dashboard-unread" aria-label={`${notifications.page.unread} unread`}>{notifications.page.unread}</span>}
-          </button>)}
-          {page.role === 'seller' && <a href="/billing?desktop=1">Plans &amp; Credits <span aria-hidden="true">↗</span></a>}
-        </nav>
-        <button type="button" className="dashboard-sign-out" disabled={busy || notifications.busy} onClick={signOut}>Sign out</button>
-      </aside>
-      <section className="dashboard-card dashboard-activity" aria-labelledby="dashboard-section-title">
+  const renderPanel = (meetingRequests?: ReadonlySet<string>) => (
+      <section className={'dashboard-card dashboard-activity' + (compactRequests ? ' dashboard-home-requests' : '')} aria-labelledby="dashboard-section-title">
         <header className="dashboard-section-head">
           <div>
             <h2 id="dashboard-section-title">{section.label}</h2>
-            <p>{selection.request?.title ?? section.description}</p>
+            {!compactRequests && <p>{selection.request?.title ?? section.description}</p>}
             {page.section === 'recommended' && <span className="dashboard-status dashboard-recommended-badge">Pro &amp; Elite benefit</span>}
           </div>
           {selection.request && <button type="button" className="button secondary" disabled={busy}
             onClick={() => change({ role: 'buyer', section: 'requests' })}>Back to requests</button>}
           {selection.focus && <button type="button" className="button secondary"
             onClick={() => change({ role: page.role, section: 'notifications' })}>Back to notifications</button>}
-          {page.section === 'requests' && !requestEditor && <button type="button" className="button primary" disabled={busy}
+          {page.section === 'requests' && !requestEditor && !compactRequests && <button type="button" className="button primary" disabled={busy}
             onClick={() => { setConfirmation(null); setNotice(''); setRequestEditor({}); }}>Post a new request</button>}
           {page.section === 'store' && !listingEditor && <button type="button" className="button primary"
             onClick={() => { setNotice(''); setListingEditor({}); }}>New listing</button>}
@@ -310,33 +346,41 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
           setNotice(requestEditor.id ? 'Request updated.' : 'Request posted.');
           setReload(value => value + 1);
         }} /> : <>
-        {(page.section === 'requests' || page.section === 'leads') && !selection.focus &&
+        {!isHome && (page.section === 'requests' || page.section === 'leads') && !selection.focus &&
           <NotificationList notices={notifications} recent onOpen={change} />}
         {page.entries.length === 0 && <p className="dashboard-empty">
           {page.recommendationState === 'locked' ? <>Recommended Leads is available on Pro and Elite. <a href="/billing?desktop=1">View plans</a></> :
             page.recommendationState === 'no_basis' ? 'Set your seller categories or service area to get recommendations.' : section.empty}
         </p>}
         {page.section === 'store' && <SellerReviews />}
-        <ul className="dashboard-list" aria-label={section.label}>
+        <ul className={'dashboard-list' + (hasPhotoCards || leadSection ? ' dashboard-tile-list' : '')} aria-label={section.label}>
           {page.entries.map(entry => {
             const date = readableDate(entry.date);
-            return <li key={entry.id}>
+            const confirmedMeetup = compactRequests && meetingRequests?.has(entry.id);
+            return <li key={entry.id} id={'dashboard-item-' + entry.id} data-search-match={selection.jumpTo === entry.id || undefined}>
+              {hasPhotoCards && <OfferPhotos key={entry.termsRevision ?? entry.id} id={entry.id} title={entry.title} photos={entry.photos} price={entry.price} seller={entry.partyName} description={entry.description} />}
               <div className="dashboard-row">
                 <div>
-                  <h3>{entry.title}</h3>
-                  <p className="dashboard-meta">
+                  {compactRequests && entry.detail && <p className="dashboard-request-kind"><DashboardIcon name="product" />{readableLabel(entry.detail)}</p>}
+                  {leadSection && entry.partyName && <p className="dashboard-meta">{entry.partyName}</p>}<h3>{entry.title}</h3>
+                  {!compactRequests && <p className="dashboard-meta">
                     {entry.detail && <span>{page.section === 'requests' ? readableLabel(entry.detail) : entry.detail}</span>}
                     {date && <time dateTime={entry.date!}>{date}</time>}
-                  </p>
+                  </p>}
                 </div>
                 <div className="dashboard-row-end">
-                  {entry.price && <strong>{entry.price}</strong>}
-                  {entry.status && <span className="dashboard-status">{readableLabel(entry.status)}</span>}
+                  {!compactRequests && entry.price && <strong>{entry.price}</strong>}
+                  {entry.status && <span className="dashboard-status" data-state={confirmedMeetup ? 'accepted' : undefined}>
+                    {confirmedMeetup ? 'Meetup confirmed' : compactRequests && entry.status === 'active' ? 'Open' : readableLabel(entry.status)}</span>}
                   {page.section === 'store' && entry.moderation && entry.status === 'active' &&
                     <span className="dashboard-status">{readableLabel(entry.moderation)}</span>}
                 </div>
               </div>
-              {entry.photos.length > 0 && <div className="dashboard-photo-strip">
+              {compactRequests && (entry.location || entry.price) && <p className="dashboard-request-budget">
+                {entry.location && <span><DashboardIcon name="place" />{entry.location}</span>}
+                {entry.price && <span>{entry.price}</span>}
+              </p>}
+              {!hasPhotoCards && entry.photos.length > 0 && <div className="dashboard-photo-strip">
                 {entry.photos.map((photo, index) => <a key={photo} href={privatePhotoPath(photo)} target="_blank" rel="noopener noreferrer"
                   aria-label={`Open photo ${index + 1} for ${entry.title}`}>
                   <img src={privatePhotoPath(photo)} loading="lazy" width={144} height={112}
@@ -347,7 +391,7 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
                 {entry.meeting.time && <span>Meetup {readableDate(entry.meeting.time)}</span>}
                 {entry.meeting.place && <span>{entry.meeting.place}</span>}
               </p>}
-              {entry.description && <details className="dashboard-details"><summary>Details</summary><p>{entry.description}</p></details>}
+              {!compactRequests && entry.description && <details className="dashboard-details"><summary>Details</summary><p>{entry.description}</p></details>}
               {!!entry.matchReasons?.length && <p className="dashboard-meta">{entry.matchReasons.join(' · ')}</p>}
               {leadSection && <LeadInsights id={entry.id} />}
               {leadSection && (tools === entry.id
@@ -355,7 +399,7 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
                   change({ role: 'seller', section: 'offers' });
                   setNotice(message);
                 }} />
-                : <div className="dashboard-row-actions"><button className="button primary" onClick={() => setTools(entry.id)}>Make an offer</button></div>)}
+                : <div className="dashboard-row-actions"><button className="button primary" onClick={() => setTools(entry.id)}>Prepare offer</button></div>)}
               {page.section === 'offers' && ((page.role === 'buyer' && (entry.status === 'submitted' || entry.status === 'selected')) ||
                 (page.role === 'seller' && entry.status === 'selected' || entry.conversation)) &&
                 <OfferChatButton id={entry.id} revision={entry.revision} termsRevision={entry.termsRevision}
@@ -378,15 +422,15 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
               {page.section === 'store' && entry.revision !== null && <StoreActions id={entry.id} revision={entry.revision}
                 status={entry.status} onEdit={() => { setNotice(''); setListingEditor({ id: entry.id }); }} onSaved={listingSaved} />}
               {page.section === 'requests' && <div className="dashboard-row-actions">
-                <button type="button" className="button secondary" disabled={busy} onClick={() => change({
+                <button type="button" className={compactRequests ? "button primary" : "button secondary"} disabled={busy} onClick={() => change({
                   role: 'buyer', section: 'offers', request: entry,
                 })}>View offers</button>
                 {(entry.status === 'active' || entry.status === 'draft') && !confirmation &&
                   <button type="button" className="button secondary" disabled={busy} onClick={() => {
                     setNotice(''); setRequestEditor({ id: entry.id });
-                  }}>Edit request</button>}
+                  }} aria-label="Edit request">{compactRequests ? 'Edit' : 'Edit request'}</button>}
                 {entry.status === 'active' && entry.revision !== null && !confirmation && <button type="button"
-                  className="dashboard-close" disabled={busy}
+                  className={compactRequests ? 'button secondary' : 'dashboard-close'} disabled={busy}
                   onClick={() => { setNotice(''); setConfirmation({ action: 'close', entry, key: crypto.randomUUID() }); }}>Close request</button>}
               </div>}
               {page.role === 'buyer' && page.section === 'offers' && entry.status === 'submitted' &&
@@ -411,6 +455,53 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
           onClick={() => void loadNext(page)}>{busy ? 'Loading…' : 'Load more'}</button>}
         </>}
       </section>
-    </div>
+  );
+  return <main className="dashboard-shell dashboard-integrated">
+    <DashboardIdentity key={`identity-${page.role}`} role={page.role} revision={reload} toolbar={initials => <header className="dashboard-topbar">
+      <a className="dashboard-top-brand" href="/" aria-label="Hocalist home"><img src="/brand/hocalist-concept-wordmark.png" alt="Hocalist" /></a>
+      <div className="dashboard-header-tools">
+      {page.roles.length > 1 && <div className="dashboard-roles" role="group" aria-label="Dashboard role">
+        {page.roles.map(role => <button key={role} type="button" aria-pressed={role === page.role} disabled={busy}
+          onClick={() => change({ role, section: null })}>{readableLabel(role)}</button>)}
+      </div>}
+      <DashboardSearch key={page.role} role={page.role} onOpen={(section, entry) => change({
+        role: page.role, section, jumpTo: entry.id,
+      })} />
+      <button type="button" className="button secondary dashboard-bell" aria-label="Notifications" onClick={() => change({ role: page.role, section: 'notifications' })}>
+        <DashboardIcon name="bell" />{!!notifications.page?.unread && <span className="dashboard-unread">{notifications.page.unread}</span>}
+      </button>
+      <details className="dashboard-profile-menu">
+        <summary aria-label="Profile">{initials}</summary>
+        <div className="dashboard-card">
+          <ProfilePhoto key={page.role} role={page.role} onSaved={() => setReload(value => value + 1)} />
+          <button type="button" className="dashboard-sign-out" disabled={busy || notifications.busy} onClick={signOut}>Sign out</button>
+        </div>
+      </details>
+      </div>
+    </header>} action={page.role === 'buyer' ?
+      <button className="button secondary" type="button" onClick={() => {
+        if (page.section !== 'requests') change({ role: 'buyer', section: 'requests' });
+        setConfirmation(null); setNotice(''); setRequestEditor({});
+      }}><DashboardIcon name="plus" />Post a request</button> : <button className="button secondary" type="button"
+        onClick={() => change({ role: 'seller', section: 'leads' })}>Browse requests</button>} />
+    <nav className="dashboard-card dashboard-home-nav" aria-label="Dashboard sections">
+          <button type="button" aria-current={isHome ? 'page' : undefined} disabled={busy}
+            onClick={() => change({ role: page.role, section: null })}><DashboardIcon name="home" />Home</button>
+          {navigation[page.role].map(item => <button key={item} type="button"
+            aria-current={!isHome && item === page.section && !selection.request ? 'page' : undefined} disabled={busy || notifications.busy}
+            onClick={() => change({ role: page.role, section: item })}>
+            {item === 'offers' || item === 'chats' || item === 'rewards' ? <DashboardIcon name={item} /> : null}{copy[item].label}
+          </button>)}
+          {page.role === 'seller' && <a href="/billing?desktop=1">Plans &amp; Credits <span aria-hidden="true">↗</span></a>}
+    </nav>
+
+      {isHome ? <DashboardOverview key={`overview-${page.role}`} role={page.role} revision={reload} notices={notifications}
+        onNotice={change} openChat={openChat} openRewards={() => change({ role: 'buyer', section: 'rewards' })}
+        openRecommended={(id, prepare) => {
+          change({ role: 'seller', section: 'recommended', jumpTo: id });
+          if (prepare) setTools(id);
+        }}
+        navigate={next => change({ role: page.role, section: next })} primary={renderPanel}
+        requests={page.section === 'requests' ? page.entries : []} /> : renderPanel()}
   </main>;
 }

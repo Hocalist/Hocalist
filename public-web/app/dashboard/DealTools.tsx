@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import type { DashboardRole } from '../lib/marketplace-dashboard';
 import { reportReasons } from '../lib/chat-report-reasons';
 import { privatePhotoPath } from './ProfilePhoto';
+import DashboardIcon from './DashboardIcon';
 
 export type ChatTarget = { conversation: string; offer: string };
 type Schedule = { date: string; time: string; zone: string; place: string; address: string; instant?: string; occurrence?: string };
@@ -134,21 +135,29 @@ export function OfferComposer({ id, editing = false, onSent, onClose }: {
     return () => controller.abort();
   }, [editing, id]);
   async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+    const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
-    if (!file || uploading || photos.length >= 6) return;
+    if (!files.length || uploading || photos.length >= 6) return;
+    const batch = files.slice(0, 6 - photos.length);
     setPhotoError('');
     setUploading(true);
+    let failed = 0;
     try {
-      const blob = await listingJpeg(file);
-      const response = await fetch('/api/dashboard/offer-photo', {
-        method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Upload-Key': crypto.randomUUID() }, body: blob,
-      });
-      const saved = await response.json();
-      if (!response.ok || typeof saved.mediaId !== 'string') throw new Error('Could not add this photo. Try again.');
-      setPhotos(current => [...current, saved.mediaId]);
-    } catch (problem) {
-      setPhotoError(problem instanceof Error ? problem.message : 'Could not add this photo.');
+      for (const file of batch) {
+        try {
+          const blob = await listingJpeg(file);
+          const response = await fetch('/api/dashboard/offer-photo', {
+            method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Upload-Key': crypto.randomUUID() }, body: blob,
+          });
+          const saved = await response.json();
+          if (!response.ok || typeof saved.mediaId !== 'string') throw new Error('Upload failed');
+          setPhotos(current => [...current, saved.mediaId]);
+        } catch { failed++; }
+      }
+      setPhotoError([
+        failed ? failed + (failed === 1 ? ' photo could not be added.' : ' photos could not be added.') + ' Try again with JPEG, PNG, or WebP.' : '',
+        batch.length < files.length ? 'An offer can have up to 6 photos.' : '',
+      ].filter(Boolean).join(' '));
     } finally { setUploading(false); }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -172,16 +181,16 @@ export function OfferComposer({ id, editing = false, onSent, onClose }: {
     </div>
     <fieldset>
       <legend>Offer photos</legend>
-      <label>Choose a product photo<input type="file" accept="image/jpeg,image/png,image/webp"
+      <label>Choose product photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple
         onChange={upload} disabled={uploading || busy || photos.length >= 6} /></label>
       <div className="dashboard-offer-photos">
         {photos.map((id, index) => <div key={id}>
           <img src={privatePhotoPath(id)} alt={`Offer photo ${index + 1}`} width={120} height={90} />
-          <button type="button" className="dashboard-close" disabled={busy}
+          <button type="button" className="dashboard-close" disabled={busy || uploading}
             onClick={() => setPhotos(current => current.filter(value => value !== id))}>Remove photo {index + 1}</button>
         </div>)}
       </div>
-      {uploading && <p role="status">Adding photo…</p>}
+      {uploading && <p role="status">Adding photos…</p>}
       {photoError && <p role="alert">{photoError}</p>}
     </fieldset>
     <ScheduleFields initial={initial?.schedule} allowSavedPlace={editing} />
@@ -210,9 +219,10 @@ export function OfferComposer({ id, editing = false, onSent, onClose }: {
   </form>;
 }
 
-export function OfferChatButton({ id, revision, termsRevision, beginsNegotiation, role, onChat }: {
+export function OfferChatButton({ id, revision, termsRevision, beginsNegotiation, role, onChat, compact }: {
   id: string; revision: number | null; termsRevision: string | null; beginsNegotiation: boolean;
   role: DashboardRole; onChat: (target: ChatTarget) => void;
+  compact?: boolean;
 }) {
   const { busy, error, run } = useAction(role);
   const [confirming, setConfirming] = useState(false);
@@ -227,7 +237,7 @@ export function OfferChatButton({ id, revision, termsRevision, beginsNegotiation
       <button className="button secondary" onClick={() => setConfirming(false)} disabled={busy}>Go back</button>
     </div> : <button className="button secondary" type="button" disabled={busy} onClick={() => {
       if (beginsNegotiation) setConfirming(true); else void open();
-    }}>{busy ? 'Opening…' : role === 'buyer' ? 'Chat with seller' : 'Open deal chat'}</button>}
+    }}>{compact && <DashboardIcon name="chats" />}{busy ? 'Opening…' : compact ? 'Open chat' : role === 'buyer' ? 'Chat with seller' : 'Open deal chat'}</button>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }
@@ -700,15 +710,46 @@ const pinMessages: Record<string, string> = {
   invalid_format: 'Enter the five-digit purchase PIN.', incorrect: 'That PIN is incorrect.',
 };
 
-function scheduleLabel(value: Schedule) {
+function scheduleTime(value: Schedule) {
   const timestamp = new Date(value.instant ?? '');
-  const date = Number.isNaN(timestamp.getTime()) ? `${value.date} ${value.time}` :
+  return Number.isNaN(timestamp.getTime()) ? `${value.date} ${value.time}` :
     new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: value.zone || undefined }).format(timestamp);
-  return [date, value.zone, value.place, value.address].filter(Boolean).join(' · ');
 }
 
-export function MeetupTools({ id, role, onChat, onRewards }: {
+function scheduleLabel(value: Schedule) {
+  return [scheduleTime(value), value.zone, value.place, value.address].filter(Boolean).join(' · ');
+}
+
+function MeetupMaps({ schedule, label }: { schedule: Schedule | null; label?: string }) {
+  const query = schedule?.address || schedule?.place;
+  return query ? <a className="button secondary" aria-label={label}
+    href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query)}
+    target="_blank" rel="noopener noreferrer"><DashboardIcon name="place" />Maps</a> :
+    <button type="button" className="button secondary" aria-label={label} disabled>Maps</button>;
+}
+
+function MeetupReviewSchedule({ title, schedule, proposed, children }: {
+  title: string; schedule: Schedule; proposed?: boolean; children?: ReactNode;
+}) {
+  return <section className="dashboard-meetup-review-schedule" data-proposed={proposed || undefined}>
+    <h4>{title}</h4>
+    <p><strong>{scheduleTime(schedule)}</strong>{schedule.zone && <span>{schedule.zone}</span>}</p>
+    {(schedule.place || schedule.address) && <address>
+      {schedule.place && <span>{schedule.place}</span>}
+      {schedule.address && schedule.address !== schedule.place && <span>{schedule.address}</span>}
+    </address>}
+    <div className="dashboard-meetup-review-actions">
+      <MeetupMaps schedule={schedule} label={proposed ? 'Open proposed meetup location in Maps' : 'Open agreed meetup location in Maps'} />
+      {children}
+    </div>
+  </section>;
+}
+
+export function MeetupTools({ id, role, onChat, onRewards, card, onChanged, activityId }: {
   id: string; role: DashboardRole; onChat: (target: ChatTarget) => void; onRewards: () => void;
+  card?: { title: string; party?: string | null; avatar?: string | null };
+  onChanged?: () => void;
+  activityId?: string;
 }) {
   const { busy, error, run } = useAction(role);
   const [meeting, setMeeting] = useState<Meeting | null>(null);
@@ -716,6 +757,9 @@ export function MeetupTools({ id, role, onChat, onRewards }: {
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [mode, setMode] = useState<'reschedule' | 'cancel' | 'pin' | 'selectSeller' | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const reviewId = useId();
   const [pin, setPin] = useState<{ pin: string; expires: string } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -723,7 +767,7 @@ export function MeetupTools({ id, role, onChat, onRewards }: {
       if (!controller.signal.aborted) setMeeting(value);
     }).catch(problem => { if (!controller.signal.aborted) setLoadError(problem.message); });
     return () => controller.abort();
-  }, [role, id, refresh]);
+  }, [role, id, refresh, activityId]);
   useEffect(() => {
     if (!pin) return;
     const expiry = Date.parse(pin.expires);
@@ -737,8 +781,10 @@ export function MeetupTools({ id, role, onChat, onRewards }: {
     if (result) {
       setPin(null);
       setMode(null);
+      if (action === 'respond') setReviewing(false);
       setNotice(message);
       setRefresh(value => value + 1);
+      if (action === 'cancel') onChanged?.();
     }
   }
   async function usePin(value?: string) {
@@ -760,30 +806,79 @@ export function MeetupTools({ id, role, onChat, onRewards }: {
   const active = !concluded && meeting.status === 'accepted';
   const manageable = !concluded && (active || meeting.status === 'proposed' || meeting.status === 'reschedule_proposed');
   const pinLocked = meeting.purchaseStatus === 'locked' || meeting.purchaseStatus === 'support_required';
-  return <div className="dashboard-deal-tool">
-    {meeting.accepted && <p><strong>Agreed meetup</strong><br />{scheduleLabel(meeting.accepted)}</p>}
-    {meeting.pending && <div className="dashboard-confirm">
-      <p><strong>{meeting.awaitingYou ? 'Proposed meetup change' : 'Waiting for the other person'}</strong><br />{scheduleLabel(meeting.pending)}</p>
-      {meeting.awaitingYou && <div className="dashboard-row-actions">
-        <button className="button primary" disabled={busy} onClick={() => update('respond', { accept: true }, 'Meetup change accepted.')}>Accept change</button>
-        <button className="button secondary" disabled={busy} onClick={() => update('respond', { accept: false }, 'Meetup change declined.')}>Decline change</button>
-      </div>}
-    </div>}
-    <p>Meet in a public place. Share the purchase PIN only after completing the exchange.</p>
+  const schedule = meeting.accepted;
+  const showReview = meeting.pending && (!card || !meeting.awaitingYou || reviewing);
+  const pinAction = active && (role === 'buyer' || (meeting.purchaseSelected && !pinLocked));
+  return <div className={card ? 'dashboard-card dashboard-meetup-day' : 'dashboard-deal-tool'}>
+    {card && <>
+      <header className="dashboard-meetup-heading">
+        <span className="dashboard-party-avatar" aria-hidden="true">{card.avatar
+          ? <img src={privatePhotoPath(card.avatar)} alt="" />
+          : card.party?.[0] || <DashboardIcon name="profile" />}</span>
+        <div><h2>Your meetup is today</h2>{card.party && <p>{card.party}</p>}</div>
+      </header>
+      <div className="dashboard-meetup-body">
+        <div><h3>{card.title}</h3><p className="dashboard-meetup-meta">
+          {schedule?.instant && <span><DashboardIcon name="clock" />{new Date(schedule.instant).toLocaleTimeString([], {
+            hour: 'numeric', minute: '2-digit', timeZone: schedule.zone || undefined,
+          })}</span>}
+          {schedule?.place && <span><DashboardIcon name="place" />{schedule.place}</span>}
+        </p></div>
+        <div className="dashboard-meetup-shortcuts" role="group" aria-label="Quick meetup actions">
+          <MeetupMaps schedule={schedule} />
+          <button className="button secondary" disabled={!meeting.offer || !meeting.conversation} onClick={() => {
+            if (meeting.offer && meeting.conversation) onChat({ offer: meeting.offer, conversation: meeting.conversation });
+          }}><DashboardIcon name="chats" />Chat</button>
+        </div>
+        <div className="dashboard-meetup-main-actions" role="group" aria-label="Purchase and meetup options">
+          {pinAction && <button className="button primary" disabled={busy} onClick={() => {
+            if (role === 'seller') setMode('pin');
+            else if (!meeting.purchaseSelected) setMode('selectSeller');
+            else { setMode(null); if (pin) setPin(null); else void usePin(); }
+          }}><DashboardIcon name="key" />{role === 'seller' ? 'Enter buyer’s PIN' : !meeting.purchaseSelected ? 'Choose seller for purchase' :
+            pin ? 'Hide purchase PIN' : 'Show purchase PIN'}</button>}
+          {meeting.pending && meeting.awaitingYou ? <button type="button" className="button primary" aria-expanded={reviewing}
+            aria-controls={reviewing ? reviewId : undefined} onClick={() => setReviewing(value => !value)}>Review change</button> :
+          <button className="button secondary" aria-expanded={managing} onClick={() => {
+            setManaging(value => !value); setMode(null); setPin(null);
+          }}><DashboardIcon name="manage" />Manage</button>}
+        </div>
+      </div>
+    </>}
+    {(!card || managing || mode || pin || showReview || concluded || notice || error || loadError) && <div className={card ? 'dashboard-meetup-extra' : undefined}>
+    {(!card || managing) && schedule && !showReview && <p><strong>Agreed meetup</strong><br />{scheduleLabel(schedule)}</p>}
+    {showReview && meeting.pending && <section className="dashboard-meetup-review" id={reviewId} aria-labelledby={`${reviewId}-heading`}>
+      <header><h3 id={`${reviewId}-heading`}>{meeting.awaitingYou ? 'Review meetup change' : 'Waiting for the other person'}</h3></header>
+      <div className="dashboard-meetup-review-schedules">
+        {schedule && <MeetupReviewSchedule title="Agreed meetup" schedule={schedule}>
+          {meeting.awaitingYou && <button type="button" className="button secondary" disabled={busy}
+            onClick={() => void update('respond', { accept: false }, 'Original meetup kept.')}>Keep This</button>}
+        </MeetupReviewSchedule>}
+        <MeetupReviewSchedule title="Proposed meetup" schedule={meeting.pending} proposed>
+          {meeting.awaitingYou && <>
+            {!schedule && <button type="button" className="button secondary" disabled={busy}
+              onClick={() => void update('respond', { accept: false }, 'Meetup proposal declined.')}>Decline</button>}
+            <button type="button" className="button primary" disabled={busy}
+              onClick={() => void update('respond', { accept: true }, 'Meetup change accepted.')}>Accept Change</button>
+          </>}
+        </MeetupReviewSchedule>
+      </div>
+    </section>}
+    {(!card || managing) && <><p>Meet in a public place. Share the purchase PIN only after completing the exchange.</p>
     <div className="dashboard-row-actions">
       <button className="button secondary" disabled={busy} onClick={() => { setPin(null); setLoadError(''); setRefresh(value => value + 1); }}>Refresh meetup</button>
-      {meeting.offer && meeting.conversation && <button className="button secondary" onClick={() => onChat({
+      {!card && meeting.offer && meeting.conversation && <button className="button secondary" onClick={() => onChat({
         offer: meeting.offer!, conversation: meeting.conversation!,
       })}>Open meetup chat</button>}
       {manageable && <><button className="button secondary" disabled={busy} onClick={() => { setPin(null); setMode('reschedule'); }}>Reschedule</button>
         <button className="dashboard-close" disabled={busy} onClick={() => { setPin(null); setMode('cancel'); }}>Cancel meetup</button></>}
-      {active && meeting.purchaseSelected && role === 'buyer' && <button className="button primary" disabled={busy}
+      {!card && active && meeting.purchaseSelected && role === 'buyer' && <button className="button primary" disabled={busy}
         onClick={() => { setMode(null); if (pin) setPin(null); else void usePin(); }}>{pin ? 'Hide purchase PIN' : 'Show purchase PIN'}</button>}
-      {active && !meeting.purchaseSelected && role === 'buyer' && <button className="button primary" disabled={busy}
+      {!card && active && !meeting.purchaseSelected && role === 'buyer' && <button className="button primary" disabled={busy}
         onClick={() => setMode('selectSeller')}>Choose seller for purchase</button>}
-      {active && meeting.purchaseSelected && role === 'seller' && !pinLocked && <button className="button primary" disabled={busy}
+      {!card && active && meeting.purchaseSelected && role === 'seller' && !pinLocked && <button className="button primary" disabled={busy}
         onClick={() => setMode('pin')}>Enter buyer’s PIN</button>}
-    </div>
+    </div></>}
     {concluded && <p role="status"><strong>{pinMessages[meeting.purchaseStatus]}</strong></p>}
     {role === 'buyer' && meeting.purchaseStatus === 'confirmed' &&
       <button className="button secondary" type="button" onClick={onRewards}>View buyer rewards</button>}
@@ -825,5 +920,6 @@ export function MeetupTools({ id, role, onChat, onRewards }: {
     {mode && <button className="dashboard-close" disabled={busy} onClick={() => setMode(null)}>Go back</button>}
     {notice && notice !== pinMessages[meeting.purchaseStatus] && <p role="status">{notice}</p>}
     {(error || loadError) && <p role="alert">{error || loadError}</p>}
+    </div>}
   </div>;
 }

@@ -2,6 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { NotificationDestination, NotificationItem, NotificationPage } from '../lib/dashboard-notifications';
+import DashboardIcon from './DashboardIcon';
+
+function activityTime(value: string) {
+  const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60000));
+  if (!elapsed) return 'Just now';
+  const format = new Intl.RelativeTimeFormat(undefined, { style: 'short', numeric: 'auto' });
+  return elapsed < 60 ? format.format(-elapsed, 'minute') : elapsed < 1440 ?
+    format.format(-Math.floor(elapsed / 60), 'hour') : format.format(-Math.floor(elapsed / 1440), 'day');
+}
 
 async function inbox(cursor?: string, signal?: AbortSignal): Promise<NotificationPage> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
@@ -89,6 +98,10 @@ export function NotificationList({ notices, recent, onOpen }: {
 }) {
   const { page, combined, hasMore, unavailable, busy, error, more, update, refresh } = notices;
   const items = recent ? combined.slice(0, 3) : combined;
+  async function open(item: NotificationItem) {
+    const destination = await update('open', item);
+    if (destination) onOpen(destination);
+  }
   return <section className={recent ? 'dashboard-recent' : 'dashboard-inbox'} aria-label={recent ? 'Recent activity' : 'Notification inbox'}>
     {recent ? <h3>Recent activity</h3> : <div className="dashboard-row-actions">
       <button type="button" className="button secondary" onClick={refresh} disabled={busy}>Refresh</button>
@@ -98,16 +111,27 @@ export function NotificationList({ notices, recent, onOpen }: {
     {unavailable && <p role="status">Notifications are temporarily unavailable.</p>}
     {page && !items.length && <p>No activity yet.</p>}
     {error && <p role="alert">{error}</p>}
-    {!!items.length && <ul className="dashboard-notice-list">
+    {recent && !!items.length && <ul className="dashboard-activity-list">
+      {items.map(item => {
+        const content = <>
+          <span className="dashboard-activity-icon"><DashboardIcon name={item.target?.kind === 'meeting' ? 'meeting' :
+            item.target?.kind === 'offer' ? 'offers' : 'chats'} /></span>
+          <span className="dashboard-activity-copy"><strong>{item.title}</strong>{item.body && <small>{item.body}</small>}</span>
+          <span className="dashboard-activity-time">{item.created && <time dateTime={item.created}>{activityTime(item.created)}</time>}
+            {item.target && <DashboardIcon name="arrow" />}</span>
+        </>;
+        return <li key={item.id}>{item.target ? <button type="button" disabled={busy} onClick={() => void open(item)}>{content}</button> :
+          <div>{content}</div>}</li>;
+      })}
+    </ul>}
+    {!recent && !!items.length && <ul className="dashboard-notice-list">
       {items.map(item => <li key={item.id} data-unread={!item.read}>
         <div><strong>{item.title}</strong>{!item.read && <span className="dashboard-status">Unread</span>}</div>
         {!recent && item.body && <p>{item.body}</p>}
         {item.created && <time dateTime={item.created}>{new Date(item.created).toLocaleString()}</time>}
         <div className="dashboard-row-actions">
-          {item.target && <button type="button" className="button secondary" disabled={busy} onClick={async () => {
-            const destination = await update('open', item);
-            if (destination) onOpen(destination);
-          }}>Open {item.target.kind === 'meeting' ? 'meetup' : item.target.kind}</button>}
+          {item.target && <button type="button" className="button secondary" disabled={busy} onClick={() => void open(item)}>
+            Open {item.target.kind === 'meeting' ? 'meetup' : item.target.kind}</button>}
           {!recent && !item.read && <button type="button" className="dashboard-close" disabled={busy} onClick={() => void update('read', item)}>
             Mark as read
           </button>}
