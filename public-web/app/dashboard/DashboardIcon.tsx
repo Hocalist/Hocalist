@@ -16,6 +16,8 @@ const paths = {
   product: 'M5 5h14v16H5z M8 5V3h8v2 M8 10h8 M8 14h8 M8 18h5',
   arrow: 'm9 5 7 7-7 7',
   search: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M15 15l6 6',
+  image: 'M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M9 8h.01',
+  sparkle: 'M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z M20 3v4 M18 5h4',
 };
 
 export default function DashboardIcon({ name }: { name: keyof typeof paths }) {

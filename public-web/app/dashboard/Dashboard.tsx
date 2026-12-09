@@ -310,6 +310,7 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
   const compactRequests = isHome && page.role === 'buyer' && page.section === 'requests' && !requestEditor;
   const hasPhotoCards = page.role === 'buyer' && page.section === 'offers';
   const leadSection = page.section === 'leads' || page.section === 'recommended';
+  const isChats = page.section === 'chats';
   const openChat = (chat: ChatTarget) => change({ role: page.role, section: 'chats', chat });
   const listingSaved = (message: string) => {
     setListingEditor(null);
@@ -317,11 +318,11 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
     setReload(value => value + 1);
   };
   const renderPanel = (meetingRequests?: ReadonlySet<string>) => (
-      <section className={'dashboard-card dashboard-activity' + (compactRequests ? ' dashboard-home-requests' : '')} aria-labelledby="dashboard-section-title">
+      <section className={isChats ? 'dashboard-chats-section' : 'dashboard-card dashboard-activity' + (compactRequests ? ' dashboard-home-requests' : '')} aria-labelledby="dashboard-section-title">
         <header className="dashboard-section-head">
           <div>
             <h2 id="dashboard-section-title">{section.label}</h2>
-            {!compactRequests && <p>{selection.request?.title ?? section.description}</p>}
+            {!compactRequests && !isChats && <p>{selection.request?.title ?? section.description}</p>}
             {page.section === 'recommended' && <span className="dashboard-status dashboard-recommended-badge">Pro &amp; Elite benefit</span>}
           </div>
           {selection.request && <button type="button" className="button secondary" disabled={busy}
@@ -335,8 +336,10 @@ export default function Dashboard({ openRewards = false }: { openRewards?: boole
         </header>
         {notice && <p className="dashboard-notice" role="status">{notice}</p>}
         {page.section === 'notifications' ? <NotificationList notices={notifications} onOpen={change} /> :
-        page.section === 'chats' ? <DealChat key={page.role} role={page.role} initial={selection.chat ?? null}
-          onMeetups={() => change({ role: 'buyer', section: 'meetups' })} /> :
+        isChats ? <DealChat key={`${page.role}:${selection.chat?.conversation ?? ''}:${selection.chat?.offer ?? ''}`}
+          role={page.role} initial={selection.chat ?? null}
+          onMeetups={() => change({ role: 'buyer', section: 'meetups' })}
+          onRewards={() => change({ role: 'buyer', section: 'rewards' })} /> :
         page.section === 'rewards' ? <BuyerRewards /> :
         page.section === 'store' && listingEditor ? <StoreEditor key={listingEditor.id ?? 'new'} id={listingEditor.id}
           onClose={() => setListingEditor(null)} onSaved={listingSaved} /> :
