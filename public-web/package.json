@@ -7,7 +7,7 @@
     "build": "next build",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test \".test-build/tests/*.test.js\""
+    "test": "tsc -p tsconfig.test.json && node --test \".test-build/tests/*.test.js\" tests/dashboard-design-guard.test.mjs"
   },
   "dependencies": {
     "next": "15.5.28",

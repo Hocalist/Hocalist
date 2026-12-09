@@ -3,6 +3,7 @@ import { dashboardAccess, record } from '../../../lib/marketplace-dashboard';
 import { guardFailure, guardMutation, readBoundedJson } from '../../../lib/website-guard';
 import { uuidHint } from '../../../lib/website-rules';
 import { callRpc } from '../../../lib/website-session';
+import { dashboardBuyerHasReplied } from '../../../lib/dashboard-buyer-reply';
 
 export async function POST(request: Request) {
   const guard = guardMutation(request, { policy: 'session', maxBytes: 1024 });
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
       if (offer.status !== 'selected' || !conversation || offer.conversation_id !== conversation) {
         return { ok: false as const, status: 409, message: 'Open Chat with seller to continue with this offer.' };
       }
-      if (offer.buyer_has_replied !== true) {
+      if (!await dashboardBuyerHasReplied(config, token, offer, access.userId)) {
         return { ok: false as const, status: 409, message: 'Reply to the seller in this deal before confirming a meetup.' };
       }
       if (!terms || offer.accepted_revision_id !== terms || offer.revision !== revision) {

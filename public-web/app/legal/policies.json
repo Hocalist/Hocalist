@@ -20,7 +20,8 @@
       {
         "title": "Marketplace activity",
         "body": [
-          "We process requests, offers, store listings, photos, messages, meetup details, PIN confirmations, reviews, and support or safety reports to operate the marketplace. We use account activity to show relevant requests, manage seller access and limits, administer fees and rewards, prevent abuse, and help resolve issues. Public store listings and profile details you make public can be seen by others. Requests and offers are visible to the users eligible to view them, and messages are visible to the people in the conversation."
+          "We process requests, offers, store listings, photos, messages, meetup details, PIN confirmations, reviews, and support or safety reports to operate the marketplace. We use account activity to show relevant requests, manage seller access and limits, administer fees and rewards, prevent abuse, and help resolve issues. Public store listings and profile details you make public can be seen by others. Requests and offers are visible to the users eligible to view them, and messages are visible to the people in the conversation.",
+          "When you save a seller on the desktop dashboard, Hocalist stores that choice in your account so you can find the seller again. Your saved list is private to your account and can show your latest confirmed purchase with that seller. You can remove a saved seller at any time."
         ]
       },
       {
@@ -105,7 +106,7 @@
         ]
       }
     ],
-    "version": "2026-12-01",
+    "version": "2026-12-09",
     "support": [
       "general",
       "legal"

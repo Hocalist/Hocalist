@@ -27,7 +27,7 @@ async function squareJpeg(file: File): Promise<Blob> {
   } finally { image.close(); }
 }
 
-export default function ProfilePhoto({ role }: { role: DashboardRole }) {
+export default function ProfilePhoto({ role, onSaved }: { role: DashboardRole; onSaved?: () => void }) {
   const [avatar, setAvatar] = useState<Avatar | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -94,6 +94,7 @@ export default function ProfilePhoto({ role }: { role: DashboardRole }) {
         setAvatar(await response.json());
         setSelection(null);
         setNotice('Profile photo updated.');
+        onSaved?.();
       } else {
         setNotice('Could not save the photo. Try again.');
       }

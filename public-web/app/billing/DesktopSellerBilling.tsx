@@ -300,7 +300,7 @@ export default function DesktopSellerBilling({ mode }: { mode: BillingMode }) {
           <p>Plans renew monthly unless canceled. A trial requires a card and renews at {fee[plan]} a month after 14 days.</p>
         </>}
       </section>
-      <section className="billing-card">
+      <section className="billing-card" id="desktop-credits">
         <h2>HocaCredits</h2>
         <p>{balance === null ? 'Balance unavailable' : `${(balance / 100).toFixed(2)} HC available`}</p>
         <form onSubmit={buyCredits}>

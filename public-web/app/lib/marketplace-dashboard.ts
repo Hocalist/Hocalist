@@ -1,5 +1,6 @@
 import { callRpc, HOCALIST_SCHEMA, type SiteConfig } from './website-session';
 import { uuidHint } from './website-rules';
+import { dashboardBuyerHasReplied } from './dashboard-buyer-reply';
 
 export type DashboardRole = 'buyer' | 'seller';
 export type DashboardSection = 'requests' | 'offers' | 'meetups' | 'leads' | 'store' | 'chats' | 'rewards' | 'notifications' | 'recommended';
@@ -22,11 +23,17 @@ export type DashboardEntry = {
   price: string | null;
   revision: number | null;
   photos: string[];
-  meeting: { time: string | null; place: string | null; needsSellerConfirmation?: boolean } | null;
+  meeting: { time: string | null; place: string | null; zone?: string | null; needsSellerConfirmation?: boolean } | null;
   conversation: string | null;
   termsRevision: string | null;
   moderation?: string;
   matchReasons?: string[];
+  partyName?: string | null;
+  partyMediaId?: string | null;
+  location?: string | null;
+  requestId?: string | null;
+  offerId?: string | null;
+  buyerReplied?: boolean;
 };
 
 const functions: Record<Exclude<DashboardSection, 'chats' | 'rewards' | 'notifications'>, string> = {
@@ -99,6 +106,7 @@ export function dashboardQuery(params: URLSearchParams): {
   cursor: string | null;
   request: string | null;
   focus?: string | null;
+  homeAvatars?: true;
 } | null {
   const role = params.get('role');
   const section = params.get('section');
@@ -112,7 +120,9 @@ export function dashboardQuery(params: URLSearchParams): {
       (rawRequest !== null && (!request || role !== 'buyer' || section !== 'offers')) ||
       (rawFocus !== null && (!focus || !role || rawRequest !== null || cursor !== null || !['offers', 'meetups', 'leads'].includes(section ?? ''))) ||
       (cursor !== null && (cursor.length > 512 || !cursor.trim()))) return null;
-  return { role, section: section as DashboardSection | null, cursor, request, ...(focus ? { focus } : {}) };
+  const homeAvatars = role === 'buyer' && section === 'offers' && params.get('home') === '1';
+  return { role, section: section as DashboardSection | null, cursor, request,
+    ...(focus ? { focus } : {}), ...(homeAvatars ? { homeAvatars: true as const } : {}) };
 }
 
 function dashboardEntry(
@@ -139,6 +149,7 @@ function dashboardEntry(
   const budgetLabel = minimum && maximum && minimum !== maximum ? `${minimum} – ${maximum}` : maximum ?? minimum;
   const meetingOffer = record(row.offer_summary);
   const schedule = record(row.accepted_schedule) ?? record(row.pending_schedule);
+  const location = record(row.location);
   const title = details(row.title) ?? details(row.request_title) ??
     (section === 'offers' && role === 'buyer' ? details(row.seller_display_name) : null) ??
     details(meetingOffer?.title) ??
@@ -146,6 +157,11 @@ function dashboardEntry(
 
   return {
     id, title,
+    ...(section === 'requests' ? { location: details(row.city) ?? details(location?.city) } : {}),
+    ...(section === 'offers' || section === 'meetups' ? { requestId: uuidHint(row.request_id) } : {}),
+    ...(section === 'meetups' ? { offerId: uuidHint(row.offer_id) } : {}),
+    ...(isLead ? { partyName: details(row.buyer_display_name) } : section === 'offers' ?
+      { partyName: details(role === 'buyer' ? row.seller_display_name : row.buyer_display_name) } : {}),
     detail: isLead ? details(row.area_label) :
       section === 'store' ? details(row.category_label) :
       section === 'requests' ? details(row.kind) : null,
@@ -169,6 +185,10 @@ function dashboardEntry(
       time: details(revision.schedule_utc_instant),
       place: details(revision.place_label) ?? details(revision.place_address),
       ...(role === 'buyer' && revision.proposed_by_user_id === userId ? { needsSellerConfirmation: true } : {}),
+    } : section === 'meetups' && schedule ? {
+      time: details(schedule.schedule_instant),
+      place: details(schedule.place_label) ?? details(schedule.place_address),
+      zone: details(schedule.schedule_timezone),
     } : null,
   };
 }
@@ -219,11 +239,39 @@ export async function dashboardPage(
   if (!Array.isArray(data?.items)) {
     return { ok: false as const, status: !result.ok && result.status === 401 ? 401 : 503 };
   }
-  const entries = data.items.flatMap(value => {
+  const entries = (await Promise.all(data.items.map(async value => {
     const row = record(value);
-    const entry = row ? dashboardEntry(row, section, role, access.userId) : null;
-    return entry ? [entry] : [];
-  });
+    if (!row) return null;
+    const entry = dashboardEntry(row, section, role, access.userId);
+    if (!entry) return null;
+    if (section === 'offers' && role === 'buyer' && entry.conversation && entry.status === 'selected') {
+      entry.buyerReplied = await dashboardBuyerHasReplied(config, token, row, access.userId);
+    }
+    return entry;
+  }))).filter(entry => entry !== null);
+  if (query.homeAvatars) {
+    const offers = entries.filter(entry => entry.conversation && entry.buyerReplied === true &&
+      ['submitted', 'selected'].includes(entry.status ?? '')).slice(0, 3);
+    const sourceRows = new Map(data.items.flatMap(value => {
+      const row = record(value);
+      return row?.buyer_user_id === access.userId && typeof row.id === 'string' ? [[row.id, row] as const] : [];
+    }));
+    const profiles = new Map<string, Promise<string | null>>();
+    await Promise.all(offers.map(async entry => {
+      const membership = uuidHint(sourceRows.get(entry.id)?.seller_profile_id);
+      if (!membership) return;
+      let avatar = profiles.get(membership);
+      if (!avatar) {
+        avatar = callRpc(config, token, 'member_avatar', { p_membership: membership })
+          .then(result => {
+            const row = result.ok ? record(result.data) : null;
+            return row?.membership_id === membership ? uuidHint(row.image_media_id) : null;
+          }).catch(() => null);
+        profiles.set(membership, avatar);
+      }
+      entry.partyMediaId = await avatar;
+    }));
+  }
   return { ok: true as const, role, roles: access.roles, section, entries, nextCursor: details(data.next_cursor),
     ...(section === 'recommended' ? {
       recommendationState: data.unavailable_reason === 'no_matching_basis' ? 'no_basis' as const : 'available' as const,
