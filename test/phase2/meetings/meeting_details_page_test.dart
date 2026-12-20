@@ -42,6 +42,7 @@ MeetingView _meeting({
   bool purchaseSelected = true,
   MeetingScheduleView? acceptedSchedule,
   DateTime? meetingExpiresAt,
+  String? cancellationOutcome,
 }) => MeetingView(
   meetingId: meetingId,
   conversationId: conversationId,
@@ -53,6 +54,7 @@ MeetingView _meeting({
   revision: 1,
   purchaseSelected: purchaseSelected,
   meetingExpiresAt: meetingExpiresAt,
+  cancellationOutcome: cancellationOutcome,
   offerSummary: withSummary
       ? const MeetingOfferSummary(
           title: 'Loop Resale iPad Air',
@@ -226,16 +228,27 @@ void main() {
     expect(find.text('Proposed change declined. Your original meeting is still confirmed.'), findsOneWidget);
     expect(find.textContaining('18:30'), findsWidgets);
   });
-  testWidgets('declined reschedule explains original meeting is retained', (tester) async {
-    await _pump(tester, ApprovedMeetingDetailsPage(
-      meeting: _meeting(status: 'accepted', withPending: false, declined: true),
-      viewerUserId: 'user-a',
-      onBack: () {},
-      onConfirm: () {},
-    ));
-    expect(find.text('Proposed change declined. Your original meeting is still confirmed.'), findsOneWidget);
-    expect(find.text('Meeting confirmed'), findsNothing);
-  });
+  for (final buyerLayout in [false, true]) {
+    testWidgets('declined reschedule uses a short badge and keeps the original meetup, buyer layout $buyerLayout', (tester) async {
+      await _pump(tester, ApprovedMeetingDetailsPage(
+        meeting: _meeting(status: 'accepted', withPending: false, declined: true),
+        viewerUserId: buyerLayout ? 'user-a' : 'user-b',
+        buyerMeetupLayout: buyerLayout,
+        onBack: () {},
+        onConfirm: () {},
+      ));
+      final badge = find.text('Change declined');
+      expect(badge, findsOneWidget);
+      if (!buyerLayout) {
+        final price = find.text(r'$390');
+        expect(tester.getCenter(badge).dy, closeTo(tester.getCenter(price).dy, 1));
+        expect(tester.getTopLeft(badge).dx, greaterThan(tester.getTopRight(price).dx));
+      }
+      expect(find.text('123 Synthetic Ave'), findsWidgets);
+      expect(find.textContaining('6:30 PM'), findsWidgets);
+      expect(find.text('Proposed change declined. Your original meeting is still confirmed.'), findsNothing);
+    });
+  }
   setUpAll(loadHocalistTestFonts);
   for (final viewer in ['user-a', 'user-b']) {
     testWidgets('closed meeting stays closed after buyer decline for $viewer', (tester) async {
@@ -518,9 +531,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('No upcoming appointments'), findsOneWidget);
       expect(find.text('Loop Resale iPad Air'), findsNothing);
-      await tester.tap(find.byKey(const Key('sellerMeetFilterPast')));
+      await tester.tap(find.byKey(const Key('sellerMeetFilterClosed')));
       await tester.pumpAndSettle();
-      expect(find.text('Meeting was confirmed'), findsOneWidget);
+      expect(find.text('PIN expired'), findsOneWidget);
       expect(find.text('No purchase recorded.'), findsOneWidget);
       expect(find.text('No upcoming appointments'), findsNothing);
       expect(find.text('Loop Resale iPad Air'), findsOneWidget);
@@ -538,6 +551,28 @@ void main() {
       expect(find.text('Loop Resale iPad Air'), findsNothing);
     },
   );
+
+  for (final (outcome, badge) in [
+    ('buyer', 'Canceled by buyer'),
+    ('seller', 'Canceled by seller'),
+    ('no_show', 'No-show reported'),
+    ('declined', 'Meetup declined'),
+    (null, 'Canceled'),
+  ]) {
+    testWidgets('Closed shows the recorded outcome for $badge', (tester) async {
+      final meeting = _meeting(status: 'cancelled', withPending: false,
+        cancellationOutcome: outcome);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: ApprovedSellerMeetsPage(onOpenChat: () {}, meetings: [meeting]),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text(badge), findsNothing);
+      await tester.tap(find.byKey(const Key('sellerMeetFilterClosed')));
+      await tester.pumpAndSettle();
+      expect(find.text(badge), findsOneWidget);
+      expect(find.text('PIN expired'), findsNothing);
+    });
+  }
 
   testWidgets('confirmed purchases are not repeated as unresolved meetings', (
     tester,
@@ -558,7 +593,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('Past appointments, 0')), findsOneWidget);
+    final closedTab = find.byKey(const Key('sellerMeetFilterClosed'));
+    expect(find.bySemanticsLabel(RegExp(r'^Closed appointments\b')), findsOneWidget);
+    expect(find.descendant(of: closedTab, matching: find.byType(CircleAvatar)), findsNothing);
     expect(find.text('Loop Resale iPad Air'), findsNothing);
     await tester.tap(find.byKey(const Key('sellerMeetFilterCompleted')));
     await tester.pumpAndSettle();
@@ -594,7 +631,7 @@ void main() {
     expect(find.byKey(const Key('sellerMeetFilterUpcoming')), findsOneWidget);
     expect(find.byKey(const Key('sellerMeetFilterToday')), findsOneWidget);
     expect(find.byKey(const Key('sellerMeetFilterCompleted')), findsOneWidget);
-    expect(find.byKey(const Key('sellerMeetFilterCanceled')), findsOneWidget);
+    expect(find.byKey(const Key('sellerMeetFilterClosed')), findsOneWidget);
     expect(find.text('View meeting'), findsNothing);
 
     await tester.tap(find.byKey(const Key('sellerMeetFilterCompleted')));

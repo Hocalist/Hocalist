@@ -38,8 +38,10 @@ TextStyle dealText(BuildContext context, double size, {bool bold = false, Color?
 Widget dealArtwork(String name, {double size = 20}) => BuyerAssetIcon(
   asset: 'assets/approved_offers_chat/$name.png', slotSize: size);
 
-bool isHomeDealInProgress(Offer offer, MeetingView? meeting) =>
-    offer.buyerHasReplied && !offer.requestClosed && meeting?.isCancelled != true &&
+bool isHomeDealInProgress(Offer offer, MeetingView? meeting, {DateTime? now}) =>
+    offer.buyerHasReplied && !offer.requestClosed &&
+    meeting?.isCancelled != true &&
+    meeting?.isPastAcceptedAt(now ?? DateTime.now()) != true &&
     (offer.status == OfferStatus.submitted || offer.status == OfferStatus.selected);
 
 String homeDealStatus(MeetingView? meeting) {

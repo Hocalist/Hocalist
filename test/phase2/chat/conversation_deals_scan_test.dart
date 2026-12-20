@@ -72,6 +72,8 @@ MeetingView _meeting(
   String id,
   String conversationId, {
   String status = 'accepted',
+  int revision = 1,
+  MeetingScheduleView? pendingSchedule,
 }) => MeetingView(
   meetingId: id,
   conversationId: conversationId,
@@ -80,7 +82,8 @@ MeetingView _meeting(
   buyerUserId: 'buyer-1',
   sellerUserId: 'seller-1',
   status: status,
-  revision: 1,
+  revision: revision,
+  pendingSchedule: pendingSchedule,
   acceptedSchedule: MeetingScheduleView(
     sequence: 1,
     date: LocalDate(year: 2026, month: 11, day: 5),
@@ -104,6 +107,23 @@ MeetingView _meeting(
 );
 
 void main() {
+  test('a stale chat read cannot bring back an accepted meetup proposal', () {
+    final schedule = _meeting('schedule', 'pair').acceptedSchedule!;
+    final pending = _meeting('changed', 'pair', status: 'reschedule_proposed',
+      revision: 4, pendingSchedule: schedule);
+    final accepted = _meeting('changed', 'pair', revision: 5);
+    final unrelated = _meeting('other', 'other-pair', revision: 8);
+    final refreshed = newestConversationMeetings([pending], [accepted, unrelated]);
+    expect(refreshed.single, same(accepted));
+    expect(refreshed.single.pendingSchedule, isNull);
+    expect(refreshed.single.hasAcceptedSchedule, isTrue);
+
+    final newProposal = _meeting('changed', 'pair', status: 'reschedule_proposed',
+      revision: 6, pendingSchedule: schedule);
+    expect(newestConversationMeetings([newProposal], [accepted]).single, same(newProposal));
+    expect(newestConversationMeetings([], [accepted]), isEmpty);
+  });
+
   test('closed requests stay in previous deals with their meeting identity', () {
     final row = _meeting('closed', 'pair');
     final groups = ConversationDealGroups([row], null, closedRequests: {row.requestId});
@@ -118,6 +138,7 @@ void main() {
         _meeting('cancelled', 'conversation', status: 'cancelled'),
       ],
       {'completed'},
+      now: DateTime.utc(2026, 11, 5, 23, 45),
     );
     expect(groups.active.map((meeting) => meeting.meetingId), ['open']);
     expect(groups.previous!.map((meeting) => meeting.meetingId), [
@@ -130,7 +151,7 @@ void main() {
     () {
       final groups = ConversationDealGroups([
         _meeting('accepted', 'conversation'),
-      ], null);
+      ], null, now: DateTime.utc(2026, 11, 5, 23, 45));
       expect(groups.previous, isNull);
       expect(groups.active.single.meetingId, 'accepted');
     },
@@ -138,10 +159,19 @@ void main() {
   test('known empty completion read preserves accepted meetings', () {
     final groups = ConversationDealGroups([
       _meeting('accepted', 'conversation'),
-    ], {});
+    ], {}, now: DateTime.utc(2026, 11, 5, 23, 45));
     expect(groups.previous, isEmpty);
     expect(groups.active.single.meetingId, 'accepted');
   });
+  test('an expired unconfirmed meetup is shown in meeting history, outside chat deals', () {
+    final row = _meeting('expired', 'conversation');
+    final now = DateTime.utc(2026, 11, 6, 5);
+    final groups = ConversationDealGroups([row], {}, now: now);
+    expect(row.isPastAcceptedAt(now), isTrue);
+    expect(groups.active, isEmpty);
+    expect(groups.previous, isEmpty);
+  });
+
   test('the documented scan limits match the repository page read', () {
     expect(conversationDealsMeetingPageSize, 50);
     expect(conversationDealsMaxPages, 20);

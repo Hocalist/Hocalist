@@ -871,7 +871,7 @@ void main() {
     expect(find.text('Upcoming'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Completed'), findsOneWidget);
-    expect(find.text('Canceled'), findsOneWidget);
+    expect(find.text('Closed'), findsOneWidget);
     expect(find.text('Deal details'), findsNothing);
     expect(find.text('Meeting location'), findsNothing);
     expect(find.text('Alicia C.'), findsOneWidget);
@@ -889,10 +889,10 @@ void main() {
     expect(find.text('James M.'), findsOneWidget);
     expect(find.text('Alicia C.'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('sellerMeetFilterCanceled')));
+    await tester.tap(find.byKey(const Key('sellerMeetFilterClosed')));
     await tester.pumpAndSettle();
-    expect(find.text('No canceled appointments'), findsOneWidget);
-    expect(find.byKey(const Key('sellerMeetEmptycanceled')), findsOneWidget);
+    expect(find.text('No closed appointments'), findsOneWidget);
+    expect(find.byKey(const Key('sellerMeetEmptyclosed')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('sellerMeetFilterUpcoming')));
     await tester.pumpAndSettle();
@@ -928,7 +928,7 @@ void main() {
         'Upcoming',
         'Today',
         'Completed',
-        'Canceled',
+        'Closed',
       ]) {
         expect(find.text(label), findsOneWidget);
       }

@@ -118,9 +118,8 @@ class _ApprovedSellerMeetsPageState extends State<ApprovedSellerMeetsPage> {
                       label: switch (option) {
                         _MeetFilter.upcoming => 'Upcoming',
                         _MeetFilter.today => 'Today',
-                        _MeetFilter.past => 'Past meetings',
                         _MeetFilter.completed => 'Completed',
-                        _MeetFilter.canceled => 'Canceled',
+                        _MeetFilter.closed => 'Closed',
                       },
                       selected: draft == option,
                       onSelected: (_) => setSheetState(() => draft = option),
@@ -149,10 +148,9 @@ class _ApprovedSellerMeetsPageState extends State<ApprovedSellerMeetsPage> {
     final completed = _isCompleted(appointment);
     return switch (_selectedFilter) {
       _MeetFilter.upcoming => !completed && !appointment.canceled,
-      _MeetFilter.past => false,
       _MeetFilter.today => appointment.isToday && !appointment.canceled,
       _MeetFilter.completed => completed,
-      _MeetFilter.canceled => appointment.canceled,
+      _MeetFilter.closed => appointment.canceled && !completed,
     };
   }
 
@@ -270,18 +268,6 @@ class _ApprovedSellerMeetsPageState extends State<ApprovedSellerMeetsPage> {
   Widget build(BuildContext context) {
     if (widget.meetings != null) return _buildRealMeetings(context);
     final visibleAppointments = _appointments.where(_matchesFilter).toList();
-    final upcomingCount = _appointments
-        .where(
-          (appointment) => !_isCompleted(appointment) && !appointment.canceled,
-        )
-        .length;
-    final todayCount = _appointments
-        .where((appointment) => appointment.isToday && !appointment.canceled)
-        .length;
-    final completedCount = _appointments.where(_isCompleted).length;
-    final canceledCount = _appointments
-        .where((appointment) => appointment.canceled)
-        .length;
     return SellerResponsivePage(
       builder: (context, metrics) {
         return CustomScrollView(
@@ -300,10 +286,6 @@ class _ApprovedSellerMeetsPageState extends State<ApprovedSellerMeetsPage> {
                   SizedBox(height: metrics.spacing(12)),
                   _MeetStatusTabs(
                     selected: _selectedFilter,
-                    upcomingCount: upcomingCount,
-                    todayCount: todayCount,
-                    completedCount: completedCount,
-                    canceledCount: canceledCount,
                     onSelected: _selectFilter,
                   ),
                   SizedBox(height: metrics.spacing(14)),
@@ -343,17 +325,14 @@ class _ApprovedSellerMeetsPageState extends State<ApprovedSellerMeetsPage> {
         meeting.status == 'proposed' ||
         meeting.status == 'accepted' ||
         meeting.status == 'reschedule_proposed';
-    bool canceled(MeetingView meeting) =>
-        meeting.status == 'cancelled' || meeting.status == 'rejected' ||
-        (meeting.latestProposalDeclined && !meeting.hasAcceptedSchedule);
     DateTime? start(MeetingView meeting) =>
         (meeting.acceptedSchedule ?? meeting.pendingSchedule)?.instant;
     bool upcoming(MeetingView meeting) =>
-        active(meeting) &&
+        active(meeting) && !meeting.isClosedWithoutPurchaseAt(now) &&
         !completedIds.contains(meeting.meetingId) &&
         meeting.isUpcomingAt(now);
     bool today(MeetingView meeting) {
-      if (!active(meeting) || completedIds.contains(meeting.meetingId)) {
+      if (!upcoming(meeting)) {
         return false;
       }
       final instant = start(meeting);
@@ -364,25 +343,19 @@ class _ApprovedSellerMeetsPageState extends State<ApprovedSellerMeetsPage> {
           local.day == now.day;
     }
 
-    final upcomingCount = rows.where(upcoming).length;
-    final todayCount = rows.where(today).length;
     // Completed comes only from confirmed purchase outcomes; an unconnected
     // outcome projection keeps the tab honestly at zero.
     bool completed(MeetingView meeting) =>
         completedIds.contains(meeting.meetingId);
-    bool past(MeetingView meeting) =>
-        active(meeting) && !canceled(meeting) && !completed(meeting) && !upcoming(meeting);
-    final pastCount = rows.where(past).length;
-    final completedCount = rows.where(completed).length;
-    final canceledCount = rows.where(canceled).length;
+    bool closed(MeetingView meeting) =>
+        !completed(meeting) && meeting.isClosedWithoutPurchaseAt(now);
     final visible = rows
         .where(
           (meeting) => switch (_selectedFilter) {
             _MeetFilter.upcoming => upcoming(meeting),
-            _MeetFilter.past => past(meeting),
             _MeetFilter.today => today(meeting),
             _MeetFilter.completed => completed(meeting),
-            _MeetFilter.canceled => canceled(meeting),
+            _MeetFilter.closed => closed(meeting),
           },
         )
         .toList(growable: false);
@@ -399,11 +372,6 @@ class _ApprovedSellerMeetsPageState extends State<ApprovedSellerMeetsPage> {
             SizedBox(height: metrics.spacing(12)),
             _MeetStatusTabs(
               selected: _selectedFilter,
-              upcomingCount: upcomingCount,
-              todayCount: todayCount,
-              pastCount: pastCount,
-              completedCount: completedCount,
-              canceledCount: canceledCount,
               onSelected: _selectFilter,
             ),
             SizedBox(height: metrics.spacing(14)),
@@ -445,8 +413,8 @@ class _ApprovedSellerMeetsPageState extends State<ApprovedSellerMeetsPage> {
                 _RealMeetingCard(
                   meeting: meeting,
                   completed: completed(meeting),
-                  past: _selectedFilter == _MeetFilter.past,
-                  onAction: _selectedFilter == _MeetFilter.past ? null : widget.onMeetingAction,
+                  closed: closed(meeting),
+                  onAction: closed(meeting) ? null : widget.onMeetingAction,
                   onOpen: widget.onOpenMeeting == null
                       ? null
                       : () => widget.onOpenMeeting!(meeting),
@@ -512,20 +480,10 @@ class _MeetsHeader extends StatelessWidget {
 class _MeetStatusTabs extends StatelessWidget {
   const _MeetStatusTabs({
     required this.selected,
-    required this.upcomingCount,
-    this.pastCount = 0,
-    required this.todayCount,
-    required this.completedCount,
-    required this.canceledCount,
     required this.onSelected,
   });
 
   final _MeetFilter selected;
-  final int upcomingCount;
-  final int pastCount;
-  final int todayCount;
-  final int completedCount;
-  final int canceledCount;
   final ValueChanged<_MeetFilter> onSelected;
 
   @override
@@ -547,7 +505,6 @@ class _MeetStatusTabs extends StatelessWidget {
               _StatusTab(
                 key: const Key('sellerMeetFilterUpcoming'),
                 label: 'Upcoming',
-                count: '$upcomingCount',
                 selected: selected == _MeetFilter.upcoming,
                 compact: compact,
                 onTap: () => onSelected(_MeetFilter.upcoming),
@@ -555,34 +512,23 @@ class _MeetStatusTabs extends StatelessWidget {
               _StatusTab(
                 key: const Key('sellerMeetFilterToday'),
                 label: 'Today',
-                count: '$todayCount',
                 selected: selected == _MeetFilter.today,
                 compact: compact,
                 onTap: () => onSelected(_MeetFilter.today),
               ),
               _StatusTab(
-                key: const Key('sellerMeetFilterPast'),
-                label: 'Past',
-                count: '$pastCount',
-                selected: selected == _MeetFilter.past,
-                compact: compact,
-                onTap: () => onSelected(_MeetFilter.past),
-              ),
-              _StatusTab(
                 key: const Key('sellerMeetFilterCompleted'),
                 label: 'Completed',
-                count: '$completedCount',
                 selected: selected == _MeetFilter.completed,
                 compact: compact,
                 onTap: () => onSelected(_MeetFilter.completed),
               ),
               _StatusTab(
-                key: const Key('sellerMeetFilterCanceled'),
-                label: 'Canceled',
-                count: '$canceledCount',
-                selected: selected == _MeetFilter.canceled,
+                key: const Key('sellerMeetFilterClosed'),
+                label: 'Closed',
+                selected: selected == _MeetFilter.closed,
                 compact: compact,
-                onTap: () => onSelected(_MeetFilter.canceled),
+                onTap: () => onSelected(_MeetFilter.closed),
               ),
             ],
           ),
@@ -595,14 +541,12 @@ class _MeetStatusTabs extends StatelessWidget {
 class _StatusTab extends StatelessWidget {
   const _StatusTab({
     required this.label,
-    required this.count,
     required this.selected,
     required this.compact,
     required this.onTap,
     super.key,
   });
   final String label;
-  final String count;
   final bool selected;
   final bool compact;
   final VoidCallback onTap;
@@ -612,9 +556,8 @@ class _StatusTab extends StatelessWidget {
     final metrics = ApprovedReplicaScope.of(context);
     final accessibilityFlex = switch (label) {
       'Upcoming' => 12,
-      'Today' || 'Past' => 8,
+      'Today' => 8,
       'Completed' => 11,
-      'Canceled' => 10,
       _ => 10,
     };
     return Expanded(
@@ -622,7 +565,7 @@ class _StatusTab extends StatelessWidget {
       child: Semantics(
         button: true,
         selected: selected,
-        label: '$label appointments, $count',
+        label: '$label appointments',
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(metrics.geometry(9)),
@@ -645,20 +588,13 @@ class _StatusTab extends StatelessWidget {
                   : null,
               borderRadius: BorderRadius.circular(metrics.geometry(9)),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: _StatusTabLabel(
-                    label: label,
-                    selected: selected,
-                    showIcon: selected && !compact,
-                    compact: compact,
-                  ),
-                ),
-                SizedBox(width: metrics.geometry(compact ? 5 : 6)),
-                _StatusCount(count: count, selected: selected, compact: compact),
-              ],
+            child: Center(
+              child: _StatusTabLabel(
+                label: label,
+                selected: selected,
+                showIcon: selected && !compact,
+                compact: compact,
+              ),
             ),
           ),
         ),
@@ -715,41 +651,6 @@ class _StatusTabLabel extends StatelessWidget {
   }
 }
 
-class _StatusCount extends StatelessWidget {
-  const _StatusCount({
-    required this.count,
-    required this.selected,
-    required this.compact,
-  });
-
-  final String count;
-  final bool selected;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final metrics = ApprovedReplicaScope.of(context);
-    return CircleAvatar(
-      radius: metrics.geometry(compact ? 7 : 9),
-      backgroundColor: HocalistPalette.surface(
-        context,
-        selected ? Colors.white : SellerUiColors.lavender,
-      ),
-      child: Text(
-        count,
-        textAlign: TextAlign.center,
-        style: sellerText(
-          metrics,
-          compact ? 8.5 : 8,
-          height: 1,
-          weight: FontWeight.w800,
-          color: SellerUiColors.primaryBright,
-        ),
-      ),
-    );
-  }
-}
-
 class _EmptyAppointments extends StatelessWidget {
   const _EmptyAppointments({required this.filter, this.realMode = false});
 
@@ -776,13 +677,9 @@ class _EmptyAppointments extends StatelessWidget {
             ? 'A meeting is completed after a verified purchase PIN outcome.'
             : 'PIN-verified meetings will appear here.',
       ),
-      _MeetFilter.past => (
-        'No past meetings awaiting an outcome',
-        'Past meetings without a recorded purchase appear here.',
-      ),
-      _MeetFilter.canceled => (
-        'No canceled appointments',
-        'Canceled meetings will remain available here for reference.',
+      _MeetFilter.closed => (
+        'No closed appointments',
+        'Expired, declined, and canceled meetings appear here.',
       ),
     };
     return Container(
@@ -1277,10 +1174,10 @@ class _RealMeetingCard extends StatelessWidget {
     required this.onMessage,
     this.onDirections,
     this.completed = false,
-    this.past = false,
+    this.closed = false,
   });
 
-  final bool past;
+  final bool closed;
   final MeetingView meeting;
   final void Function(MeetingView, String)? onAction;
   final VoidCallback? onOpen;
@@ -1294,10 +1191,12 @@ class _RealMeetingCard extends StatelessWidget {
     final schedule = meeting.acceptedSchedule ?? meeting.pendingSchedule;
     final statusLabel = completed
         ? 'PIN verified'
+        : closed
+        ? meeting.closedOutcomeLabel
         : meeting.latestProposalDeclined
         ? (meeting.hasAcceptedSchedule ? 'Change declined' : 'Declined')
         : switch (meeting.status) {
-            'accepted' => past ? 'Meeting was confirmed' : 'Confirmed',
+            'accepted' => 'Confirmed',
             'proposed' => 'Proposed',
             'reschedule_proposed' => 'Reschedule requested',
             'cancelled' => 'Cancelled',
@@ -1306,8 +1205,10 @@ class _RealMeetingCard extends StatelessWidget {
           };
     final statusColor = completed
         ? SellerUiColors.green
+        : closed
+        ? SellerUiColors.muted
         : switch (meeting.status) {
-            'accepted' => past ? SellerUiColors.muted : SellerUiColors.green,
+            'accepted' => SellerUiColors.green,
             'cancelled' || 'rejected' => SellerUiColors.red,
             'reschedule_proposed' => SellerUiColors.amber,
             _ => SellerUiColors.primaryBright,
@@ -1410,7 +1311,7 @@ class _RealMeetingCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (past) ...[
+                if (closed) ...[
                   SizedBox(height: metrics.spacing(8)),
                   Text('No purchase recorded.', style: sellerText(metrics, 12)),
                 ],
@@ -2185,7 +2086,7 @@ class _SellerSheetHandle extends StatelessWidget {
   }
 }
 
-enum _MeetFilter { upcoming, today, completed, canceled, past }
+enum _MeetFilter { upcoming, today, completed, closed }
 
 class _Appointment {
   const _Appointment({

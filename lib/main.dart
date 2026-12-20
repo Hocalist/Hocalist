@@ -472,6 +472,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     with WidgetsBindingObserver {
   Timer? _chatRefreshTimer;
   Timer? _buyerOffersRefreshTimer;
+  Timer? _meetingExpiryTimer;
   ChatLiveUpdates? _chatLiveUpdates;
   String? _chatLiveConversation;
   StreamSubscription<String>? _chatInboxSignals;
@@ -671,7 +672,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _configureChatRefresh();
     _configureAccountHealthRefresh();
+    _meetingExpiryTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
+      setState(_scheduleMeetingExpiry);
       unawaited(_showSellerMeetingReminder());
       unawaited(_refreshVisibleConversation());
       unawaited(_refreshAccountHealth(silent: true));
@@ -729,6 +732,18 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   bool _accountHealthLoading = false;
   String? _accountHealthError;
   Set<String>? _confirmedMeetingIds;
+
+  Set<String>? get _sellerCompletedMeetingIds {
+    final completedOffers = {
+      for (final offer in _marketplace.sellerOffers)
+        if (offer.status == OfferStatus.completed) offer.id,
+    };
+    final matched = _marketplace.meetings
+        .where((meeting) => completedOffers.contains(meeting.offerId))
+        .map((meeting) => meeting.meetingId).toSet();
+    if (_confirmedMeetingIds == null && matched.isEmpty) return null;
+    return {...?_confirmedMeetingIds, ...matched};
+  }
   HocatrendsProjection? _hocatrends;
   bool _hocatrendsLoading = false;
   bool _hocatrendsRefreshing = false;
@@ -882,6 +897,21 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     return [for (final id in {..._recentLeadIds, ..._marketplace.sellerOffers.map((offer) => offer.requestId)})
       if (available[id] case final lead?) lead];
   }
+  List<SellerLeadView> get _homeSellerLeads {
+    final now = DateTime.now();
+    final selectedOffers = {
+      for (final offer in _marketplace.sellerOffers)
+        if (offer.status == OfferStatus.selected) offer.id,
+    };
+    final expiredRequests = {
+      for (final meeting in _marketplace.meetings)
+        if (selectedOffers.contains(meeting.offerId) &&
+            meeting.isPastAcceptedAt(now)) meeting.requestId,
+    };
+    return _recentSellerLeads
+        .where((lead) => !expiredRequests.contains(lead.requestId)).toList(growable: false);
+  }
+
   List<ApprovedDealView>? _previousConversationDeals;
   int _conversationDealsGeneration = 0;
   bool _conversationDealsLoading = false;
@@ -1662,7 +1692,28 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   bool _blockWritePending = false;
   bool _conversationHadReadError = false;
 
+  void _scheduleMeetingExpiry() {
+    _meetingExpiryTimer?.cancel();
+    final now = DateTime.now();
+    DateTime? next;
+    for (final meeting in _marketplace.meetings) {
+      final expires = meeting.meetingExpiresAt;
+      if (!meeting.hasAcceptedSchedule || !meeting.isUpcomingAt(now) ||
+          expires == null || !expires.isAfter(now)) continue;
+      if (next == null || expires.isBefore(next)) next = expires;
+    }
+    if (next == null) return;
+    _meetingExpiryTimer = Timer(next.difference(now), () {
+      if (!mounted) return;
+      setState(_scheduleMeetingExpiry);
+      if (page == AppPage.buyerChat || page == AppPage.sellerConversation) {
+        unawaited(_refreshVisibleConversation());
+      }
+    });
+  }
+
   void _onMarketplaceChanged() {
+    _scheduleMeetingExpiry();
     _recordHomeSnapshot();
     _syncChatLiveConversation();
     final active = _marketplace.activeConversationId;
@@ -1824,9 +1875,13 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return;
       }
       final closedRequests = {for (final offer in selectedOffers) if (offer.requestClosed) offer.requestId};
-      final groups = ConversationDealGroups(result.matches, completed, closedRequests: closedRequests);
+      final meetings = newestConversationMeetings(result.matches, [
+        ..._conversationMeetingRecords,
+        ..._marketplace.meetings,
+      ]);
+      final groups = ConversationDealGroups(meetings, completed, closedRequests: closedRequests);
       setState(() {
-        _conversationMeetingRecords = result.matches;
+        _conversationMeetingRecords = meetings;
         _conversationOfferRecords = selectedOffers;
         _conversationDealsError = _marketplace.meetingsError ?? completionError;
         _conversationDealsTruncated = result.truncated;
@@ -1837,7 +1892,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           ...?_conversationDeals,
           for (final offer in selectedOffers)
             if (!offer.requestClosed && offer.status == OfferStatus.selected &&
-                !result.matches.any((meeting) => meeting.offerId == offer.id))
+                !meetings.any((meeting) => meeting.offerId == offer.id))
               ApprovedDealView.fromSelectedOffer(
                 offer,
                 buyer: role == UserRole.buyer,
@@ -1856,7 +1911,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           ...?_previousConversationDeals,
           for (final offer in selectedOffers)
             if ((offer.requestClosed || offer.status != OfferStatus.selected) &&
-                !result.matches.any((meeting) => meeting.offerId == offer.id))
+                !meetings.any((meeting) => meeting.offerId == offer.id))
               ApprovedDealView.fromSelectedOffer(offer, buyer: role == UserRole.buyer),
         ];
         // Make the initial displayed deal explicit. Otherwise a restored chat
@@ -2069,11 +2124,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   }
 
   void _adoptConversationMeeting(MeetingView meeting) {
-    if (!mounted ||
-        meeting.conversationId != _marketplace.activeConversationId ||
-        _conversationDealsFor != meeting.conversationId) {
+    if (!mounted || _conversationDealsFor != meeting.conversationId ||
+        !meeting.matchesParticipantRole(widget.accountSession?.userId, seller: role == UserRole.seller)) {
       return;
     }
+    final cached = _conversationMeetingRecords.where((row) => row.meetingId == meeting.meetingId).firstOrNull;
+    if (cached != null && cached.revision > meeting.revision) return;
     setState(() {
       ++_conversationDealsGeneration;
       _conversationDealsLoading = false;
@@ -2377,6 +2433,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
 
   @override
   void dispose() {
+    _meetingExpiryTimer?.cancel();
     _meetupSafetyBackend?.dispose();
     _trustedMeetupBackend?.dispose();
     _accountHealthTimer?.cancel();
@@ -4403,8 +4460,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             : result.error;
       }
     });
+    if (result.meeting case final saved?) _adoptConversationMeeting(saved);
     if (chatMeeting != null && repository.activeConversationId == meeting.conversationId) {
-      if (result.meeting case final saved?) _adoptConversationMeeting(saved);
       unawaited(_loadConversationDeals(force: true, background: true));
     }
     return result;
@@ -4632,9 +4689,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     final user = widget.accountSession?.userId;
     if (user == null || !_marketplace.isMeetingsBacked) return null;
     final now = DateTime.now();
+    final completed = _sellerCompletedMeetingIds;
     final meetings = _marketplace.meetings.where((meeting) =>
       meeting.matchesParticipantRole(user, seller: true) &&
-      _confirmedMeetingIds?.contains(meeting.meetingId) != true &&
+      completed?.contains(meeting.meetingId) != true &&
       meeting.isUpcomingAt(now),
     ).take(3).toList();
     return Column(
@@ -4683,8 +4741,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   }
 
   Widget? _sellerHomeDealCards() {
+    final now = DateTime.now();
     final offers = _marketplace.sellerOffers.where((offer) =>
-      isHomeDealInProgress(offer, _meetingForOffer(offer.id))).take(3).toList();
+      isHomeDealInProgress(offer, _meetingForOffer(offer.id), now: now)).take(3).toList();
     if (offers.isEmpty) return null;
     final leads = _recentSellerLeads;
     return Column(
@@ -8675,7 +8734,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               onBrowseRequests: () => resetTo(AppPage.marketplace),
               onOfferHistory: () => go(AppPage.sellerOfferHistory),
               sellerName: sellerName,
-              realLeads: _marketplace.isLeadsBacked ? _recentSellerLeads : null,
+              realLeads: _marketplace.isLeadsBacked ? _homeSellerLeads : null,
               sellerOffers: _marketplace.sellerOffers,
               leadsLoading: _marketplace.sellerLeadsLoading,
               leadsError: _marketplace.sellerLeadsError,
@@ -8904,7 +8963,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
                   unawaited(_openMeetingDirections(meeting)),
               onOpenChat: () => go(AppPage.sellerConversation),
               dealCompleted: dealCompleted,
-              completedMeetingIds: _confirmedMeetingIds,
+              completedMeetingIds: _sellerCompletedMeetingIds,
               onPinVerified: () {
                 setState(() {
                   dealCompleted = true;

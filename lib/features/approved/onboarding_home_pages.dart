@@ -5867,7 +5867,7 @@ class _ApprovedMeetingDetailsPageState
       ? 'Awaiting buyer confirmation'
       : _meeting?.latestProposalDeclined == true &&
             _meeting!.hasAcceptedSchedule
-      ? _meeting!.declinedProposalMessage
+      ? 'Change declined'
       : _needsNewProposal
       ? 'Meeting time declined'
       : switch (_meeting?.status) {
@@ -6330,6 +6330,26 @@ class _ApprovedMeetingDetailsPageState
         !_meeting!.isCancelled &&
         !_meeting!.hasPendingSchedule &&
         _meeting!.hasAcceptedSchedule;
+    final hasPrice = !realMode || _price.isNotEmpty;
+    final status = realMode ? _statusLabel : 'Offer accepted';
+    final declinedBesidePrice = hasPrice && status == 'Change declined';
+    final price = Text(
+      realMode ? _price : '\$650',
+      style: _text(context, size: 20, weight: FontWeight.w800, color: _blue),
+    );
+    final statusBadge = Container(
+      padding: metrics.geometryInsets(
+        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      ),
+      decoration: BoxDecoration(
+        color: HocalistPalette.surface(context, _statusColor.withValues(alpha: .10)),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        status,
+        style: _text(context, size: 10, weight: FontWeight.w700, color: _statusColor),
+      ),
+    );
     return ApprovedReplicaScope(
       metrics: metrics,
       child: Column(
@@ -6400,43 +6420,26 @@ class _ApprovedMeetingDetailsPageState
                             color: _navy,
                           ),
                         ),
-                        if (!realMode || _price.isNotEmpty) ...[
+                        if (declinedBesidePrice) ...[
                           SizedBox(height: metrics.geometry(4)),
-                          Text(
-                            realMode ? _price : '\$650',
-                            style: _text(
-                              context,
-                              size: 20,
-                              weight: FontWeight.w800,
-                              color: _blue,
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: metrics.geometry(8),
+                              runSpacing: metrics.geometry(4),
+                              children: [price, statusBadge],
                             ),
                           ),
+                        ] else ...[
+                          if (hasPrice) ...[
+                            SizedBox(height: metrics.geometry(4)),
+                            price,
+                          ],
+                          SizedBox(height: metrics.geometry(6)),
+                          statusBadge,
                         ],
-                        SizedBox(height: metrics.geometry(6)),
-                        Container(
-                          padding: metrics.geometryInsets(
-                            const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                          ),
-                          decoration: BoxDecoration(
-                            color: HocalistPalette.surface(
-                              context,
-                              _statusColor.withValues(alpha: .10),
-                            ),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            realMode ? _statusLabel : 'Offer accepted',
-                            style: _text(
-                              context,
-                              size: 10,
-                              weight: FontWeight.w700,
-                              color: _statusColor,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -10860,8 +10863,9 @@ class _BuyerNegotiationsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meetingByOffer = {for (final meeting in meetings) meeting.offerId: meeting};
+    final now = DateTime.now();
     final negotiating = offers.where((offer) =>
-      isHomeDealInProgress(offer, meetingByOffer[offer.id])).toList();
+      isHomeDealInProgress(offer, meetingByOffer[offer.id], now: now)).toList();
     if (!loading && error == null && negotiating.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: homeSectionSpacing),

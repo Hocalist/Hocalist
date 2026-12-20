@@ -80,7 +80,7 @@ Offer _offer(
   );
 }
 
-MeetingView _meeting({MeetingScheduleView? accepted, MeetingScheduleView? pending, String status = 'accepted'}) {
+MeetingView _meeting({MeetingScheduleView? accepted, MeetingScheduleView? pending, String status = 'accepted', DateTime? expiresAt}) {
   final schedule = MeetingScheduleView(sequence: 1, date: LocalDate(year: 2030, month: 11, day: 23), startTime: LocalTime(hour: 15, minute: 0),
     timezoneId: 'America/Chicago', offsetMinutes: -360, instant: DateTime.utc(2030, 11, 23, 21),
     placeChoice: 'seller_business', placeLabel: 'Business address',
@@ -90,7 +90,7 @@ MeetingView _meeting({MeetingScheduleView? accepted, MeetingScheduleView? pendin
     buyerUserId: 'buyer', sellerUserId: 'seller', status: status, revision: 2,
     purchaseSelected: true, acceptedSchedule: accepted ?? schedule, pendingSchedule: pending,
     revisions: [accepted ?? schedule, if (pending != null) pending],
-    meetingExpiresAt: DateTime.utc(2030, 11, 24, 6));
+    meetingExpiresAt: expiresAt ?? DateTime.utc(2030, 11, 24, 6));
 }
 
 void main() {
@@ -423,6 +423,44 @@ void main() {
     await pumpRow(650);
     expect(t.getRect(card(3)).right, t.getRect(row).right);
     expect(card(4).hitTestable(), findsNothing);
+  });
+
+  test('shared Buyer and Seller Home rule stops at the exact purchase PIN cutoff', () {
+    final selected = _offer('agreed');
+    final meeting = _meeting();
+    final cutoff = meeting.meetingExpiresAt!;
+    expect(isHomeDealInProgress(selected, meeting,
+      now: cutoff.subtract(const Duration(milliseconds: 1))), isTrue);
+    expect(isHomeDealInProgress(selected, meeting, now: cutoff), isFalse);
+    expect(meeting.isPastAcceptedAt(cutoff), isTrue);
+    expect(isHomeDealInProgress(selected, _meeting(status: 'reschedule_proposed'),
+      now: cutoff), isFalse);
+    expect(isHomeDealInProgress(selected, null, now: cutoff), isTrue);
+    expect(isHomeDealInProgress(_offer('agreed', status: OfferStatus.completed),
+      meeting, now: cutoff), isFalse);
+  });
+
+  testWidgets('expired agreed meetup disappears from Buyer Home and opens in Past', (t) async {
+    final meeting = _meeting(expiresAt: DateTime.utc(2020));
+    await t.pumpWidget(MaterialApp(home: ApprovedBuyerHomePage(
+      name: 'Buyer', requestTitle: '', requestPosted: false,
+      onCreate: () {}, onRequestDetails: () {}, onOffers: () {},
+      onRecentActivity: () {}, onWallet: () {},
+      realRequests: const [], realMeetings: [meeting],
+      homeOffers: [_offer('agreed')],
+    )));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-negotiation-agreed')), findsNothing);
+    expect(find.text('No upcoming meetings yet'), findsOneWidget);
+    await t.pumpWidget(MaterialApp(home: ApprovedBuyerMeetingsPage(
+      meetings: [meeting], onBack: () {}, loading: false, error: null,
+      onReportPurchase: (_) async => true,
+    )));
+    await t.pumpAndSettle();
+    expect(find.text('Report unconfirmed purchase'), findsNothing);
+    await t.tap(find.text('Past'));
+    await t.pumpAndSettle();
+    expect(find.text('Report unconfirmed purchase'), findsOneWidget);
   });
 
   testWidgets('cancelled meeting stays out of both active Home sections', (t) async {

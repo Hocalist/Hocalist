@@ -81,6 +81,7 @@ class MeetingView {
     this.offerSummary,
     this.purchaseSelected = false,
     this.purchaseSelectedAt,
+    this.cancellationOutcome,
     required List<MeetingScheduleView> revisions,
   }) : revisions = List<MeetingScheduleView>.unmodifiable(revisions);
 
@@ -97,6 +98,7 @@ class MeetingView {
   /// `proposed`, `accepted`, `reschedule_proposed` or `cancelled`.
   final String status;
   final int revision;
+  final String? cancellationOutcome;
 
   /// Exclusive start of the local day after the accepted meeting date.
   final DateTime? meetingExpiresAt;
@@ -130,6 +132,27 @@ class MeetingView {
       : 'Meeting proposal declined. Propose a new date or location.';
 
   bool get isCancelled => status == 'cancelled';
+
+  bool isClosedWithoutPurchaseAt(DateTime now) =>
+      isCancelled || status == 'rejected' ||
+      (latestProposalDeclined && !hasAcceptedSchedule) ||
+      isPastAcceptedAt(now) || (status == 'proposed' && !isUpcomingAt(now));
+
+  String get closedOutcomeLabel {
+    if (isCancelled) {
+      return switch (cancellationOutcome) {
+        'buyer' => 'Canceled by buyer',
+        'seller' => 'Canceled by seller',
+        'no_show' => 'No-show reported',
+        'declined' => 'Meetup declined',
+        _ => 'Canceled',
+      };
+    }
+    if (status == 'rejected' || (latestProposalDeclined && !hasAcceptedSchedule)) {
+      return 'Meetup declined';
+    }
+    return hasAcceptedSchedule ? 'PIN expired' : 'Meetup expired';
+  }
 
   bool isPastAcceptedAt(DateTime now) =>
       hasAcceptedSchedule &&
@@ -264,6 +287,7 @@ MeetingView decodeMeetingJson(Map<String, Object?> row, String context) {
       pendingSchedule: schedule(row['pending_schedule'], 'pending_schedule'),
       offerSummary: summary(row['offer_summary'], 'offer_summary'),
       purchaseSelected: row['purchase_selected'] == true,
+      cancellationOutcome: row['cancellation_outcome'] as String?,
       purchaseSelectedAt: row['purchase_selected_at'] is String
           ? DateTime.parse(row['purchase_selected_at']! as String).toUtc()
           : null,
