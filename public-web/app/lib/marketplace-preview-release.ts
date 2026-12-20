@@ -1,20 +1,18 @@
 // Pinned preview assets; the regular Android download remains independent.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4125/Hocalist-Android-Preview-4125.apk',
-  bytes: 120463519,
-  sha256: '705c9fecbb4abaaadffaf51a3d70ea8a7e111bbc05ff630f3c0146d8c67b2073',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4127/Hocalist-Android-Preview-4127.apk',
+  bytes: 120479903,
+  sha256: '1571d37a4c15a22cb6e7eac1c3cd4a97c1b76ba803ff73090f1a763b911ce917',
 } as const;
 
 export const marketplacePreviewRelease = {
-  build: 4125,
+  build: 4127,
   date: '20 December 2026',
   version: '1.0.0',
-  sourceCommit: 'e1badf3f949aecb80a0a117aefad65895db6da17',
+  sourceCommit: 'bd71434d4e5732e36ebb33b9a81857f056f4e0e5',
   notes: [
-    'Meetups with an expired purchase PIN leave Deals in progress for both buyers and sellers.',
-    'Seller Meets groups past and canceled meetups under Closed, with outcome badges and a separate Completed tab.',
-    'Chat reflects accepted or declined meetup changes without asking for the same decision again.',
-    'Meeting details shows Change declined beside the price and keeps the confirmed time and location below.',
+    'Chat now explains when Share meetup details is unavailable.',
+    'Chat now explains when Reschedule meetup is unavailable.',
   ],
   arm64: releaseAsset,
   arm32: releaseAsset,
