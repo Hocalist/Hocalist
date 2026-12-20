@@ -2062,9 +2062,15 @@ class _ApprovedConversationBodyState extends State<ApprovedConversationBody> {
               if (deal != null) ...[
                 _ApprovedMenuAction(icon: Icons.location_on_outlined,
                   title: 'Share meetup details', subtitle: 'Add the confirmed details to your message draft.',
+                  disabledReason: 'Available when the meetup is confirmed and active.',
                   onTap: canShare ? () => Navigator.pop(sheet, 2) : null),
                 _ApprovedMenuAction(icon: Icons.event_outlined,
                   title: 'Reschedule meetup', subtitle: 'Propose a new date or time for approval.',
+                  disabledReason: deal.pendingLabel != null
+                      ? 'Wait for a response to the current meetup proposal.'
+                      : !deal.purchaseSelected
+                          ? 'Available after the buyer accepts the offer.'
+                          : 'Available for active meetups with no change awaiting a response.',
                   onTap: canSuggest ? () => Navigator.pop(sheet, 3) : null),
                 _ApprovedMenuAction(icon: Icons.sell_outlined,
                   title: widget.viewerIsSeller ? 'Update price' : 'Request a price change',
@@ -7156,6 +7162,7 @@ class _ApprovedMenuAction extends StatelessWidget {
     this.asset,
     this.icon,
     this.subtitle,
+    this.disabledReason,
     this.foregroundColor = _navy,
   }) : assert(asset != null || icon != null);
 
@@ -7164,16 +7171,23 @@ class _ApprovedMenuAction extends StatelessWidget {
   final String? asset;
   final IconData? icon;
   final String? subtitle;
+  final String? disabledReason;
   final Color foregroundColor;
 
   @override
   Widget build(BuildContext context) {
     final metrics = _chatMetrics(context);
     final iconSize = metrics.artSize(20);
-    return Padding(
+    final unavailable = onTap == null && disabledReason != null;
+    final description = unavailable ? disabledReason : subtitle;
+    final titleColor = unavailable ? _muted : foregroundColor;
+    final row = Padding(
       padding: EdgeInsets.only(bottom: metrics.geometry(6)),
       child: Material(
-        color: HocalistPalette.surface(context, const Color(0xfffbfcff)),
+        color: HocalistPalette.surface(
+          context,
+          unavailable ? const Color(0xfff1f3f7) : const Color(0xfffbfcff),
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(metrics.geometry(13)),
           side: BorderSide(color: HocalistPalette.border(context, _line)),
@@ -7204,7 +7218,7 @@ class _ApprovedMenuAction extends StatelessWidget {
                               glyphSize: iconSize,
                               color: HocalistPalette.text(
                                 context,
-                                foregroundColor,
+                                titleColor,
                               ),
                             ),
                     ),
@@ -7221,13 +7235,13 @@ class _ApprovedMenuAction extends StatelessWidget {
                             context,
                             size: 12,
                             weight: FontWeight.w700,
-                            color: foregroundColor,
+                            color: titleColor,
                           ),
                         ),
-                        if (subtitle != null) ...[
+                        if (description != null) ...[
                           SizedBox(height: metrics.geometry(2)),
                           Text(
-                            subtitle!,
+                            description,
                             style: _text(context, size: 9.5, color: _muted),
                           ),
                         ],
@@ -7235,7 +7249,7 @@ class _ApprovedMenuAction extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: metrics.geometry(8)),
-                  BuyerGlyphIcon(
+                  if (!unavailable) BuyerGlyphIcon(
                     icon: Icons.chevron_right_rounded,
                     slotSize: metrics.geometry(20),
                     glyphSize: metrics.geometry(20),
@@ -7251,6 +7265,7 @@ class _ApprovedMenuAction extends StatelessWidget {
         ),
       ),
     );
+    return unavailable ? Semantics(button: true, enabled: false, child: row) : row;
   }
 }
 

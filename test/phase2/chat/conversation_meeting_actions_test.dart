@@ -91,6 +91,86 @@ Future<void> pump(
 
 void main() {
   for (final seller in [false, true]) {
+    testWidgets('chat meetup actions explain unavailable states and work once confirmed (seller=$seller)', (tester) async {
+      String? rescheduled;
+      var confirmed = false;
+      var changePending = false;
+      late StateSetter refresh;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: StatefulBuilder(builder: (context, setState) {
+          refresh = setState;
+          return ApprovedConversationBody(
+            onBack: () {},
+            onPrimary: () {},
+            onCall: () {},
+            onMore: () {},
+            onRequestChange: () {},
+            onChangeLocation: () {},
+            onAttach: () {},
+            onSend: (_) => fail('Sharing must only update the draft.'),
+            onLearnMore: () {},
+            viewerIsSeller: seller,
+            realEntries: const [],
+            selectedDealId: 'meeting',
+            realDeals: [ApprovedDealView(
+              meetingId: 'meeting', offerId: 'offer', title: 'Desk lamp',
+              priceLabel: r'$25', statusLabel: confirmed ? 'Meeting set' : 'Waiting for buyer',
+              scheduleLabel: '2026-12-22 16:45', zoneLabel: 'America/New_York',
+              placeLabel: 'Test library', purchaseSelected: confirmed,
+              pendingLabel: changePending ? 'Meetup change proposed' : null,
+              canShareMeetup: confirmed, canSuggestMeetup: confirmed && !changePending,
+            )],
+            onRespondToMeetup: (meeting, _) async => MeetingActionResult.success(meeting),
+            onSuggestMeetup: (id) => rescheduled = id,
+          );
+        })),
+      ));
+      await tester.pumpAndSettle();
+
+      Future<void> openActions() async {
+        await tester.tap(find.byKey(const Key('approved-chat-attach')));
+        await tester.pumpAndSettle();
+      }
+      final share = find.text('Share meetup details');
+      final reschedule = find.text('Reschedule meetup');
+      InkWell action(Finder title) => tester.widget<InkWell>(
+        find.ancestor(of: title, matching: find.byType(InkWell)).first,
+      );
+      Future<void> closeActions() async {
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await tester.pumpAndSettle();
+      }
+
+      await openActions();
+      expect(find.text('Available when the meetup is confirmed and active.'), findsOneWidget);
+      expect(find.text('Available after the buyer accepts the offer.'), findsOneWidget);
+      expect(action(share).onTap, isNull);
+      expect(action(reschedule).onTap, isNull);
+      await closeActions();
+
+      refresh(() { confirmed = true; changePending = true; });
+      await tester.pumpAndSettle();
+      await openActions();
+      expect(action(share).onTap, isNotNull);
+      expect(action(reschedule).onTap, isNull);
+      expect(find.text('Wait for a response to the current meetup proposal.'), findsOneWidget);
+      await closeActions();
+
+      refresh(() => changePending = false);
+      await tester.pumpAndSettle();
+      await openActions();
+      expect(action(share).onTap, isNotNull);
+      expect(action(reschedule).onTap, isNotNull);
+      await tester.tap(share);
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+          '2026-12-22 16:45 · America/New_York · Test library');
+      await openActions();
+      await tester.tap(reschedule);
+      await tester.pumpAndSettle();
+      expect(rescheduled, 'meeting');
+    });
+
     testWidgets('deal picker and incoming meetup proposal for ${seller ? 'seller' : 'buyer'}', (tester) async {
       tester.view.physicalSize = const Size(320, 760);
       tester.view.devicePixelRatio = 1;
