@@ -4,7 +4,6 @@ import { GET } from '../app/download/android-preview/route';
 import { GET as latest } from '../app/download/android-preview/latest/route';
 import { GET as regularDownload } from '../app/download/android/route';
 import { marketplacePreviewRelease as preview } from '../app/lib/marketplace-preview-release';
-import { androidTestRelease } from '../app/lib/android-test-release';
 
 test('preview defaults to the pinned ARM64 APK and supports older ARM phones', () => {
   for (const [query, expected] of [
@@ -19,14 +18,14 @@ test('preview defaults to the pinned ARM64 APK and supports older ARM phones', (
   }
 });
 
-test('preview assets are complete, versioned and separate from the regular download', () => {
+test('both Android download routes point to the same complete, signed release', () => {
   for (const asset of [preview.arm64, preview.arm32]) {
     assert.ok(asset.bytes > 1000000);
     assert.match(asset.sha256, /^[a-f0-9]{64}$/);
     assert.equal(new URL(asset.assetUrl).hostname, 'github.com');
-    assert.notEqual(asset.assetUrl, androidTestRelease.assetUrl);
+    assert.equal(asset.assetUrl, preview.arm64.assetUrl);
   }
-  assert.equal(regularDownload().headers.get('Location'), androidTestRelease.assetUrl);
+  assert.equal(regularDownload().headers.get('Location'), preview.arm64.assetUrl);
 });
 
 test('the update check advertises the same signed APK as both website download routes', async () => {

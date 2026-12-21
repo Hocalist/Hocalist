@@ -4,6 +4,7 @@ import { PageShell } from '../site-content';
 import { downloadOptions } from '../lib/download-options';
 import { DownloadLink } from './DownloadLink';
 import { androidTestRelease } from '../lib/android-test-release';
+import { marketplacePreviewRelease as androidRelease } from '../lib/marketplace-preview-release';
 import { MarketplacePreview } from './MarketplacePreview';
 import { supportEmail } from '../support/contacts';
 
@@ -13,7 +14,7 @@ export const metadata = {
 };
 
 const { android: playStoreUrl, ios: appStoreUrl } = downloadOptions(process.env);
-const isAndroidTest = playStoreUrl === androidTestRelease.pageUrl;
+const isWebsiteAndroidRelease = playStoreUrl === androidTestRelease.pageUrl;
 
 export default function DownloadPage() {
   return (
@@ -36,7 +37,7 @@ export default function DownloadPage() {
               </Link>
             </div>
             <div className="download-status-row" aria-label="App availability">
-              <span>{isAndroidTest ? `Android testing available · iOS ${appStoreUrl ? 'available' : 'coming soon'}` : playStoreUrl && appStoreUrl ? 'Android and iOS available' : playStoreUrl ? 'Android available · iOS coming soon' : appStoreUrl ? 'iOS available · Android coming soon' : 'Android and iOS planned'}</span>
+              <span>{playStoreUrl && appStoreUrl ? 'Android and iOS available' : playStoreUrl ? 'Android available · iOS coming soon' : appStoreUrl ? 'iOS available · Android coming soon' : 'Android and iOS planned'}</span>
               <span>Buyer requests</span>
               <span>Seller offers</span>
             </div>
@@ -113,12 +114,10 @@ export default function DownloadPage() {
             </p>
             {playStoreUrl ? (
               <>
-                <DownloadLink href={isAndroidTest ? '/download/android' : playStoreUrl} platform="android">{playStoreUrl.includes('play.google.com') ? 'Get it on Google Play' : 'Download Android test app'}</DownloadLink>
-                {isAndroidTest && <p className="store-availability">
-                  Testing build · {androidTestRelease.date} · {(androidTestRelease.bytes / 1000000).toFixed(1)} MB.
-                  {' '}For 64-bit Android phones running Android 7 or later. Download the APK, then open it on your Android phone to install.
-                  {' '}This is an early-access test app, not a Google Play release. Payments remain in test mode.
-                  {' '}Includes optional usage analytics, off by default.
+                <DownloadLink href={isWebsiteAndroidRelease ? '/download/android' : playStoreUrl} platform="android">{playStoreUrl.includes('play.google.com') ? 'Get it on Google Play' : 'Download Android APK'}</DownloadLink>
+                {isWebsiteAndroidRelease && <p className="store-availability">
+                  Build {androidRelease.build} · {androidRelease.date} · {(androidRelease.arm64.bytes / 1000000).toFixed(1)} MB.
+                  {' '}Download and open the APK on an Android phone running Android 7 or later.
                 </p>}
               </>
             ) : (

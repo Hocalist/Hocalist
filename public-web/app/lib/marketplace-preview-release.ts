@@ -1,18 +1,19 @@
-// Pinned preview assets; the regular Android download remains independent.
+// Both website download routes and the Android updater use this signed APK.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4127/Hocalist-Android-Preview-4127.apk',
-  bytes: 120479903,
-  sha256: '1571d37a4c15a22cb6e7eac1c3cd4a97c1b76ba803ff73090f1a763b911ce917',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4153/Hocalist-Android-Preview-4153.apk',
+  bytes: 120791859,
+  sha256: 'ce138da948b64dd70bcd2445708f30ba10e524ee234368c87e4aa54fd912061f',
 } as const;
 
 export const marketplacePreviewRelease = {
-  build: 4127,
-  date: '20 December 2026',
+  build: 4153,
+  date: '21 December 2026',
   version: '1.0.0',
-  sourceCommit: 'bd71434d4e5732e36ebb33b9a81857f056f4e0e5',
+  sourceCommit: '7878567b40d88f83380d6f603cfcdc8fae7cc32f',
   notes: [
-    'Chat now explains when Share meetup details is unavailable.',
-    'Chat now explains when Reschedule meetup is unavailable.',
+    'Open the new Feed to read and share Community posts, photos, and replies.',
+    'Press and hold New post to open your saved posts and post history.',
+    'Report a Community post or reply and follow your case in Your cases.',
   ],
   arm64: releaseAsset,
   arm32: releaseAsset,
