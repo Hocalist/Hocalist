@@ -25,6 +25,13 @@
         ]
       },
       {
+        "title": "Community posts and reports",
+        "body": [
+          "When Community is available in the app, signed-in users who can access the Feed can see the posts, photos, replies, and profile details you share there. Community does not require device location to show posts. Hocalist processes your likes, saved posts, and reports to provide Community features and keep the Feed safe.",
+          "When someone reports a Community post or reply, Hocalist may save a copy of the reported text, the original post, and its attached photos for authorized staff to review. That copy can remain available to staff after the content is edited or removed. Hocalist sends case replies and resolution updates to the person who submitted the report."
+        ]
+      },
+      {
         "title": "Location, vehicles, and meetup safety",
         "body": [
           "We use a search area or approximate location to help you find local activity. If you start live meetup sharing and allow location access, Hocalist uses precise location to update the link, including while the screen is locked. On meetup day the other participant can see the vehicle color, make, model, and year you saved. A meetup link can be opened by anyone who has it while it is active. If you use a trusted-contact alert, your accepted contacts can receive meetup and location information associated with the alert."
@@ -56,7 +63,7 @@
         ]
       }
     ],
-    "version": "2026-12-07",
+    "version": "2026-12-21",
     "support": [
       "data",
       "privacy",
@@ -106,7 +113,7 @@
         ]
       }
     ],
-    "version": "2026-12-09",
+    "version": "2026-12-01",
     "support": [
       "general",
       "legal"
@@ -205,7 +212,7 @@
       {
         "title": "Reporting and blocking",
         "body": [
-          "Use Report & Block in chat or report a concern from Help & feedback. A report can include relevant content and context needed for review. Authorized Hocalist staff can review relevant reported messages or photos inside Hocalist. Hocalist may remove content, limit accounts, or take other safety action. You can ask Safety Support about a decision or report you submitted. To ask us to remove an intimate image shared without consent, choose Request removal of an intimate image and describe where it appears."
+          "Use Report & Block in chat or report a concern from Help & feedback. When Community is available, use the report option on a post or reply. A report can include relevant content and context needed for review. Authorized Hocalist staff can review reported text and photos, including saved Community evidence after the original content is edited or removed. Hocalist may remove content, limit accounts, or take other safety action. The person who submitted the report can see case updates in Your cases. You can ask Safety Support about a decision or report you submitted. To ask us to remove an intimate image shared without consent, choose Request removal of an intimate image and describe where it appears."
         ]
       },
       {
@@ -221,7 +228,7 @@
         ]
       }
     ],
-    "version": "2026-12-01",
+    "version": "2026-12-21",
     "support": [
       "safety"
     ]
