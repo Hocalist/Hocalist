@@ -9,6 +9,10 @@ plugins {
 
 val hocalistJonsDev = System.getenv("HOCALIST_JONS_DEV") == "true"
 val isolatedWalletQa = System.getenv("HOCALIST_ISOLATED_WALLET_QA") == "true"
+val communityReleaseQa = System.getenv("HOCALIST_COMMUNITY_RELEASE_QA") == "true"
+if (communityReleaseQa && (hocalistJonsDev || System.getenv("HOCALIST_WEBSITE_UPDATES") == "true")) {
+    throw GradleException("Community release QA must use the private release package without website updates.")
+}
 if (isolatedWalletQa && !hocalistJonsDev) {
     throw GradleException("The isolated wallet APK requires a private debug build.")
 }
@@ -47,7 +51,7 @@ val hocalistReleaseSigningReady = listOf(
 val hocalistReleaseRequested = gradle.startParameter.taskNames.any {
     it.contains("release", ignoreCase = true)
 }
-if (hocalistReleaseRequested && !hocalistReleaseSigningReady) {
+if (hocalistReleaseRequested && !communityReleaseQa && !hocalistReleaseSigningReady) {
     throw GradleException("Hocalist release signing is not configured. Supply all HOCALIST_RELEASE_* signing variables; use a debug build for local testing.")
 }
 if (hocalistJonsDev && hocalistReleaseRequested) {
@@ -60,6 +64,10 @@ android {
     ndkVersion = flutter.ndkVersion
     if (System.getenv("HOCALIST_WEBSITE_UPDATES") == "true") {
         sourceSets.getByName("release").manifest.srcFile("src/websiteUpdates/AndroidManifest.xml")
+    }
+    if (communityReleaseQa) {
+        sourceSets.getByName("release").manifest.srcFile("src/communityReleaseQa/AndroidManifest.xml")
+        sourceSets.getByName("release").res.srcDir("src/communityReleaseQa/res")
     }
 
     compileOptions {
@@ -105,7 +113,15 @@ android {
             }
         }
         release {
-            signingConfig = signingConfigs.findByName("hocalistRelease")
+            if (communityReleaseQa) {
+                applicationIdSuffix = ".jonsdev"
+                manifestPlaceholders["HOCALIST_APP_LABEL"] = "Hocalist - Community QA"
+                manifestPlaceholders["HOCALIST_CALLBACK_SCHEME"] = "com.hocalist.app.jonsdev"
+                manifestPlaceholders["HOCALIST_MAPS_API_KEY"] = ""
+                signingConfig = signingConfigs.getByName("debug")
+            } else {
+                signingConfig = signingConfigs.findByName("hocalistRelease")
+            }
         }
     }
 }

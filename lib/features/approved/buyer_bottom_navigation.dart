@@ -2,6 +2,7 @@ import 'package:hocalist/theme/adaptive_palette.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/buyer_ui_foundation.dart';
+import '../../components/brand_home_link.dart';
 import 'approved_replica_metrics.dart';
 
 class ApprovedBuyerNavigation {
@@ -20,7 +21,7 @@ class ApprovedBuyerNavigation {
   final VoidCallback onMore;
 }
 
-enum ApprovedBuyerNavSelection { home, hocatrends, offers, chats, more }
+enum ApprovedBuyerNavSelection { home, hocatrends, offers, chats, more, feed }
 
 class BuyerBottomNavigation extends StatelessWidget {
   const BuyerBottomNavigation({
@@ -73,12 +74,21 @@ class BuyerBottomNavigation extends StatelessWidget {
         'assets/approved_seller/nav/seller-nav-chats.png',
         callbacks.onChats,
       ),
-      _BuyerNavItem(
-        ApprovedBuyerNavSelection.more,
-        'More',
-        'assets/buyer_nav/buyer-nav-more.png',
-        callbacks.onMore,
-      ),
+      if (BrandHomeScope.navigationOf(context)?.onFeed case final openFeed?)
+        _BuyerNavItem(
+          ApprovedBuyerNavSelection.feed,
+          'Feed',
+          null,
+          openFeed,
+          icon: Icons.feed_outlined,
+        )
+      else
+        _BuyerNavItem(
+          ApprovedBuyerNavSelection.more,
+          'More',
+          'assets/buyer_nav/buyer-nav-more.png',
+          callbacks.onMore,
+        ),
     ];
     final accessibilityHeightGrowth = ((metrics.textScale - 1) * 24)
         .clamp(0.0, 24.0)
@@ -169,17 +179,28 @@ class _BuyerBottomNavItem extends StatelessWidget {
                 ),
                 child: Transform.translate(
                   offset: item.selection == ApprovedBuyerNavSelection.chats
-                      ? Offset(metrics.artSize(-0.8), metrics.artSize(-6)) : Offset.zero,
-                  child: BuyerAssetIcon(
-                  asset: item.asset,
-                  opticalScale: item.selection == ApprovedBuyerNavSelection.chats ? 1.75 : null,
-                  slotSize: metrics.artSize(
-                    selected
-                        ? BuyerIconTokens.navigation
-                        : BuyerIconTokens.navigation - 1,
-                  ),
-                  color: HocalistPalette.text(context, color),
-                )),
+                      ? Offset(metrics.artSize(-0.8), metrics.artSize(-6))
+                      : Offset.zero,
+                  child: item.icon != null
+                      ? Icon(
+                          item.icon,
+                          size: metrics.artSize(23),
+                          color: HocalistPalette.text(context, color),
+                        )
+                      : BuyerAssetIcon(
+                          asset: item.asset!,
+                          opticalScale:
+                              item.selection == ApprovedBuyerNavSelection.chats
+                              ? 1.75
+                              : null,
+                          slotSize: metrics.artSize(
+                            selected
+                                ? BuyerIconTokens.navigation
+                                : BuyerIconTokens.navigation - 1,
+                          ),
+                          color: HocalistPalette.text(context, color),
+                        ),
+                ),
               ),
               SizedBox(height: metrics.geometry(1.5)),
               Text(
@@ -208,10 +229,17 @@ class _BuyerBottomNavItem extends StatelessWidget {
 
 @immutable
 class _BuyerNavItem {
-  const _BuyerNavItem(this.selection, this.label, this.asset, this.onTap);
+  const _BuyerNavItem(
+    this.selection,
+    this.label,
+    this.asset,
+    this.onTap, {
+    this.icon,
+  });
 
   final ApprovedBuyerNavSelection selection;
   final String label;
-  final String asset;
+  final String? asset;
+  final IconData? icon;
   final VoidCallback onTap;
 }

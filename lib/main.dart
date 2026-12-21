@@ -1,5 +1,7 @@
 import 'features/approved/confirm_offered_meeting_sheet.dart';
 import 'features/approved/buyer_deal_card.dart';
+import 'features/approved/home_upcoming_meeting_card.dart';
+import 'data/home_read_cache.dart';
 import 'domain/phase2/failures.dart';
 import 'features/commercial/buyer_payout_setup.dart';
 import 'data/phase2/providers/launch_usage.dart';
@@ -46,6 +48,7 @@ import 'features/chat/conversation_send_feedback.dart';
 import 'features/account/profile_details_editor.dart';
 
 import 'package:flutter/material.dart';
+import 'features/community/community_feed_page.dart';
 import 'features/account/analytics_consent_setting.dart';
 import 'features/account/legal_privacy.dart';
 import 'components/page_swipe_navigation.dart';
@@ -188,6 +191,7 @@ part 'features/screens.dart';
 part 'theme/hocalist_theme.dart';
 
 Future<void> main() async {
+  if (homeCacheEnabled) homeLaunchClock.start();
   WidgetsFlutterBinding.ensureInitialized();
   configureAndroidPlugins();
   installFrameworkAssertionCapture();
@@ -217,6 +221,10 @@ class HocalistApp extends StatelessWidget {
       publishableKey: resolved.publishableKey,
       initialize: connectionsInitializer,
       shellBuilder: _hocalistRealModeShell,
+      loadingShellBuilder: (child) => _GuestShell(
+        showUpdatePrompt: false,
+        child: child,
+      ),
       trustBackendFactory: createConfiguredTrustBackend,
       // Keyed by identity so a replacement identity can never reuse the
       // previous account's navigation, forms or marketplace state.
@@ -236,8 +244,9 @@ class HocalistApp extends StatelessWidget {
 Widget _hocalistRealModeShell(Widget child) => _GuestShell(child: child);
 
 class _GuestShell extends StatefulWidget {
-  const _GuestShell({required this.child});
+  const _GuestShell({required this.child, this.showUpdatePrompt = true});
   final Widget child;
+  final bool showUpdatePrompt;
   @override
   State<_GuestShell> createState() => _GuestShellState();
 }
@@ -265,6 +274,7 @@ class _GuestShellState extends State<_GuestShell> {
     navigatorKey: _navigator,
     builder: (context, child) => AndroidUpdateNotice(
       navigatorKey: _navigator,
+      showStartupPrompt: widget.showUpdatePrompt,
       child: _hocalistTextScale(context, child, preferences),
     ),
     home: widget.child,
@@ -323,6 +333,7 @@ enum AppPage {
   buyerBenefits,
   buyerProfile,
   buyerDashboard,
+  communityFeed,
   hocatrends,
   hocatrendsSellers,
   recentActivity,
@@ -463,6 +474,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     with WidgetsBindingObserver {
   Timer? _chatRefreshTimer;
   Timer? _buyerOffersRefreshTimer;
+  Timer? _meetingExpiryTimer;
   ChatLiveUpdates? _chatLiveUpdates;
   String? _chatLiveConversation;
   StreamSubscription<String>? _chatInboxSignals;
@@ -636,6 +648,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       if (!mounted || role != UserRole.seller || _callOpen || user != widget.accountSession?.userId ||
           _marketplace.meetingsError != null) return;
       final pending = _marketplace.meetings.where((m) => m.sellerUserId == user &&
+          // Reschedules already open the shared review from their notification.
+          !m.hasAcceptedSchedule &&
           m.pendingSchedule?.proposedByUserId == m.buyerUserId &&
           !seen.contains('${m.meetingId}-${m.revision}')).toList();
       final host = appNavigatorKey.currentContext;
@@ -660,7 +674,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _configureChatRefresh();
     _configureAccountHealthRefresh();
+    _meetingExpiryTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
+      setState(_scheduleMeetingExpiry);
       unawaited(_showSellerMeetingReminder());
       unawaited(_refreshVisibleConversation());
       unawaited(_refreshAccountHealth(silent: true));
@@ -669,6 +685,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
 
   SupportAdapter? _supportAdapter;
   String? _supportConversationId;
+  String? _supportCaseFocus;
+  String? _communityPostFocus;
+  Route<bool>? _communityRepliesRoute;
   String? _supportSellerOfferId;
   bool _supportFromChat = false;
   bool _supportReportAndBlock = false;
@@ -681,8 +700,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       : null;
   Widget _realSupportPage() => SupportCasesPage(
     key: ValueKey(
-      'support-${page.name}-${_supportConversationId ?? _supportSellerOfferId ?? 'general'}',
+      'support-${page.name}-${_supportCaseFocus ?? _supportConversationId ?? _supportSellerOfferId ?? 'general'}',
     ),
+    focusCaseId: page == AppPage.supportReviewStatus ? _supportCaseFocus : null,
     initialReasonCode: page == AppPage.reportIssue ? 'safety' : 'general',
     generalHelp: page != AppPage.reportIssue,
     seller: role == UserRole.seller,
@@ -716,6 +736,18 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   bool _accountHealthLoading = false;
   String? _accountHealthError;
   Set<String>? _confirmedMeetingIds;
+
+  Set<String>? get _sellerCompletedMeetingIds {
+    final completedOffers = {
+      for (final offer in _marketplace.sellerOffers)
+        if (offer.status == OfferStatus.completed) offer.id,
+    };
+    final matched = _marketplace.meetings
+        .where((meeting) => completedOffers.contains(meeting.offerId))
+        .map((meeting) => meeting.meetingId).toSet();
+    if (_confirmedMeetingIds == null && matched.isEmpty) return null;
+    return {...?_confirmedMeetingIds, ...matched};
+  }
   HocatrendsProjection? _hocatrends;
   bool _hocatrendsLoading = false;
   bool _hocatrendsRefreshing = false;
@@ -732,6 +764,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   int _sellerReputationGeneration = 0;
   bool _sellerProfileFromConversation = false;
   int _navigationEpoch = 0;
+  int _accountDeletionReceiptRevision = 0;
   ({String? user, UserRole role, String query, int revision})? _marketplaceSearch;
   late final ReopenFlowCoordinator _reopenFlow;
   final _sellerLocationSettingsKey = GlobalKey();
@@ -868,6 +901,21 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     return [for (final id in {..._recentLeadIds, ..._marketplace.sellerOffers.map((offer) => offer.requestId)})
       if (available[id] case final lead?) lead];
   }
+  List<SellerLeadView> get _homeSellerLeads {
+    final now = DateTime.now();
+    final selectedOffers = {
+      for (final offer in _marketplace.sellerOffers)
+        if (offer.status == OfferStatus.selected) offer.id,
+    };
+    final expiredRequests = {
+      for (final meeting in _marketplace.meetings)
+        if (selectedOffers.contains(meeting.offerId) &&
+            meeting.isPastAcceptedAt(now)) meeting.requestId,
+    };
+    return _recentSellerLeads
+        .where((lead) => !expiredRequests.contains(lead.requestId)).toList(growable: false);
+  }
+
   List<ApprovedDealView>? _previousConversationDeals;
   int _conversationDealsGeneration = 0;
   bool _conversationDealsLoading = false;
@@ -959,6 +1007,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       darkMode ? HocalistTheme.darkPrimary : HocalistTheme.primary;
   bool get publicHocatrends => page == AppPage.hocatrends && !authenticated;
   bool get signedIn => authenticated;
+  bool get _communityFeedEnabled =>
+      const bool.fromEnvironment('HOCALIST_COMMUNITY_FEED') &&
+      signedIn && widget.accountSession?.userId != null;
+  bool get _usesFixedTabHeader =>
+      _communityFeedEnabled && !_restoringInitialPage &&
+      (_isBottomNavPage(page) || page == AppPage.buyerSupport || page == AppPage.sellerMore);
   bool get showGlobalBack => signedIn && !_isBottomNavPage(page);
   bool get _usesIntegratedPageChrome =>
       (page == AppPage.hocatrends && !authenticated) ||
@@ -1009,7 +1063,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     onMore: () => resetTo(AppPage.sellerMore),
   );
 
-  List<_NavItem> get _buyerBottomNavItems => const [
+  List<_NavItem> get _buyerBottomNavItems => [
     _NavItem(
       'Home',
       Icons.home_outlined,
@@ -1035,7 +1089,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       AppPage.buyerChats,
       asset: 'assets/approved_seller/nav/seller-nav-chats.png',
     ),
-    _NavItem(
+    if (_communityFeedEnabled)
+      const _NavItem('Feed', Icons.feed_outlined, AppPage.communityFeed)
+    else _NavItem(
       'More',
       Icons.menu,
       AppPage.buyerSupport,
@@ -1043,12 +1099,14 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     ),
   ];
 
-  List<_NavItem> get _sellerBottomNavItems => const [
+  List<_NavItem> get _sellerBottomNavItems => [
     _NavItem('Home', Icons.home_outlined, AppPage.sellerDashboard),
     _NavItem('Store', Icons.storefront_outlined, AppPage.sellerStore),
     _NavItem('Meets', Icons.handshake_outlined, AppPage.sellerMeets),
     _NavItem('Chats', Icons.chat_bubble_outline, AppPage.sellerChat),
-    _NavItem('More', Icons.menu, AppPage.sellerMore),
+    if (_communityFeedEnabled)
+      const _NavItem('Feed', Icons.feed_outlined, AppPage.communityFeed)
+    else _NavItem('More', Icons.menu, AppPage.sellerMore),
   ];
 
   bool _isBottomNavPage(AppPage target) {
@@ -1089,9 +1147,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       meetingsBackend: _createMeetingsBackend(session),
     );
     _configureChatRefresh();
+    _restoreHomeSnapshot();
     unawaited(_loadLeadHistory());
     unawaited(_loadBuyerGestureTip());
-    if (_marketplace.isSellerOffersBacked) unawaited(_marketplace.refreshSellerOffers());
+    final sellerOffersRead = _marketplace.isSellerOffersBacked
+        ? _marketplace.refreshSellerOffers() : null;
+    if (sellerOffersRead != null) unawaited(sellerOffersRead);
     _reopenFlow = ReopenFlowCoordinator(
       reopen: ({required requestId, required expectedRevision}) =>
           _marketplace.reopenBuyerRequest(
@@ -1107,32 +1168,46 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     _reviewBackend = createConfiguredReviewBackend();
     if (_discoveryBackend != null) {
       unawaited(_refreshRecommendedLeads());
-      unawaited(_refreshHocatrends());
-      unawaited(_refreshDiscoveryOrigin());
     }
     _refreshAccountHealth();
     _configureAccountHealthRefresh();
     _chatSafety = createConfiguredChatSafetyCoordinator();
     _marketplace.addListener(_onMarketplaceChanged);
-    if (_marketplace.isStoreBacked) {
-      unawaited(_marketplace.refreshStore());
+    final repository = _marketplace;
+    final requestsRead = repository.isRequestsBacked ? repository.refreshBuyerRequests() : null;
+    final meetingsRead = repository.isMeetingsBacked ? repository.refreshMeetings() : null;
+    if (repository.isLeadsBacked) unawaited(repository.refreshSellerLeads());
+    if (repository.isNotificationsBacked) unawaited(repository.refreshNotifications());
+
+    void loadSecondary() {
+      if (!mounted || !identical(_marketplace, repository)) return;
+      traceHomeStartup('secondary reads started');
+      if (repository.isStoreBacked && !repository.storeLoading && !repository.storeCatalogueLoaded) {
+        unawaited(repository.refreshStore());
+      }
+      if (_discoveryBackend != null) {
+        unawaited(_refreshHocatrends());
+        unawaited(_refreshDiscoveryOrigin());
+      }
+      if (repository.isOffersBacked) unawaited(repository.refreshOfferTimezones());
+      if (repository.isRequestsBacked && !repository.requestCategoriesLoading) {
+        unawaited(repository.refreshRequestCategories());
+      }
+      if (repository.isNotificationsBacked) unawaited(repository.refreshNotificationPreferences());
     }
-    if (_marketplace.isLeadsBacked) {
-      unawaited(_marketplace.refreshSellerLeads());
-    }
-    if (_marketplace.isOffersBacked) {
-      unawaited(_marketplace.refreshOfferTimezones());
-    }
-    if (_marketplace.isRequestsBacked) {
-      unawaited(_marketplace.refreshBuyerRequests());
-      unawaited(_marketplace.refreshRequestCategories());
-    }
-    if (_marketplace.isNotificationsBacked) {
-      unawaited(_marketplace.refreshNotifications());
-      unawaited(_marketplace.refreshNotificationPreferences());
-    }
-    if (_marketplace.isMeetingsBacked) {
-      unawaited(_marketplace.refreshMeetings());
+
+    if (homeStartupOptimized && session != null) {
+      final firstReads = Future.wait<void>([
+        if (sellerOffersRead != null) sellerOffersRead,
+        if (requestsRead != null) requestsRead,
+        if (meetingsRead != null) meetingsRead,
+      ]);
+      unawaited(Future.any<void>([
+        firstReads.then<void>((_) => traceHomeStartup('primary Home reads finished')),
+        Future<void>.delayed(const Duration(milliseconds: 900)),
+      ]).then((_) => loadSecondary()));
+    } else {
+      loadSecondary();
     }
     if (session != null) {
       session.addListener(_onAccountSessionChanged);
@@ -1631,7 +1706,29 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   bool _blockWritePending = false;
   bool _conversationHadReadError = false;
 
+  void _scheduleMeetingExpiry() {
+    _meetingExpiryTimer?.cancel();
+    final now = DateTime.now();
+    DateTime? next;
+    for (final meeting in _marketplace.meetings) {
+      final expires = meeting.meetingExpiresAt;
+      if (!meeting.hasAcceptedSchedule || !meeting.isUpcomingAt(now) ||
+          expires == null || !expires.isAfter(now)) continue;
+      if (next == null || expires.isBefore(next)) next = expires;
+    }
+    if (next == null) return;
+    _meetingExpiryTimer = Timer(next.difference(now), () {
+      if (!mounted) return;
+      setState(_scheduleMeetingExpiry);
+      if (page == AppPage.buyerChat || page == AppPage.sellerConversation) {
+        unawaited(_refreshVisibleConversation());
+      }
+    });
+  }
+
   void _onMarketplaceChanged() {
+    _scheduleMeetingExpiry();
+    _recordHomeSnapshot();
     _syncChatLiveConversation();
     final active = _marketplace.activeConversationId;
     final readFailed = _marketplace.chatMessagesError != null;
@@ -1792,9 +1889,13 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return;
       }
       final closedRequests = {for (final offer in selectedOffers) if (offer.requestClosed) offer.requestId};
-      final groups = ConversationDealGroups(result.matches, completed, closedRequests: closedRequests);
+      final meetings = newestConversationMeetings(result.matches, [
+        ..._conversationMeetingRecords,
+        ..._marketplace.meetings,
+      ]);
+      final groups = ConversationDealGroups(meetings, completed, closedRequests: closedRequests);
       setState(() {
-        _conversationMeetingRecords = result.matches;
+        _conversationMeetingRecords = meetings;
         _conversationOfferRecords = selectedOffers;
         _conversationDealsError = _marketplace.meetingsError ?? completionError;
         _conversationDealsTruncated = result.truncated;
@@ -1805,7 +1906,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           ...?_conversationDeals,
           for (final offer in selectedOffers)
             if (!offer.requestClosed && offer.status == OfferStatus.selected &&
-                !result.matches.any((meeting) => meeting.offerId == offer.id))
+                !meetings.any((meeting) => meeting.offerId == offer.id))
               ApprovedDealView.fromSelectedOffer(
                 offer,
                 buyer: role == UserRole.buyer,
@@ -1824,7 +1925,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           ...?_previousConversationDeals,
           for (final offer in selectedOffers)
             if ((offer.requestClosed || offer.status != OfferStatus.selected) &&
-                !result.matches.any((meeting) => meeting.offerId == offer.id))
+                !meetings.any((meeting) => meeting.offerId == offer.id))
               ApprovedDealView.fromSelectedOffer(offer, buyer: role == UserRole.buyer),
         ];
         // Make the initial displayed deal explicit. Otherwise a restored chat
@@ -2037,11 +2138,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   }
 
   void _adoptConversationMeeting(MeetingView meeting) {
-    if (!mounted ||
-        meeting.conversationId != _marketplace.activeConversationId ||
-        _conversationDealsFor != meeting.conversationId) {
+    if (!mounted || _conversationDealsFor != meeting.conversationId ||
+        !meeting.matchesParticipantRole(widget.accountSession?.userId, seller: role == UserRole.seller)) {
       return;
     }
+    final cached = _conversationMeetingRecords.where((row) => row.meetingId == meeting.meetingId).firstOrNull;
+    if (cached != null && cached.revision > meeting.revision) return;
     setState(() {
       ++_conversationDealsGeneration;
       _conversationDealsLoading = false;
@@ -2067,11 +2169,13 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     });
   }
 
-  ApprovedDealView _dealViewFor(MeetingView meeting, {bool completed = false, bool closed = false}) {
+  ApprovedDealView _dealViewFor(MeetingView meeting, {
+    bool completed = false, bool closed = false, BuyerOfferView? buyerHomeOffer,
+  }) {
     final summary = meeting.offerSummary;
     final accepted = meeting.acceptedSchedule;
     final pending = meeting.pendingSchedule;
-    final schedule = accepted ?? pending;
+    final schedule = accepted ?? (buyerHomeOffer == null ? pending : null);
     final pendingStatus = pending?.proposedByUserId == widget.accountSession?.userId
         ? (role == UserRole.buyer ? 'Waiting for seller' : 'Waiting for buyer')
         : 'Your response needed';
@@ -2095,15 +2199,15 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     return ApprovedDealView(
       meetingId: meeting.meetingId,
       offerId: meeting.offerId,
-      title: summary?.title ?? 'Deal terms unavailable',
-      priceLabel: summary?.priceLabel ?? 'Price unavailable',
+      title: buyerHomeOffer?.requestTitle ?? summary?.title ?? 'Deal terms unavailable',
+      priceLabel: buyerHomeOffer?.priceLabel ?? summary?.priceLabel ?? 'Price unavailable',
       statusLabel: statusLabel,
       statusTone: statusTone,
       scheduleLabel: schedule == null
-          ? null
+          ? buyerHomeOffer?.meetingLabel
           : '${schedule.date} ${schedule.startTime}',
       zoneLabel: schedule?.timezoneId,
-      placeLabel: schedule?.placeAddress ?? schedule?.placeLabel,
+      placeLabel: schedule?.placeAddress ?? schedule?.placeLabel ?? buyerHomeOffer?.placeLabel,
       pendingLabel: pending == null || pending == accepted
           ? null
           : 'Meetup change proposed: ${pending.date} ${pending.startTime}',
@@ -2218,7 +2322,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return _trustedMeetup != null;
       case NotificationDestinationKind.billing:
       case NotificationDestinationKind.account:
+      case NotificationDestinationKind.supportCase:
         return true;
+      case NotificationDestinationKind.communityPost:
+        return _communityFeedEnabled;
     }
   }
 
@@ -2342,6 +2449,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
 
   @override
   void dispose() {
+    _meetingExpiryTimer?.cancel();
     _meetupSafetyBackend?.dispose();
     _trustedMeetupBackend?.dispose();
     _accountHealthTimer?.cancel();
@@ -2458,6 +2566,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     authenticated = true;
     if (!initial) {
       _attachStoreBackendIfNeeded();
+      _restoreHomeSnapshot();
     }
     if (initial) {
       // A freshly authorized real identity starts on its own dashboard, never
@@ -3120,6 +3229,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   void go(
     AppPage next, {
     String? focusChatOffer,
+    String? focusSupportCase,
+    String? focusCommunityPost,
     bool reportAndBlock = false,
     String? marketplaceQuery,
   }) {
@@ -3130,6 +3241,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     }
     setState(() {
       _navigationEpoch += 1;
+      _supportCaseFocus = focusSupportCase;
+      _communityPostFocus = focusCommunityPost;
       if (destination == AppPage.marketplace || destination == AppPage.hocatrends) {
         _marketplaceSearch = marketplaceQuery == null
             ? null
@@ -3306,6 +3419,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   String? _buyerCompletionError;
   String? _meetingError;
   String? _focusedPinMeetingId;
+  final _homeMeetupMotion = HomeMeetupMotion();
   final Map<String, ({String key, bool accept, int revision, bool uncertain})>
   _meetingResponseIntents = {};
   String? _meetingCancelKey;
@@ -3329,6 +3443,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         await _openMeetingById(
           destination.id,
           notificationGeneration: generation,
+          reviewPending: true,
         );
       case NotificationDestinationKind.chat:
         if (!_marketplace.isChatBacked) return;
@@ -3424,6 +3539,13 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         go(
           role == UserRole.seller ? AppPage.sellerProfile : AppPage.editProfile,
         );
+      case NotificationDestinationKind.supportCase:
+        final repliesRoute = _communityRepliesRoute;
+        _communityRepliesRoute = null;
+        if (repliesRoute?.isActive == true) repliesRoute?.navigator?.removeRoute(repliesRoute);
+        go(AppPage.supportReviewStatus, focusSupportCase: destination.id);
+      case NotificationDestinationKind.communityPost:
+        if (_communityFeedEnabled) go(AppPage.communityFeed, focusCommunityPost: destination.id);
     }
   }
 
@@ -3898,6 +4020,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     String id, {
     int? notificationGeneration,
     bool focusPurchasePin = false,
+    bool reviewPending = false,
+    Offer? reviewOffer,
   }) async {
     final userId = widget.accountSession?.userId;
     var epoch = _navigationEpoch;
@@ -3913,6 +4037,14 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     }
     if (loaded == null) {
       showMessage(_marketplace.meetingsError ?? 'This meeting is unavailable.');
+      return;
+    }
+    if (reviewPending && homeMeetupNeedsReview(loaded, userId)) {
+      final offers = role == UserRole.seller ? _marketplace.sellerOffers : _buyerHomeOffers;
+      await _showMeetupChangeReview(
+        loaded,
+        offer: reviewOffer ?? offers.where((offer) => offer.id == loaded.offerId).firstOrNull,
+      );
       return;
     }
     setState(() {
@@ -4250,9 +4382,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   Future<MeetingActionResult?> _respondToMeeting({
     required bool accept,
     MeetingView? chatMeeting,
+    MeetingView? reviewedMeeting,
   }) async {
     final repository = _marketplace;
-    final meeting = chatMeeting ?? repository.meetingDetail;
+    final meeting = chatMeeting ?? reviewedMeeting ?? repository.meetingDetail;
     if (meeting == null) return null;
     if (_meetingBusy) {
       return const MeetingActionResult.failure('Another meetup action is in progress.');
@@ -4277,7 +4410,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     const changed = MeetingActionResult.failure(
       'This proposal changed or was already answered. Close this window to see the latest meetup.',
     );
-    if (chatMeeting != null && !current()) return changed;
+    if ((chatMeeting != null || reviewedMeeting != null) && !current()) return changed;
     if (accept && role == UserRole.buyer && schedule != null) {
       _meetingBusy = true;
       try {
@@ -4350,8 +4483,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             : result.error;
       }
     });
+    if (result.meeting case final saved?) _adoptConversationMeeting(saved);
     if (chatMeeting != null && repository.activeConversationId == meeting.conversationId) {
-      if (result.meeting case final saved?) _adoptConversationMeeting(saved);
       unawaited(_loadConversationDeals(force: true, background: true));
     }
     return result;
@@ -4559,6 +4692,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       builder: (sheet) => ApprovedRealDealDetailsSheet(
         deal: ApprovedDealView.fromSelectedOffer(offer, buyer: false),
         offerMessage: (offer.acceptedRevision ?? offer.latestRevision).terms.message.trim(),
+        photos: (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds,
         viewerIsSeller: true,
         onClose: () => Navigator.pop(sheet),
         hideUnavailableAction: true,
@@ -4574,6 +4708,276 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     );
   }
 
+  Widget? _sellerHomeUpcomingMeetings() {
+    final user = widget.accountSession?.userId;
+    if (user == null || !_marketplace.isMeetingsBacked) return null;
+    final now = DateTime.now();
+    final completed = _sellerCompletedMeetingIds;
+    final meetings = _marketplace.meetings.where((meeting) =>
+      meeting.matchesParticipantRole(user, seller: true) &&
+      completed?.contains(meeting.meetingId) != true &&
+      meeting.isUpcomingAt(now),
+    ).take(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Upcoming meetings', style: dealText(context, 14, bold: true))),
+            TextButton(
+              onPressed: () => go(AppPage.sellerMeets),
+              child: Text('View all', style: dealText(context, 14)),
+            ),
+          ],
+        ),
+        if (meetings.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              for (final meeting in meetings) _sellerUpcomingMeetingCard(meeting),
+            ],
+          )
+        else
+          Text(
+            _marketplace.meetingsLoading ? 'Loading your meetings…'
+                : _marketplace.meetingsError ?? 'No upcoming meetings yet',
+            style: dealText(context, 12),
+          ),
+      ],
+    );
+  }
+
+  Widget _sellerUpcomingMeetingCard(MeetingView meeting) {
+    final offer = _marketplace.sellerOffers
+        .where((offer) => offer.id == meeting.offerId).firstOrNull;
+    return HomeUpcomingMeetingCard(
+      key: ValueKey('seller-upcoming-meeting-${meeting.meetingId}'),
+      meeting: meeting,
+      viewerUserId: widget.accountSession?.userId,
+      motion: _homeMeetupMotion,
+      offer: offer,
+      onOpen: () => unawaited(_openMeetingById(
+        meeting.meetingId, reviewPending: true, reviewOffer: offer,
+      )),
+    );
+  }
+
+  Widget? _sellerHomeDealCards() {
+    final now = DateTime.now();
+    final offers = _marketplace.sellerOffers.where((offer) =>
+      isHomeDealInProgress(offer, _meetingForOffer(offer.id), now: now)).take(3).toList();
+    if (offers.isEmpty) return null;
+    final leads = _recentSellerLeads;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Deals in progress', style: dealText(context, 14, bold: true)),
+        const SizedBox(height: 8),
+        HomeDealCards(cards: offers.map((offer) {
+          final conversation = _marketplace.chatInbox.where((item) =>
+            item.conversation.id == offer.conversationId).firstOrNull;
+          final profileId = conversation?.counterpartProfileId;
+          final lead = leads.where((item) => item.requestId == offer.requestId).firstOrNull;
+          final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
+          return HomeDealCard(
+            key: ValueKey('seller-home-deal-${offer.id}'),
+            title: offer.requestTitle ?? lead?.request ?? 'Buyer request',
+            counterpart: conversation?.counterpartDisplayName ?? lead?.name ?? 'Buyer',
+            price: BuyerOfferView.formatOfferPrice(terms.price),
+            status: homeDealStatus(_meetingForOffer(offer.id)),
+            photoId: terms.imageMediaIds.firstOrNull,
+            loadAvatar: profileId == null ? null : () async =>
+              (await _profileAvatarBackend?.loadMemberAvatar(profileId))?.imageMediaId,
+            onDetails: () => unawaited(_showHomeDealDetails(offer, seller: true)),
+          );
+        }).toList()),
+      ],
+    );
+  }
+
+  Future<void> _openDealMap(Uri url) async {
+    try {
+      if (await launcher.launchUrl(url, mode: launcher.LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // Keep Deal Details open with its address.
+    }
+    if (mounted) showMessage('Could not open Maps.');
+  }
+
+  Future<void> _showMeetupChangeReview(MeetingView meeting, {Offer? offer}) async {
+    final user = widget.accountSession?.userId;
+    final host = appNavigatorKey.currentState?.overlay?.context;
+    if (host == null || user == null) return;
+    final repository = _marketplace;
+    final epoch = _navigationEpoch;
+    bool current() => mounted && host.mounted && epoch == _navigationEpoch &&
+        identical(repository, _marketplace) && widget.accountSession?.userId == user;
+    final terms = offer?.acceptedRevision?.terms ?? offer?.latestRevision.terms;
+    var busy = false;
+    String? error;
+    await showModalBottomSheet<void>(
+      context: host,
+      sheetAnimationStyle: HocalistMotion.sheetStyle(host),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, update) {
+          Future<void> respond(bool accept) async {
+            if (busy || !current()) return;
+            update(() { busy = true; error = null; });
+            final result = await _respondToMeeting(accept: accept, reviewedMeeting: meeting);
+            if (result?.meeting case final saved? when current() && !saved.hasPendingSchedule) {
+              setState(() => _homeMeetupMotion.recordDecision(user, saved, accepted: accept));
+              if (sheet.mounted && ModalRoute.of(sheet)?.isCurrent == true) Navigator.pop(sheet);
+              return;
+            }
+            if (sheet.mounted && current()) {
+              update(() {
+                busy = false;
+                error = result?.error;
+              });
+            }
+          }
+          return ApprovedRealDealDetailsSheet(
+            deal: _dealViewFor(meeting),
+            viewerIsSeller: role == UserRole.seller,
+            offerMessage: terms?.message.trim(),
+            photos: terms?.imageMediaIds ?? const [],
+            onClose: () { if (!busy) Navigator.pop(sheet); },
+            hideUnavailableAction: true,
+            onOpenMeeting: null,
+            meetupLocation: DealMeetupLocation.fromSchedule(meeting.acceptedSchedule!),
+            pendingMeetup: meeting.pendingSchedule,
+            onOpenMap: _openDealMap,
+            meetupReviewActions: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (error != null) Semantics(liveRegion: true, child: Text(error!)),
+                BuyerPrimaryButton(
+                  label: busy ? 'Saving…' : 'Accept change',
+                  onPressed: busy ? null : () => unawaited(respond(true)),
+                ),
+                const SizedBox(height: 8),
+                BuyerSecondaryButton(
+                  label: 'Decline change',
+                  onPressed: busy ? null : () => unawaited(respond(false)),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showHomeDealDetails(Offer offer, {bool seller = false}) async {
+    final host = appNavigatorKey.currentState?.overlay?.context;
+    if (host == null) return;
+    final meeting = seller ? _meetingForOffer(offer.id) :
+        _marketplace.meetings.where((record) => record.offerId == offer.id).firstOrNull ??
+            _meetingForOffer(offer.id);
+    if (meeting != null && homeMeetupNeedsReview(meeting, widget.accountSession?.userId)) {
+      await _openMeetingById(meeting.meetingId, reviewPending: true, reviewOffer: offer);
+      return;
+    }
+    final buyerTerms = seller ? null : BuyerHomeDealTerms(offer, meeting);
+    final hasSchedule = meeting?.hasAcceptedSchedule == true;
+    final pending = meeting?.pendingSchedule;
+    final canAccept = !seller && !hasSchedule &&
+        (pending == null || pending.proposedByUserId != widget.accountSession?.userId);
+    final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
+    final currentSchedule = meeting?.acceptedSchedule ?? (seller ? pending : null);
+    final mapLocation = currentSchedule == null
+        ? DealMeetupLocation.fromOffer(terms.place)
+        : DealMeetupLocation.fromSchedule(currentSchedule);
+    await showModalBottomSheet<void>(
+      context: host,
+      sheetAnimationStyle: HocalistMotion.sheetStyle(host),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) {
+        VoidCallback leaveThen(Future<void> Function() action) => () {
+          Navigator.pop(sheet);
+          unawaited(action());
+        };
+        return ApprovedRealDealDetailsSheet(
+          deal: meeting == null ? ApprovedDealView.fromSelectedOffer(offer, buyer: !seller, inProgress: true) :
+            _dealViewFor(meeting, buyerHomeOffer: buyerTerms?.current),
+          buyerHomeTerms: buyerTerms,
+          meetupLocation: mapLocation,
+          onOpenMap: _openDealMap,
+          offerMessage: terms.message.trim(),
+          photos: terms.imageMediaIds,
+          viewerIsSeller: seller,
+          onClose: () => Navigator.pop(sheet),
+          hideUnavailableAction: true,
+          onChat: offer.conversationId == null ? null : leaveThen(() => seller
+            ? _openSellerOffer(offer) : _openBuyerOfferChat(BuyerOfferView.fromOffer(offer))),
+          onAcceptOffer: canAccept ? () => unawaited(_buyerHomeMeetingAction(
+            offer,
+            onConfirmed: () {
+              if (sheet.mounted && ModalRoute.of(sheet)?.isCurrent == true) Navigator.pop(sheet);
+            },
+          )) : null,
+          onDeclineOffer: !seller && !hasSchedule
+            ? leaveThen(() => _declineBuyerOffer(BuyerOfferView.fromOffer(offer))) : null,
+          onReschedule: seller || pending != null ? null : hasSchedule
+            ? leaveThen(() => _buyerHomeMeetingAction(offer, reschedule: true))
+            : offer.conversationId == null ? null : leaveThen(() => _requestOfferedTimeInChat(offer)),
+          onOpenMeeting: meeting != null && (seller || hasSchedule || pending != null)
+            ? leaveThen(() => _openMeetingById(meeting.meetingId, reviewPending: true, reviewOffer: offer)) : null,
+          meetingActionLabel: hasSchedule && pending == null ? 'View meetup' : null,
+        );
+      },
+    );
+  }
+
+  Future<void> _requestOfferedTimeInChat(Offer offer) async {
+    final host = appNavigatorKey.currentContext;
+    final conversation = offer.conversationId;
+    final user = widget.accountSession?.userId;
+    final epoch = _navigationEpoch;
+    if (host == null || conversation == null || user == null || role != UserRole.buyer) return;
+    bool current() => mounted && host.mounted && role == UserRole.buyer &&
+        user == widget.accountSession?.userId && epoch == _navigationEpoch;
+    final terms = (offer.acceptedRevision ?? offer.latestRevision).terms;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final offered = DateTime(terms.schedule.date.year, terms.schedule.date.month, terms.schedule.date.day);
+    final initialDate = offered.isBefore(today) ? today : offered;
+    final date = await showDatePicker(context: host, initialDate: initialDate, firstDate: today,
+      lastDate: initialDate.add(const Duration(days: 365)), helpText: 'Request a new date');
+    if (date == null || !host.mounted || !current()) return;
+    final time = await showTimePicker(context: host,
+      initialTime: TimeOfDay(hour: terms.schedule.startTime.hour, minute: terms.schedule.startTime.minute),
+      helpText: 'Request a new time');
+    if (time == null || !host.mounted || !current()) return;
+    final dateLabel = MaterialLocalizations.of(host).formatFullDate(date);
+    final timeLabel = time.format(host);
+    final proposal = '$dateLabel at $timeLabel (${terms.schedule.timezoneId})';
+    final approved = await showModalBottomSheet<bool>(
+      context: host, isScrollControlled: true, backgroundColor: Colors.transparent,
+      builder: (sheet) => BuyerModalSheet(
+        title: 'Request a new time',
+        subtitle: '$proposal. This sends a chat message to the seller and leaves the offer open.',
+        onClose: () => Navigator.pop(sheet),
+        child: BuyerPrimaryButton(label: 'Send request', onPressed: () => Navigator.pop(sheet, true)),
+      ),
+    );
+    if (approved != true || !current()) return;
+    await _marketplace.openChatConversation(conversation, offerId: offer.id);
+    if (!current() || _marketplace.activeChatOfferId != offer.id ||
+        _marketplace.activeConversationId != conversation) return;
+    if (_marketplace.chatMessagesError != null) {
+      showMessage(_marketplace.chatMessagesError!);
+      return;
+    }
+    final sent = await _sendChatMessage('Could we meet on $proposal instead?');
+    if (!current()) return;
+    if (sent) showMessage('Time request sent in chat.');
+    else showMessage('Could not send the time request. Open chat to try again.');
+  }
+
   Future<void> _showBuyerDealTerms(Offer offer) async {
     final host = appNavigatorKey.currentState?.overlay?.context;
     if (host == null) return;
@@ -4585,6 +4989,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       builder: (sheet) => ApprovedRealDealDetailsSheet(
         deal: ApprovedDealView.fromSelectedOffer(offer, buyer: true),
         offerMessage: (offer.acceptedRevision ?? offer.latestRevision).terms.message.trim(),
+        photos: (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds,
         viewerIsSeller: false,
         onClose: () => Navigator.pop(sheet),
         hideUnavailableAction: true,
@@ -4780,7 +5185,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     return true;
   }
 
-  Future<void> _buyerHomeMeetingAction(Offer offer, {bool reschedule = false}) async {
+  Future<void> _buyerHomeMeetingAction(Offer offer, {bool reschedule = false, VoidCallback? onConfirmed}) async {
     if (_homeMeetingActionBusy || role != UserRole.buyer) return;
     final user = widget.accountSession?.userId;
     final originalPage = page;
@@ -4823,6 +5228,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         timezone: pending?.timezoneId ?? terms.schedule.timezoneId,
         place: pending?.placeAddress ?? pending?.placeLabel ?? terms.place.address ?? terms.place.label ?? 'Meeting place not provided');
       if (!approved || !mounted || epoch != _navigationEpoch || page != originalPage || user != widget.accountSession?.userId) return;
+      onConfirmed?.call();
       await _openBuyerOfferChat(BuyerOfferView.fromOffer(offer));
       if (!mounted || user != widget.accountSession?.userId || _marketplace.activeChatOfferId != offer.id || page != AppPage.buyerChat) return;
       final selected = _selectedBuyerOffer;
@@ -4866,18 +5272,98 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
     if (action == 'reschedule') await _buyerHomeMeetingAction(offer, reschedule: true);
     if (action == 'decline') await _declineBuyerOffer(BuyerOfferView.fromOffer(offer));
   }
+  List<List<String>>? _cachedHomeRows;
+  String? _cachedHomeIdentity;
+  bool? _cachedHomeSeller;
+  String? _homeSnapshotFingerprint;
+  bool _homePaintRecorded = false;
+  bool _freshHomePaintRecorded = false;
+
+  bool _homeHasFreshData(bool seller) =>
+      _marketplace.meetingsLoaded &&
+      (seller ? _marketplace.sellerOffersLoaded
+          : _marketplace.buyerRequestsLoaded && _buyerHomeOffersReady);
+
+  void _restoreHomeSnapshot() {
+    final session = widget.accountSession;
+    final user = session?.userId;
+    if (!homeCacheEnabled || user == null) return;
+    final seller = session?.selectedRole == HocalistRole.seller;
+    if (_cachedHomeIdentity == user && _cachedHomeSeller == seller) return;
+    _cachedHomeIdentity = user;
+    _cachedHomeSeller = seller;
+    _cachedHomeRows = null;
+    _homeSnapshotFingerprint = null;
+    unawaited(HomeReadCache.instance.snapshot(user, seller).then((rows) {
+      if (mounted && widget.accountSession?.userId == user &&
+          _cachedHomeSeller == seller && rows != null && !_homeHasFreshData(seller)) {
+        setState(() => _cachedHomeRows = rows);
+      }
+    }));
+  }
+
+  List<List<String>>? _visibleHomeSnapshot(bool seller) {
+    if (!homeCacheEnabled || _cachedHomeSeller != seller ||
+        _cachedHomeIdentity != widget.accountSession?.userId) return null;
+    final fresh = _homeHasFreshData(seller);
+    final rows = fresh ? null : _cachedHomeRows;
+    if ((fresh && !_freshHomePaintRecorded) ||
+        (!_homePaintRecorded && rows?.isNotEmpty == true)) {
+      _homePaintRecorded = true;
+      if (fresh) _freshHomePaintRecorded = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) debugPrint('HOCALIST_HOME ${fresh ? 'fresh' : 'cached'} frame ${homeLaunchClock.elapsedMilliseconds} ms');
+      });
+    }
+    return rows;
+  }
+
+  void _recordHomeSnapshot() {
+    final user = widget.accountSession?.userId;
+    final seller = role == UserRole.seller;
+    if (!homeCacheEnabled || user == null ||
+        widget.accountSession?.phase != AccountAccessPhase.active ||
+        _cachedHomeIdentity != user || _cachedHomeSeller != seller ||
+        !_homeHasFreshData(seller)) return;
+    final offers = seller ? _marketplace.sellerOffers : _buyerHomeOffers;
+    final active = offers.where((offer) =>
+        isHomeDealInProgress(offer, _meetingForOffer(offer.id)));
+    final rows = <List<String>>[
+      if (!seller)
+        for (final request in _marketplace.buyerRequests.where((r) =>
+            r.status != RequestStatus.closed && r.status != RequestStatus.cancelled).take(2))
+          ['My requests', request.draft.title, ''],
+      for (final offer in active.take(3))
+        ['Deals in progress', offer.requestTitle ?? 'Offer',
+          (offer.acceptedRevision ?? offer.latestRevision).terms.imageMediaIds.firstOrNull ?? ''],
+      for (final meeting in _marketplace.meetings.where((m) =>
+          m.matchesParticipantRole(user, seller: seller) && m.isUpcomingAt(DateTime.now())).take(2))
+        ['Upcoming meetings', meeting.offerSummary?.title ?? 'Meetup',
+          (offers.where((o) => o.id == meeting.offerId).firstOrNull?.latestRevision
+              .terms.imageMediaIds.firstOrNull ?? '')],
+    ];
+    final fingerprint = jsonEncode(rows);
+    if (_homeSnapshotFingerprint == fingerprint) return;
+    _homeSnapshotFingerprint = fingerprint;
+    unawaited(HomeReadCache.instance.saveSnapshot(user, seller, rows));
+  }
+
   bool _buyerHomeOffersLoading = false;
-  bool _buyerHomeOffersRefreshing = false;
+  Future<void>? _buyerHomeRead;
   String? _buyerHomeOffersError;
   int _buyerHomeOffersGeneration = 0;
 
-  Future<void> _refreshBuyerHomeOffers({bool background = false}) async {
+  Future<void> _refreshBuyerHomeOffers({bool background = false}) {
+    return _buyerHomeRead ??= _readBuyerHomeOffers(background: background)
+        .whenComplete(() { _buyerHomeRead = null; });
+  }
+
+  Future<void> _readBuyerHomeOffers({bool background = false}) async {
     final repository = _marketplace;
     final backend = repository.buyerOffersBackend;
-    if (backend == null || role != UserRole.buyer || (background && _buyerHomeOffersRefreshing)) return;
+    if (backend == null || role != UserRole.buyer) return;
     final generation = ++_buyerHomeOffersGeneration;
     final user = widget.accountSession?.userId;
-    _buyerHomeOffersRefreshing = true;
     if (!background) setState(() { _buyerHomeOffersLoading = true; _buyerHomeOffersError = null; });
     try {
       await repository.refreshBuyerRequests(background: background);
@@ -4890,9 +5376,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           if (m.isUpcomingAt(DateTime.now())) m.requestId,
       };
       final rows = <Offer>[];
-      for (final id in ids) {
-        rows.addAll(await backend.loadRequestOffers(id));
+      final pending = ids.toList();
+      for (var index = 0; index < pending.length; index += 4) {
+        final group = pending.skip(index).take(4);
+        final replies = await Future.wait(group.map(backend.loadRequestOffers));
         if (!mounted || generation != _buyerHomeOffersGeneration || user != widget.accountSession?.userId) return;
+        rows.addAll(replies.expand((batch) => batch));
       }
       rows.sort((a, b) => b.stamp.updatedAt.compareTo(a.stamp.updatedAt));
       if (!mounted || generation != _buyerHomeOffersGeneration || user != widget.accountSession?.userId) return;
@@ -4901,13 +5390,14 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         _buyerHomeOffersReady = true;
         _buyerHomeOffersError = null;
       });
+      _recordHomeSnapshot();
     } catch (_) {
       if (mounted && generation == _buyerHomeOffersGeneration && user == widget.accountSession?.userId) {
         if (!background) setState(() { _buyerHomeOffersError = 'Please retry to load your offers.'; });
       }
     } finally {
       if (mounted && generation == _buyerHomeOffersGeneration && user == widget.accountSession?.userId) {
-        setState(() { _buyerHomeOffersLoading = false; _buyerHomeOffersRefreshing = false; });
+        setState(() => _buyerHomeOffersLoading = false);
       }
     }
   }
@@ -5696,12 +6186,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       onSaved: () { if(mounted)setState((){}); });
     final vehicle = _meetupSafety == null ? null : _editMeetupVehicle;
     final liveSharing = _meetupSafety == null ? null : _openLiveMeetupShares;
-    final openTrusted = trusted == null ? null : () => unawaited(_openTrustedMeetup());
+    void openAddresses() => _openAddresses(seller);
     return ProfileOverviewPage(
       key: ValueKey('profile-overview-${account.userId}-$seller'),
       menuBuilder: (edit, visibility, categories) => seller
-          ? SellerEditProfileMenu(onDetails: edit, onVisibility: visibility, onCategories: categories, onVehicle: vehicle, onTrustedMeetup: openTrusted, onLiveSharing: liveSharing)
-          : BuyerEditProfileMenu(onDetails: edit, onVisibility: visibility, onVehicle: vehicle, onTrustedMeetup: openTrusted, onLiveSharing: liveSharing),
+          ? SellerEditProfileMenu(onDetails: edit, onVisibility: visibility, onCategories: categories, onVehicle: vehicle, onAddresses: openAddresses, onLiveSharing: liveSharing)
+          : BuyerEditProfileMenu(onDetails: edit, onVisibility: visibility, onVehicle: vehicle, onAddresses: openAddresses, onLiveSharing: liveSharing),
       seller:seller,name:seller?sellerName:buyerName,avatarId:_profileAvatarMediaId,
       area:profile?.areaLabel,about:profile?.profileNote,
       addressSummary:_buyerHomeAddress?.line1,meetingPreference:profile?.preferredMeetupType,
@@ -6456,8 +6946,36 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       sessionCurrent: () => mounted && widget.accountSession?.userId == user,
     );
     if (result != null && mounted && widget.accountSession?.userId == user) {
-      go(AppPage.accountLifecycle);
+      setState(() => _accountDeletionReceiptRevision++);
+      if (page != AppPage.accountLifecycle) {
+        go(AppPage.accountLifecycle);
+      }
     }
+  }
+
+  Widget _withFixedTabHeader(Widget child) {
+    if (!_usesFixedTabHeader) return child;
+    return Column(
+      children: [
+        SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 16, 0),
+            child: BuyerTopLevelHeader(
+              onNotifications: () => go(role == UserRole.seller
+                  ? AppPage.sellerNotifications : AppPage.notifications),
+            ),
+          ),
+        ),
+        Expanded(child: Builder(
+          builder: (context) => MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: FixedBrandHeaderScope(child: child),
+          ),
+        )),
+      ],
+    );
   }
 
   @override
@@ -6483,6 +7001,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               child: BrandHomeScope(
               onHome: signedIn ? () => resetTo(role == UserRole.seller
                   ? AppPage.sellerDashboard : AppPage.buyerDashboard) : null,
+              onMore: _communityFeedEnabled ? () => go(role == UserRole.seller
+                  ? AppPage.sellerMore : AppPage.buyerSupport) : null,
+              onFeed: _communityFeedEnabled ? () => resetTo(AppPage.communityFeed) : null,
               child: MarketplaceSearchScope(
                 onSearch: signedIn ? _openMarketplaceSearch : null,
                 child: AccountRoleSwitchScope(onSelect: widget.accountSession?.selectRole,
@@ -6552,7 +7073,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         );
       },
       home: Scaffold(
-        body: PageSwipeNavigation(
+        body: _withFixedTabHeader(PageSwipeNavigation(
           key: ValueKey('page-swipe-${page.name}'),
           enabled: signedIn && !_restoringInitialPage && !_callOpen,
           onPrevious: () => _swipePage(forward: false),
@@ -6638,6 +7159,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
                             _ => null,
                           },
                           childOwnsScroll:
+                              page == AppPage.communityFeed ||
                               (widget.accountSession != null &&
                                   (page == AppPage.supportReviewStatus ||
                                       page == AppPage.reportIssue)) ||
@@ -6659,7 +7181,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
                                 AppPage.buyerChats,
                                 AppPage.buyerSupport,
                               }.contains(page),
-                          header: signedIn && !_suppressesGlobalHeader
+                          header: signedIn && !_suppressesGlobalHeader && !_usesFixedTabHeader
                               ? HocalistGlobalHeader(
                                   role: role,
                                   accent: roleAccent,
@@ -6683,7 +7205,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
                         ),
                 ),
               ),
-        ),
+        )),
         bottomNavigationBar: signedIn && !_restoringInitialPage
             ? _usesIntegratedPageChrome
                   ? null
@@ -6702,6 +7224,22 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   @visibleForTesting
   Widget currentPageFor(AppPage requested) {
     switch (requested) {
+      case AppPage.communityFeed:
+        return _communityFeedEnabled
+            ? CommunityFeedPage(
+                key: ValueKey(widget.accountSession!.userId),
+                client: Supabase.instance.client,
+                sellerMode: role == UserRole.seller,
+                focusPostId: _communityPostFocus,
+                onRepliesRouteChanged: (route, open) {
+                  if (open) {
+                    _communityRepliesRoute = route;
+                  } else if (identical(_communityRepliesRoute, route)) {
+                    _communityRepliesRoute = null;
+                  }
+                },
+              )
+            : const SizedBox.shrink();
       case AppPage.welcome:
         return ApprovedNoAccountHomePage(
           onAccessibility: () => go(AppPage.accessibility),
@@ -6797,6 +7335,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             },
             name: buyerName,
             avatarMediaId: _profileAvatarMediaId,
+            startupSnapshot: _visibleHomeSnapshot(false),
             requestTitle: requestTitle,
             requestPosted: requestPosted,
             onCreate: () => go(AppPage.createRequest),
@@ -6843,11 +7382,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             negotiationsLoading: _buyerHomeOffersLoading,
             negotiationsError: _buyerHomeOffersError,
             onRefreshNegotiations: () => unawaited(_refreshBuyerHomeOffers()),
-            onOpenNegotiation: (offer) => unawaited(_openBuyerOfferChat(BuyerOfferView.fromOffer(offer))),
-            onAcceptNegotiation: (offer) => unawaited(_buyerHomeMeetingAction(offer)),
-            onNegotiationOptions: (offer) => unawaited(_buyerDealOptions(offer)),
+            onOpenNegotiation: (offer) => unawaited(_showHomeDealDetails(offer)),
             loadDealSeller: _loadDealSeller,
-            presentHomeOffer: _buyerDealView,
             onMeetingDirections: (meeting) => unawaited(_openMeetingDirections(meeting)),
             onMeetingMessage: (meeting) => unawaited(_openMeetingChat(meeting)),
             onMeetingCall: (meeting) async {
@@ -6856,6 +7392,8 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
                   _marketplace.activeChatOfferId == meeting.offerId) await _openCall();
             },
             onCloseFromHome: _closeRequestFromHome,
+            meetingViewerUserId: widget.accountSession?.userId,
+            homeMeetupMotion: _homeMeetupMotion,
             realMeetings: _marketplace.isMeetingsBacked
                 ? _marketplace.meetings
                       .where(
@@ -6873,7 +7411,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               unawaited(_refreshConfirmedBuyerMeetings());
             },
             onOpenMeeting: (meeting) =>
-                unawaited(_openMeetingById(meeting.meetingId)),
+                unawaited(_openMeetingById(meeting.meetingId, reviewPending: true)),
             onOpenPinMeeting: (meeting) => unawaited(
               _openMeetingById(meeting.meetingId, focusPurchasePin: true),
             ),
@@ -7835,7 +8373,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         );
       case AppPage.buyerSupport:
         return SupportPage(
-          onAddresses: widget.accountSession == null ? null : () => _openAddresses(false),
+          onTrustedContacts: _trustedMeetup == null
+              ? null
+              : () => unawaited(_openTrustedMeetup()),
+          onLegalPrivacy: _openLegalPrivacy,
           onViewPublicProfile: _realAccountMode ? () => _previewPublicProfile(false) : null,
           accent: accent,
           name: buyerName,
@@ -7843,7 +8384,6 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           email: _realAccountMode
               ? (widget.accountSession?.email ?? 'Signed in')
               : 'maya.chen@example.com',
-          onNotifications: () => go(AppPage.buyerNotificationPreferences),
           onRewards: () => go(AppPage.buyerRewardsDetail),
           onSaved: () => go(AppPage.savedItems),
           onSafety: () => go(AppPage.safetyGuide),
@@ -7942,7 +8482,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           onAccountLifecycle: widget.accountSession == null
               ? null
               : () => go(AppPage.accountLifecycle),
-          onLegalPrivacy: _openLegalPrivacy,
+          onNotificationPreferences: () => go(AppPage.buyerNotificationPreferences),
         );
       case AppPage.sellerSettings:
         return ApprovedSellerSettingsPage(
@@ -7967,7 +8507,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
           onAccountLifecycle: widget.accountSession == null
               ? null
               : () => go(AppPage.accountLifecycle),
-          onLegalPrivacy: _openLegalPrivacy,
+          onNotificationPreferences: () => go(AppPage.sellerNotificationPreferences),
         );
       case AppPage.accountSecurity:
         final securitySession = widget.accountSession;
@@ -7985,6 +8525,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         final lifecycleSession = widget.accountSession;
         final lifecycleUserId = lifecycleSession?.userId;
         return AccountLifecyclePage(
+          key: ValueKey((lifecycleUserId, _accountDeletionReceiptRevision)),
           seller: role == UserRole.seller,
           backend: createConfiguredAccountLifecycleBackend(),
           deletionActions: createConfiguredAccountDeletionActions(
@@ -8227,9 +8768,12 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             builder: (context, _) => ApprovedSellerHomePage(
               key:ValueKey('seller-home-${widget.accountSession?.userId ?? 'demo'}'),
               avatarMediaId:_profileAvatarMediaId,
+              startupSnapshot: _visibleHomeSnapshot(true),
               loadSummary:_realAccountMode ? _loadSellerHomeSummary : null,
               loadPlan: _realAccountMode ? _loadSellerHomePlan : null,
               todayMeetup: _sellerTodayMeetup(),
+              dealsInProgress: _sellerHomeDealCards(),
+              upcomingMeetings: _sellerHomeUpcomingMeetings(),
               onRefresh: () async {
                 await Future.wait([_marketplace.refreshSellerLeads(), _marketplace.refreshSellerOffers(),
                   _refreshRecommendedLeads(),_refreshAccountHealth(),
@@ -8258,7 +8802,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
               onBrowseRequests: () => resetTo(AppPage.marketplace),
               onOfferHistory: () => go(AppPage.sellerOfferHistory),
               sellerName: sellerName,
-              realLeads: _marketplace.isLeadsBacked ? _recentSellerLeads : null,
+              realLeads: _marketplace.isLeadsBacked ? _homeSellerLeads : null,
               sellerOffers: _marketplace.sellerOffers,
               leadsLoading: _marketplace.sellerLeadsLoading,
               leadsError: _marketplace.sellerLeadsError,
@@ -8487,7 +9031,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
                   unawaited(_openMeetingDirections(meeting)),
               onOpenChat: () => go(AppPage.sellerConversation),
               dealCompleted: dealCompleted,
-              completedMeetingIds: _confirmedMeetingIds,
+              completedMeetingIds: _sellerCompletedMeetingIds,
               onPinVerified: () {
                 setState(() {
                   dealCompleted = true;
@@ -8532,7 +9076,10 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
         return _sellerShell(
           selected: SellerNavDestination.more,
           child: ApprovedSellerMorePage(
-            onAddresses: widget.accountSession == null ? null : () => _openAddresses(true),
+            onTrustedContacts: _trustedMeetup == null
+                ? null
+                : () => unawaited(_openTrustedMeetup()),
+            onLegalPrivacy: _openLegalPrivacy,
             onViewPublicProfile: _realAccountMode ? () => _previewPublicProfile(true) : null,
             sellerName: sellerName,
             avatarMediaId: _profileAvatarMediaId,
@@ -8542,7 +9089,6 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
             onProfile: () => go(AppPage.sellerProfile),
             onEditProfile: () => go(AppPage.editProfile),
             onSettings: () => go(AppPage.sellerSettings),
-            onNotifications: () => go(AppPage.sellerNotificationPreferences),
             onAccessibility: () => go(AppPage.accessibility),
             onSafety: () => go(AppPage.safetyGuide),
             onHelp: () => go(AppPage.helpSupport),
@@ -8847,7 +9393,9 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
       return BuyerBottomNavigation(
         navigationKey: const ValueKey('global-buyer-bottom-navigation'),
         contentKey: const ValueKey('global-buyer-bottom-navigation-content'),
-        selected: ApprovedBuyerNavSelection.values[selectedIndex],
+        selected: page == AppPage.communityFeed
+            ? ApprovedBuyerNavSelection.feed
+            : ApprovedBuyerNavSelection.values[selectedIndex],
         callbacks: _approvedBuyerNavigation,
         accentColor: BuyerUiTokens.action,
       );
@@ -8883,6 +9431,7 @@ class _HocalistPrototypeState extends State<HocalistPrototype>
   }
 
   SellerNavDestination? _sellerSelectedNavigation(AppPage target) {
+    if (target == AppPage.communityFeed) return SellerNavDestination.feed;
     if (target == AppPage.sellerDashboard) {
       return SellerNavDestination.home;
     }

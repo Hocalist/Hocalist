@@ -32,7 +32,7 @@ class SellerAppShell extends StatelessWidget {
       child: SafeArea(
         child: Column(
           children: [
-            if (showHeader) ...[
+            if (showHeader && !FixedBrandHeaderScope.replacesPageHeader(context)) ...[
               SellerAppHeader(onNotifications: onNotifications),
               const Divider(height: 1, color: SellerUiColors.line),
             ],
@@ -56,6 +56,9 @@ class SellerAppHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (FixedBrandHeaderScope.replacesPageHeader(context)) {
+      return const SizedBox.shrink();
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final metrics = ApprovedReplicaMetrics.resolve(
@@ -97,6 +100,7 @@ class SellerAppHeader extends StatelessWidget {
                 ),
                 child: Row(
                         children: [
+                          const BrandMoreButton(),
                           logo,
                           const Spacer(),
                           SizedBox(width: metrics.geometry(5)),

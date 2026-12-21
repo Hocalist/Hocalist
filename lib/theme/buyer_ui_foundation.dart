@@ -291,6 +291,9 @@ class BuyerTopLevelHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (backButton == null && FixedBrandHeaderScope.replacesPageHeader(context)) {
+      return const SizedBox.shrink();
+    }
     final media = MediaQuery.of(context);
     final metrics =
         ApprovedReplicaScope.maybeOf(context) ??
@@ -354,6 +357,7 @@ class BuyerTopLevelHeader extends StatelessWidget {
           child: Row(
             children: [
               ?backButton,
+              const BrandMoreButton(),
               Expanded(child: Align(alignment: Alignment.centerLeft, child: logo)),
               SizedBox(width: metrics.geometry(8)),
               MarketplaceSearchButton(

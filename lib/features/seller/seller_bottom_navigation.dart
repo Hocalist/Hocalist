@@ -1,12 +1,13 @@
 import 'package:hocalist/theme/adaptive_palette.dart';
 import 'package:flutter/material.dart';
 import '../../components/hocalist_motion.dart';
+import '../../components/brand_home_link.dart';
 
 import '../../theme/seller_ui_foundation.dart';
 
 /// `leads` remains a valid nested-flow context even though it is no longer a
 /// visible bottom-navigation destination.
-enum SellerNavDestination { home, leads, store, meets, chats, more }
+enum SellerNavDestination { home, leads, store, meets, chats, more, feed }
 
 class SellerNavigationCallbacks {
   const SellerNavigationCallbacks({
@@ -89,7 +90,17 @@ class SellerBottomNavigation extends StatelessWidget {
             verticalOffset: -7,
             onTap: callbacks.onChats,
           ),
-          (
+          if (BrandHomeScope.navigationOf(context)?.onFeed case final openFeed?)
+            (
+              destination: SellerNavDestination.feed,
+              label: 'Feed',
+              asset: null,
+              icon: Icons.feed_outlined,
+              opticalSize: 25,
+              verticalOffset: 0,
+              onTap: openFeed,
+            )
+          else (
             destination: SellerNavDestination.more,
             label: 'More',
             asset: SellerAssets.navMore,

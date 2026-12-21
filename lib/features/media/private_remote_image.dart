@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../data/phase2/media/image_gateway.dart';
 import 'photo_preview.dart';
+import '../../data/home_read_cache.dart';
 
 class PrivateRemoteImage extends StatefulWidget {
   const PrivateRemoteImage({
@@ -12,7 +13,12 @@ class PrivateRemoteImage extends StatefulWidget {
     this.height,
     this.read,
     this.showWholeImage = false,
+    this.dashboardThumbnail = false,
+    this.previewOnTap = true,
     this.previewFooter,
+    this.onPhotoTap,
+    this.imageBuilder,
+    this.placeholder,
     super.key,
   });
   final String id;
@@ -20,7 +26,12 @@ class PrivateRemoteImage extends StatefulWidget {
   final double? height;
   final Future<Uint8List> Function(String id)? read;
   final bool showWholeImage;
+  final bool dashboardThumbnail;
+  final bool previewOnTap;
   final Widget? previewFooter;
+  final VoidCallback? onPhotoTap;
+  final Widget Function(Uint8List bytes)? imageBuilder;
+  final Widget? placeholder;
   @override
   State<PrivateRemoteImage> createState() => _PrivateRemoteImageState();
 }
@@ -37,12 +48,22 @@ class _PrivateRemoteImageState extends State<PrivateRemoteImage> {
 
   void load() {
     final run = ++generation;
+    final id = widget.id;
+    final read = widget.read;
+    Future<Uint8List> loadPhoto() =>
+        read?.call(id) ?? ImageGateway(Supabase.instance.client).read(id);
     loading =
-        Future.sync(
-          () =>
-              widget.read?.call(widget.id) ??
-              ImageGateway(Supabase.instance.client).read(widget.id),
-        ).then((value) {
+        Future.sync(() {
+          final user =
+              homeCacheEnabled &&
+                  widget.dashboardThumbnail &&
+                  widget.read == null
+              ? Supabase.instance.client.auth.currentUser?.id
+              : null;
+          return user == null
+              ? loadPhoto()
+              : HomeReadCache.instance.thumbnail(user, id, loadPhoto);
+        }).then((value) {
           if (mounted && run == generation) bytes = value;
           return value;
         });
@@ -50,6 +71,10 @@ class _PrivateRemoteImageState extends State<PrivateRemoteImage> {
     // Keep its error for the inline state without an unhandled async error.
     loading.ignore();
   }
+
+  Future<Uint8List> _readFull() =>
+      widget.read?.call(widget.id) ??
+      ImageGateway(Supabase.instance.client).read(widget.id);
 
   @override
   void didUpdateWidget(covariant PrivateRemoteImage old) {
@@ -81,23 +106,41 @@ class _PrivateRemoteImageState extends State<PrivateRemoteImage> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.done &&
             snapshot.hasData) {
+          final bytes = snapshot.data!;
+          if (widget.imageBuilder case final builder?) return builder(bytes);
+          final image = Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            cacheWidth: homeStartupOptimized && widget.dashboardThumbnail
+                ? 480
+                : null,
+          );
+          if (!widget.previewOnTap) return image;
           return PhotoPreview(
-            bytes: snapshot.data!,
+            bytes: bytes,
             showWholeImage: widget.showWholeImage,
             footer: widget.previewFooter,
-            child: Image.memory(snapshot.data!, fit: BoxFit.cover),
+            onTap: widget.onPhotoTap,
+            loadFull: homeCacheEnabled && widget.dashboardThumbnail
+                ? _readFull
+                : null,
+            child: image,
           );
         }
         if (snapshot.hasError) {
-          return Center(child: IconButton(
-            tooltip: 'Retry photo',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: () => setState(load),
-            icon: const Icon(Icons.refresh_rounded, size: 22),
-          ));
+          if (widget.placeholder case final placeholder?) return placeholder;
+          return Center(
+            child: IconButton(
+              tooltip: 'Retry photo',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              onPressed: () => setState(load),
+              icon: const Icon(Icons.refresh_rounded, size: 22),
+            ),
+          );
         }
-        return const Center(child: HocalistLoadingIndicator());
+        return widget.placeholder ??
+            const Center(child: HocalistLoadingIndicator());
       },
     ),
   );

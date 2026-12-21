@@ -7,7 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../accounts/fresh_session_token.dart';
 
 const _usbQa = bool.fromEnvironment('HOCALIST_USB_QA');
-const hocalistSupabaseUrl = _usbQa
+const hocalistCommunityReleaseQa = bool.fromEnvironment('HOCALIST_COMMUNITY_RELEASE_QA');
+const hocalistSupabaseUrl = _usbQa || hocalistCommunityReleaseQa
     ? 'http://127.0.0.1:48913'
     : 'https://icqwbzswokoulatomgql.supabase.co';
 const hocalistAuthCallback = 'com.hocalist.app://login-callback/';
@@ -132,6 +133,11 @@ Future<SupabaseClient> initializeHocalistProviders({
     throw const ProviderOperationException('mobile_only');
   }
   if (_usbQa && (!kDebugMode || publicKey != 'sb_publishable_local_hocalist_qa')) {
+    throw const ProviderOperationException('public_client_key_required');
+  }
+  if (hocalistCommunityReleaseQa &&
+      (defaultTargetPlatform != TargetPlatform.android ||
+          publicKey != 'sb_publishable_local_hocalist_qa')) {
     throw const ProviderOperationException('public_client_key_required');
   }
   var allowed = publicKey.startsWith('sb_publishable_');
