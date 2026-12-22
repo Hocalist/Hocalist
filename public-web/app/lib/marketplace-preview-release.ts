@@ -1,19 +1,19 @@
 // Both website download routes and the Android updater use this signed APK.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4153/Hocalist-Android-Preview-4153.apk',
-  bytes: 120791859,
-  sha256: 'ce138da948b64dd70bcd2445708f30ba10e524ee234368c87e4aa54fd912061f',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4159/Hocalist-Android-Preview-4159.apk',
+  bytes: 120873779,
+  sha256: '02537e0f5671f092364960f59149236e6264bab1a8d50fb07a97971fd4806321',
 } as const;
 
 export const marketplacePreviewRelease = {
-  build: 4153,
-  date: '21 December 2026',
+  build: 4159,
+  date: '22 December 2026',
   version: '1.0.0',
-  sourceCommit: '7878567b40d88f83380d6f603cfcdc8fae7cc32f',
+  sourceCommit: 'df5585312ee6a575d30c50dd9dc5584d1f75959e',
   notes: [
-    'Open the new Feed to read and share Community posts, photos, and replies.',
-    'Press and hold New post to open your saved posts and post history.',
-    'Report a Community post or reply and follow your case in Your cases.',
+    'Community has a refreshed layout with white cards and clearer topic labels.',
+    'Swipe across a post headline to see another post on the same topic.',
+    'Posts fade between each other and resize smoothly when a photo appears or disappears.',
   ],
   arm64: releaseAsset,
   arm32: releaseAsset,
