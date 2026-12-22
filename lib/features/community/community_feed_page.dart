@@ -26,6 +26,9 @@ const _communityTopicSwipeEnabled = bool.fromEnvironment(
 const _communityRedesignEnabled = bool.fromEnvironment(
   'HOCALIST_COMMUNITY_REDESIGN',
 );
+const _communityUniqueFeed = bool.fromEnvironment(
+  'HOCALIST_COMMUNITY_UNIQUE_FEED',
+);
 const _communityTopics = {
   'buying_advice': 'Buying advice',
   'selling_tip': 'Selling tip',
@@ -100,6 +103,12 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
   final _reportsInProgress = <String>{};
   final _likeInProgress = <String>{};
   final _likeChanges = <String, ({bool liked, int count})>{};
+  final _feedViewport = GlobalKey();
+  final _feedCardKeys = <String, GlobalKey>{};
+  final _seenPosts = <String>{};
+  final _sidewaysPosts = <String>{};
+  final _topicTrails = <String, ({List<String> history, String current})>{};
+  bool _visibilityCheckPending = false;
   final _communityPopups = <Route<dynamic>, Future<bool> Function()?>{};
   OverlayEntry? _feedShortcutOverlay;
   Route<dynamic>? _shortcutAnchor;
@@ -180,6 +189,113 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
     } catch (_) {
       // The builder displays a retry affordance.
     }
+  }
+
+  void _scheduleVisibilityCheck() {
+    if (!_communityUniqueFeed || _visibilityCheckPending) return;
+    _visibilityCheckPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _visibilityCheckPending = false;
+      if (mounted && _recordVisiblePosts()) setState(() {});
+    });
+  }
+
+  bool _recordVisiblePosts() {
+    final viewport = _feedViewport.currentContext?.findRenderObject();
+    if (viewport is! RenderBox ||
+        !viewport.attached ||
+        !viewport.hasSize ||
+        ModalRoute.of(context)?.isCurrent == false)
+      return false;
+    final clip = Offset.zero & viewport.size;
+    var changed = false;
+    for (final entry in _feedCardKeys.entries) {
+      final card = entry.value.currentContext?.findRenderObject();
+      if (card is! RenderBox ||
+          !card.attached ||
+          !card.hasSize ||
+          card.size.isEmpty)
+        continue;
+      final origin = card.localToGlobal(Offset.zero, ancestor: viewport);
+      final visible = clip.intersect(origin & card.size);
+      if (!visible.isEmpty &&
+          visible.height >= math.min(80, card.size.height * .4)) {
+        changed = _seenPosts.add(entry.key) || changed;
+      }
+    }
+    return changed;
+  }
+
+  Widget _uniqueTopicCard(
+    BuildContext context,
+    Map<String, dynamic> anchor,
+    List<Map<String, dynamic>> posts,
+  ) {
+    final id = anchor['id'] as String;
+    final allowed = {
+      for (final post in posts)
+        if (post['topic'] == anchor['topic']) post['id'] as String: post,
+    };
+    final trail = _topicTrails[id];
+    final history = (trail?.history ?? [id])
+        .where(allowed.containsKey)
+        .toList();
+    final selected = allowed[trail?.current] ?? anchor;
+    final current = selected['id'] as String;
+    final index = history.indexOf(current);
+    Map<String, dynamic>? nextUnseen() {
+      final next = _postsForTopic(
+        selected,
+        posts
+            .skip(posts.indexOf(anchor) + 1)
+            .where((post) => !_seenPosts.contains(post['id']))
+            .toList(),
+      );
+      return next.length > 1 ? next[1] : null;
+    }
+
+    void select(String post, {bool newPost = false}) {
+      setState(() {
+        if (newPost) {
+          history.add(post);
+          _seenPosts.add(current);
+          _seenPosts.add(post);
+          _sidewaysPosts.add(post);
+        }
+        _topicTrails[id] = (history: history, current: post);
+      });
+    }
+
+    void advance() {
+      if (index + 1 < history.length) {
+        select(history[index + 1]);
+        return;
+      }
+      final seenChanged = _recordVisiblePosts();
+      final next = nextUnseen();
+      if (next != null) {
+        select(next['id'] as String, newPost: true);
+      } else if (seenChanged) {
+        setState(() {});
+      }
+    }
+
+    final navigation = (
+      previous: index > 0 ? () => select(history[index - 1]) : null,
+      next: index + 1 < history.length || nextUnseen() != null ? advance : null,
+    );
+    return SizeChangedLayoutNotifier(
+      key: _feedCardKeys.putIfAbsent(id, GlobalKey.new),
+      child: _CommunityTopicTransition(
+        postId: current,
+        child: _postCard(
+          context,
+          selected,
+          topicNavigation: navigation,
+          modern: _communityRedesignEnabled,
+        ),
+      ),
+    );
   }
 
   Future<T?> _showCommunitySheet<T>({
@@ -918,10 +1034,25 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
           final posts = snapshot.connectionState == ConnectionState.done
               ? snapshot.data ?? const <Map<String, dynamic>>[]
               : const <Map<String, dynamic>>[];
+          final visiblePosts = _communityUniqueFeed
+              ? posts
+                    .where((post) => !_sidewaysPosts.contains(post['id']))
+                    .toList()
+              : posts;
+          _scheduleVisibilityCheck();
           return ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-            itemCount: posts.isEmpty ? 2 : posts.length + 1,
+            itemCount: visiblePosts.isEmpty ? 2 : visiblePosts.length + 1,
+            findChildIndexCallback: !_communityUniqueFeed
+                ? null
+                : (key) {
+                    if (key is! ValueKey<String>) return null;
+                    final index = visiblePosts.indexWhere(
+                      (post) => post['id'] == key.value,
+                    );
+                    return index < 0 ? null : index + 1;
+                  },
             itemBuilder: (context, index) {
               if (index == 0) {
                 final canPost =
@@ -976,7 +1107,7 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
                   ),
                 );
               }
-              if (posts.isEmpty) {
+              if (visiblePosts.isEmpty) {
                 return Center(
                   child: snapshot.hasError
                       ? TextButton(
@@ -993,7 +1124,13 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
                         ),
                 );
               }
-              final post = posts[index - 1];
+              final post = visiblePosts[index - 1];
+              if (_communityUniqueFeed) {
+                return KeyedSubtree(
+                  key: ValueKey(post['id'] as String),
+                  child: _uniqueTopicCard(context, post, posts),
+                );
+              }
               final related = _communityTopicSwipeEnabled
                   ? _postsForTopic(post, posts)
                   : [post];
@@ -1019,12 +1156,27 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
         },
       ),
     );
-    if (!_communityRedesignEnabled) return feed;
+    final trackedFeed = _communityUniqueFeed
+        ? SizedBox.expand(
+            key: _feedViewport,
+            child: NotificationListener<Notification>(
+              onNotification: (event) {
+                if (event is ScrollNotification ||
+                    event is SizeChangedLayoutNotification) {
+                  _scheduleVisibilityCheck();
+                }
+                return false;
+              },
+              child: feed,
+            ),
+          )
+        : feed;
+    if (!_communityRedesignEnabled) return trackedFeed;
     return ColoredBox(
       color: Theme.of(context).brightness == Brightness.light
           ? const Color(0xfffaf9f8)
           : Theme.of(context).scaffoldBackgroundColor,
-      child: feed,
+      child: trackedFeed,
     );
   }
 
@@ -1304,7 +1456,22 @@ class _CommunityTopicRowState extends State<_CommunityTopicRow> {
       previous: _index > 0 ? () => _move(-1) : null,
       next: _index < widget.posts.length - 1 ? () => _move(1) : null,
     ));
-    if (HocalistMotion.reduced(context)) return card;
+    return _CommunityTopicTransition(
+      postId: selected['id'] as String,
+      child: card,
+    );
+  }
+}
+
+class _CommunityTopicTransition extends StatelessWidget {
+  const _CommunityTopicTransition({required this.postId, required this.child});
+
+  final String postId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (HocalistMotion.reduced(context)) return child;
     return ClipRect(
       child: AnimatedSize(
         duration: const Duration(milliseconds: 340),
@@ -1332,7 +1499,7 @@ class _CommunityTopicRowState extends State<_CommunityTopicRow> {
               if (current != null) current,
             ],
           ),
-          child: KeyedSubtree(key: ValueKey(selected['id']), child: card),
+          child: KeyedSubtree(key: ValueKey(postId), child: child),
         ),
       ),
     );

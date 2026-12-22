@@ -58,7 +58,11 @@ void main() {
       if (const bool.fromEnvironment('HOCALIST_COMMUNITY_REDESIGN')) {
         expect(find.widgetWithText(FilledButton, 'New post'), findsOneWidget);
         for (final id in ['a', 'b']) {
-          final card = tester.widget<Container>(find.byKey(ValueKey(id)));
+          final card = tester.widget<Container>(
+            find.byWidgetPredicate(
+              (widget) => widget is Container && widget.key == ValueKey(id),
+            ),
+          );
           expect((card.decoration! as BoxDecoration).color, Colors.white);
         }
       }
@@ -141,6 +145,79 @@ void main() {
       expect(tester.takeException(), isNull);
     },
     skip: !const bool.fromEnvironment('HOCALIST_COMMUNITY_TOPIC_SWIPE'),
+  );
+  testWidgets(
+    'A topic swipe skips seen posts and removes the revealed vertical copy',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 500);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final posts = [
+        _post('own', 'Avery', 'Already seen in Feed', 'meetup_tip')
+          ..['is_author'] = true,
+        _post('anchor', 'Blake', 'Second meetup tip', 'meetup_tip'),
+        _post('gap', 'Cameron', 'Different topic', 'buying_advice', photos: 2),
+        _post('unseen', 'Drew', 'Seen through a swipe', 'meetup_tip'),
+        _post('end', 'Ellis', 'End of mixed Feed', 'selling_tip'),
+      ];
+      final pixel = base64Encode(img.encodePng(img.Image(width: 8, height: 8)));
+      final client = (await tester.runAsync(
+        () async => buildSyntheticSupabaseClient(
+          MockClient(
+            (request) async => http.Response(
+              jsonEncode(
+                request.url.pathSegments.last == 'community_feed_at'
+                    ? posts
+                    : pixel,
+              ),
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            ),
+          ),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CommunityFeedPage(client: client, sellerMode: false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Already seen in Feed').hitTestable(), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Second meetup tip').hitTestable(),
+        130,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.drag(find.text('Second meetup tip'), const Offset(-160, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Seen through a swipe').hitTestable(), findsOneWidget);
+      expect(find.text('Second meetup tip'), findsNothing);
+      await tester.drag(
+        find.text('Seen through a swipe'),
+        const Offset(160, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Second meetup tip').hitTestable(), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('End of mixed Feed').hitTestable(),
+        170,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Seen through a swipe'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Second meetup tip').hitTestable(),
+        -170,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Second meetup tip').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    skip: !const bool.fromEnvironment('HOCALIST_COMMUNITY_UNIQUE_FEED'),
   );
 }
 
