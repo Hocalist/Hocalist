@@ -20,6 +20,12 @@ import 'community_count.dart';
 import 'community_direct_deal.dart';
 
 const _communityPhotoLimit = 4;
+const _communityTopicSwipeEnabled = bool.fromEnvironment(
+  'HOCALIST_COMMUNITY_TOPIC_SWIPE',
+);
+const _communityRedesignEnabled = bool.fromEnvironment(
+  'HOCALIST_COMMUNITY_REDESIGN',
+);
 const _communityTopics = {
   'buying_advice': 'Buying advice',
   'selling_tip': 'Selling tip',
@@ -47,6 +53,26 @@ enum _PostHistory {
 }
 
 typedef _CommunityDraft = ({String body, String headline, String topic});
+typedef _TopicNavigation = ({VoidCallback? previous, VoidCallback? next});
+
+List<Map<String, dynamic>> _postsForTopic(
+  Map<String, dynamic> first,
+  List<Map<String, dynamic>> feed,
+) {
+  final topic = first['topic'];
+  if (!_communityTopics.containsKey(topic)) return [first];
+  // Feed cards expose the public author name, and identify the signed-in author
+  // separately so their buyer and seller display names are treated as one.
+  String author(Map<String, dynamic> post) => post['is_author'] == true
+      ? 'self'
+      : 'name:${(post['author_name'] as String).trim().toLowerCase()}';
+  final authors = {author(first)};
+  return [
+    first,
+    for (final post in feed)
+      if (post['topic'] == topic && authors.add(author(post))) post,
+  ];
+}
 
 class CommunityFeedPage extends StatefulWidget {
   const CommunityFeedPage({
@@ -884,7 +910,7 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
 
   @override
   Widget build(BuildContext context) {
-    return RefreshIndicator(
+    final feed = RefreshIndicator(
       onRefresh: _reload,
       child: FutureBuilder(
         future: _posts,
@@ -898,6 +924,12 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
             itemCount: posts.isEmpty ? 2 : posts.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) {
+                final canPost =
+                    snapshot.hasData &&
+                    snapshot.connectionState == ConnectionState.done;
+                if (_communityRedesignEnabled) {
+                  return _redesignedHeading(context, canPost);
+                }
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: Row(
@@ -934,12 +966,7 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
                               ),
                             ),
                           ),
-                          onPressed:
-                              snapshot.hasData &&
-                                  snapshot.connectionState ==
-                                      ConnectionState.done
-                              ? () => _compose(null)
-                              : null,
+                          onPressed: canPost ? () => _compose(null) : null,
                           icon: const Icon(Icons.add, size: 18),
                           label: const Text('New post'),
                           onLongPress: _showPostHistory,
@@ -966,8 +993,97 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
                         ),
                 );
               }
-              return _postCard(context, posts[index - 1]);
+              final post = posts[index - 1];
+              final related = _communityTopicSwipeEnabled
+                  ? _postsForTopic(post, posts)
+                  : [post];
+              if (related.length == 1) {
+                return _postCard(
+                  context,
+                  post,
+                  modern: _communityRedesignEnabled,
+                );
+              }
+              return _CommunityTopicRow(
+                key: ValueKey(post['id']),
+                posts: related,
+                builder: (context, selected, navigation) => _postCard(
+                  context,
+                  selected,
+                  topicNavigation: navigation,
+                  modern: _communityRedesignEnabled,
+                ),
+              );
             },
+          );
+        },
+      ),
+    );
+    if (!_communityRedesignEnabled) return feed;
+    return ColoredBox(
+      color: Theme.of(context).brightness == Brightness.light
+          ? const Color(0xfffaf9f8)
+          : Theme.of(context).scaffoldBackgroundColor,
+      child: feed,
+    );
+  }
+
+  Widget _redesignedHeading(BuildContext context, bool canPost) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final title = Text(
+      'Community',
+      style: _communityHeadline(theme.textTheme.headlineSmall, 33),
+    );
+    final compose = Semantics(
+      hint: 'Press and hold to open saved posts or your posts',
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: dark
+              ? theme.colorScheme.primary
+              : BuyerUiTokens.action,
+          foregroundColor: dark ? theme.colorScheme.onPrimary : Colors.white,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          textStyle: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        onPressed: canPost ? () => _compose(null) : null,
+        onLongPress: _showPostHistory,
+        icon: const Icon(Icons.add, size: 19),
+        label: const Text('New post'),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 16),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final stacked =
+              bounds.maxWidth < 300 ||
+              MediaQuery.textScalerOf(context).scale(33) > 46;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (stacked)
+                title
+              else
+                Row(
+                  children: [
+                    Expanded(child: title),
+                    const SizedBox(width: 8),
+                    compose,
+                  ],
+                ),
+              const SizedBox(height: 4),
+              Text(
+                'Advice for buying and selling locally.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: HocalistPalette.text(context, BuyerUiTokens.muted),
+                ),
+              ),
+              if (stacked) ...[const SizedBox(height: 8), compose],
+            ],
           );
         },
       ),
@@ -980,6 +1096,8 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
     VoidCallback? refreshHistory,
     bool showActions = true,
     bool fullDescription = false,
+    _TopicNavigation? topicNavigation,
+    bool modern = false,
   }) {
     final id = post['id'] as String;
     final changed = _likeChanges[id];
@@ -988,24 +1106,70 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
     final replyCount = (post['replies'] as num).toInt();
     final takeaway = post['takeaway'] as String?;
     final photoCount = _communityPhotoCount(post);
+    final actionStyle = modern
+        ? IconButton.styleFrom(
+            foregroundColor: HocalistPalette.text(context, BuyerUiTokens.muted),
+            iconSize: 20,
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+          )
+        : null;
+    final likeAction = IconButton(
+      key: ValueKey('community-like-$id'),
+      style: actionStyle,
+      tooltip:
+          '${liked ? 'Unlike' : 'Like'} post ($likeCount ${likeCount == 1 ? 'like' : 'likes'})',
+      isSelected: liked,
+      selectedIcon: _CommunityCountIcon(
+        icon: Icons.thumb_up_alt,
+        count: likeCount,
+        color: HocalistPalette.text(context, BuyerUiTokens.action),
+      ),
+      icon: _CommunityCountIcon(
+        icon: Icons.thumb_up_alt_outlined,
+        count: likeCount,
+      ),
+      onPressed: _likeInProgress.contains(id)
+          ? null
+          : () async {
+              await _like(id, !liked);
+              refreshHistory?.call();
+            },
+    );
+    final replyAction = IconButton(
+      key: ValueKey('community-reply-$id'),
+      style: actionStyle,
+      tooltip: 'Reply ($replyCount ${replyCount == 1 ? 'reply' : 'replies'})',
+      onPressed: () async {
+        await _openReplies(post);
+        refreshHistory?.call();
+      },
+      icon: _CommunityCountIcon(
+        icon: Icons.chat_bubble_outline,
+        count: replyCount,
+      ),
+    );
     return Container(
       key: ValueKey(id),
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 7),
+      padding: modern
+          ? const EdgeInsets.fromLTRB(16, 15, 16, 3)
+          : const EdgeInsets.fromLTRB(14, 14, 14, 7),
       decoration: BoxDecoration(
         color: HocalistPalette.surface(context, BuyerUiTokens.surface),
         border: Border.all(
           color: HocalistPalette.border(context, BuyerUiTokens.border),
         ),
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(modern ? 16 : 15),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _CommunityMessage(
+          _postMessageContent(
             row: post,
-            post: true,
             fullDescription: fullDescription,
+            topicNavigation: topicNavigation,
+            modern: modern,
             trailing: !showActions
                 ? null
                 : IconButton(
@@ -1059,58 +1223,151 @@ class _CommunityFeedPageState extends State<CommunityFeedPage>
               ),
             ),
           const SizedBox(height: 8),
-          const Divider(height: 1),
-          Row(
-            children: [
-              Expanded(
-                child: IconButton(
-                  key: ValueKey('community-like-$id'),
-                  tooltip:
-                      '${liked ? 'Unlike' : 'Like'} post ($likeCount ${likeCount == 1 ? 'like' : 'likes'})',
-                  isSelected: liked,
-                  selectedIcon: _CommunityCountIcon(
-                    icon: Icons.thumb_up_alt,
-                    count: likeCount,
-                    color: HocalistPalette.text(context, BuyerUiTokens.action),
-                  ),
-                  icon: _CommunityCountIcon(
-                    icon: Icons.thumb_up_alt_outlined,
-                    count: likeCount,
-                  ),
-                  onPressed: _likeInProgress.contains(id)
-                      ? null
-                      : () async {
-                          await _like(id, !liked);
-                          refreshHistory?.call();
-                        },
+          if (modern)
+            Wrap(spacing: 12, children: [likeAction, replyAction])
+          else ...[
+            const Divider(height: 1),
+            Row(
+              children: [
+                Expanded(child: likeAction),
+                Container(
+                  width: 1,
+                  height: 22,
+                  color: HocalistPalette.border(context, BuyerUiTokens.border),
                 ),
-              ),
-              Container(
-                width: 1,
-                height: 22,
-                color: HocalistPalette.border(context, BuyerUiTokens.border),
-              ),
-              Expanded(
-                child: IconButton(
-                  key: ValueKey('community-reply-$id'),
-                  tooltip:
-                      'Reply ($replyCount ${replyCount == 1 ? 'reply' : 'replies'})',
-                  onPressed: () async {
-                    await _openReplies(post);
-                    refreshHistory?.call();
-                  },
-                  icon: _CommunityCountIcon(
-                    icon: Icons.chat_bubble_outline,
-                    count: replyCount,
-                  ),
-                ),
-              ),
-            ],
-          ),
+                Expanded(child: replyAction),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
+
+  Widget _postMessageContent({
+    required Map<String, dynamic> row,
+    required bool fullDescription,
+    required _TopicNavigation? topicNavigation,
+    required bool modern,
+    Widget? trailing,
+  }) {
+    final message = _CommunityMessage(
+      row: row,
+      post: true,
+      fullDescription: fullDescription,
+      trailing: trailing,
+      topicNavigation: topicNavigation,
+      modern: modern,
+    );
+    return topicNavigation == null
+        ? message
+        : _CommunityTopicSwipe(navigation: topicNavigation, child: message);
+  }
+}
+
+class _CommunityTopicRow extends StatefulWidget {
+  const _CommunityTopicRow({
+    required this.posts,
+    required this.builder,
+    super.key,
+  });
+
+  final List<Map<String, dynamic>> posts;
+  final Widget Function(BuildContext, Map<String, dynamic>, _TopicNavigation)
+  builder;
+
+  @override
+  State<_CommunityTopicRow> createState() => _CommunityTopicRowState();
+}
+
+class _CommunityTopicRowState extends State<_CommunityTopicRow> {
+  int _index = 0;
+
+  @override
+  void didUpdateWidget(covariant _CommunityTopicRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final selectedId = oldWidget.posts[_index]['id'];
+    final match = widget.posts.indexWhere((post) => post['id'] == selectedId);
+    _index = match < 0 ? 0 : match;
+  }
+
+  void _move(int direction) {
+    final next = _index + direction;
+    if (next < 0 || next >= widget.posts.length) return;
+    setState(() => _index = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.posts[_index];
+    final card = widget.builder(context, selected, (
+      previous: _index > 0 ? () => _move(-1) : null,
+      next: _index < widget.posts.length - 1 ? () => _move(1) : null,
+    ));
+    if (HocalistMotion.reduced(context)) return card;
+    return ClipRect(
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 340),
+        curve: Curves.easeInOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeInOut,
+          switchOutCurve: Curves.easeInOut,
+          layoutBuilder: (current, outgoing) => Stack(
+            alignment: Alignment.topCenter,
+            clipBehavior: Clip.none,
+            children: [
+              // Measure the new card only. Keep the old one visible until it
+              // fades away, without leaving its controls active.
+              for (final post in outgoing)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: ExcludeFocus(child: ExcludeSemantics(child: post)),
+                  ),
+                ),
+              if (current != null) current,
+            ],
+          ),
+          child: KeyedSubtree(key: ValueKey(selected['id']), child: card),
+        ),
+      ),
+    );
+  }
+}
+
+class _CommunityTopicSwipe extends StatefulWidget {
+  const _CommunityTopicSwipe({required this.navigation, required this.child});
+  final _TopicNavigation navigation;
+  final Widget child;
+
+  @override
+  State<_CommunityTopicSwipe> createState() => _CommunityTopicSwipeState();
+}
+
+class _CommunityTopicSwipeState extends State<_CommunityTopicSwipe> {
+  double _distance = 0;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onHorizontalDragStart: (_) => _distance = 0,
+    onHorizontalDragUpdate: (event) => _distance += event.primaryDelta ?? 0,
+    onHorizontalDragEnd: (event) {
+      final velocity = event.primaryVelocity ?? 0;
+      final motion = _distance.abs() >= 36 ? _distance : velocity;
+      if (_distance.abs() < 36 && velocity.abs() < 360) return;
+      final leftward = motion < 0;
+      final forward =
+          leftward == (Directionality.of(context) == TextDirection.ltr);
+      (forward ? widget.navigation.next : widget.navigation.previous)?.call();
+    },
+    child: widget.child,
+  );
 }
 
 int _communityPhotoCount(Map<String, dynamic> post) =>
@@ -1323,12 +1580,16 @@ class _CommunityMessage extends StatelessWidget {
     this.post = false,
     this.trailing,
     this.fullDescription = false,
+    this.topicNavigation,
+    this.modern = false,
   });
 
   final Map<String, dynamic> row;
   final bool post;
   final Widget? trailing;
   final bool fullDescription;
+  final _TopicNavigation? topicNavigation;
+  final bool modern;
 
   @override
   Widget build(BuildContext context) {
@@ -1348,8 +1609,19 @@ class _CommunityMessage extends StatelessWidget {
     final avatar = row['avatar_media_id'] as String?;
     final headline = row['headline'] as String?;
     final topic = post ? _communityTopics[row['topic']] : null;
+    final topicStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: HocalistPalette.text(context, BuyerUiTokens.action),
+      fontWeight: FontWeight.w800,
+    );
+    final navigateTopic = topicNavigation?.next ?? topicNavigation?.previous;
     final initials = CircleAvatar(
-      radius: 19,
+      radius: modern ? 21 : 19,
+      backgroundColor: modern
+          ? HocalistPalette.surface(context, BuyerUiTokens.activeSurface)
+          : null,
+      foregroundColor: modern
+          ? HocalistPalette.text(context, BuyerUiTokens.action)
+          : null,
       child: Text(name.characters.first.toUpperCase()),
     );
     return Column(
@@ -1363,7 +1635,7 @@ class _CommunityMessage extends StatelessWidget {
               ClipOval(
                 child: PrivateRemoteImage(
                   id: avatar,
-                  size: 38,
+                  size: modern ? 42 : 38,
                   previewOnTap: false,
                   placeholder: initials,
                 ),
@@ -1379,7 +1651,11 @@ class _CommunityMessage extends StatelessWidget {
                     children: [
                       Text(
                         name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontWeight: modern
+                              ? FontWeight.w800
+                              : FontWeight.w700,
+                        ),
                       ),
                       Text(
                         '· $when',
@@ -1388,17 +1664,41 @@ class _CommunityMessage extends StatelessWidget {
                     ],
                   ),
                   if (topic != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      topic,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: HocalistPalette.text(
-                          context,
-                          BuyerUiTokens.action,
+                    SizedBox(height: modern ? 4 : 2),
+                    if (modern)
+                      _communityTopicPill(
+                        context,
+                        topic,
+                        topicStyle,
+                        navigateTopic,
+                      )
+                    else if (navigateTopic == null)
+                      Text(topic, style: topicStyle)
+                    else
+                      Tooltip(
+                        message: topicNavigation?.next != null
+                            ? 'Next post about ${topic.toLowerCase()}'
+                            : 'Previous post about ${topic.toLowerCase()}',
+                        child: InkWell(
+                          onTap: navigateTopic,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(child: Text(topic, style: topicStyle)),
+                                Icon(
+                                  topicNavigation?.next != null
+                                      ? Icons.chevron_right
+                                      : Icons.chevron_left,
+                                  size: 17,
+                                  color: topicStyle?.color,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        fontWeight: FontWeight.w800,
                       ),
-                    ),
                   ],
                 ],
               ),
@@ -1406,13 +1706,15 @@ class _CommunityMessage extends StatelessWidget {
             if (trailing != null) trailing!,
           ],
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: modern ? 13 : 10),
         if (post && headline != null) ...[
           Text(
             headline,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+            style: modern
+                ? _communityHeadline(Theme.of(context).textTheme.titleLarge, 23)
+                : Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 4),
         ],
@@ -1426,6 +1728,57 @@ class _CommunityMessage extends StatelessWidget {
       ],
     );
   }
+
+  Widget _communityTopicPill(
+    BuildContext context,
+    String topic,
+    TextStyle? style,
+    VoidCallback? navigate,
+  ) {
+    final forward = topicNavigation?.next != null;
+    final pill = Material(
+      color: HocalistPalette.surface(context, BuyerUiTokens.activeSurface),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: navigate,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: Text(topic, style: style)),
+              if (navigate != null)
+                Icon(
+                  forward ? Icons.chevron_right : Icons.chevron_left,
+                  size: 17,
+                  color: style?.color,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return navigate == null
+        ? pill
+        : Tooltip(
+            message: forward
+                ? 'Next post about ${topic.toLowerCase()}'
+                : 'Previous post about ${topic.toLowerCase()}',
+            child: pill,
+          );
+  }
+}
+
+TextStyle _communityHeadline(TextStyle? base, double size) {
+  final style = base ?? const TextStyle();
+  return style.copyWith(
+    fontFamily: style.fontFamily == 'Nunito' ? 'Archivo' : style.fontFamily,
+    fontSize: size,
+    height: 1.12,
+    letterSpacing: -.45,
+    fontWeight: FontWeight.w800,
+  );
 }
 
 class _CommunityDescription extends StatefulWidget {
