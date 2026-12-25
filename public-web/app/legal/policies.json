@@ -21,7 +21,9 @@
         "title": "Marketplace activity",
         "body": [
           "We process requests, offers, store listings, photos, messages, meetup details, PIN confirmations, reviews, and support or safety reports to operate the marketplace. We use account activity to show relevant requests, manage seller access and limits, administer fees and rewards, prevent abuse, and help resolve issues. Public store listings and profile details you make public can be seen by others. Requests and offers are visible to the users eligible to view them, and messages are visible to the people in the conversation.",
-          "When you save a seller on the desktop dashboard, Hocalist stores that choice in your account so you can find the seller again. Your saved list is private to your account and can show your latest confirmed purchase with that seller. You can remove a saved seller at any time."
+          "When you save a seller on the desktop dashboard, Hocalist stores that choice in your account so you can find the seller again. Your saved list is private to your account and can show your latest confirmed purchase with that seller. You can remove a saved seller at any time.",
+          "Pro and Elite sellers can bookmark buyers after a PIN-confirmed purchase and save private notes. Removing a bookmark hides the buyer from Customers. The note remains available if the seller saves that buyer again.",
+          "Elite sellers with access to a request or an eligible customer can see purchase insights once the buyer has at least five concluded requests. These include request categories, confirmed purchases, the last purchase date and category, purchases with that seller and the number of published reviews. This history describes past activity."
         ]
       },
       {
@@ -40,7 +42,10 @@
       {
         "title": "Billing and rewards",
         "body": [
-          "Stripe handles payment or payout details for Hocalist platform charges and eligible reward withdrawals. Hocalist keeps records such as payment status, invoices, transaction references, wallet entries, and payout status to run billing and respond to disputes. Hocalist does not store complete payment card numbers. Buyers and sellers arrange payment for the item or service directly with each other."
+          "Stripe handles payment or payout details for Hocalist platform charges and eligible reward withdrawals. Hocalist keeps records such as payment status, invoices, transaction references, wallet entries, and payout status to run billing and respond to disputes. Hocalist does not store complete payment card numbers. Buyers and sellers arrange payment for the item or service directly with each other.",
+          "Hocalist stores seller checkout links and invoice details for the accepted deal. A request for an invoice from Manage meetup is shared with the seller in the deal chat. After the buyer accepts the invoice and both people confirm the meetup, the buyer can open the seller’s checkout through Manage meetup or the deal chat. Hocalist records checkout access and any early approval. The seller’s provider handles payment and applies its own privacy practices. Hocalist does not process the item payment or issue refunds. Hocalist records the buyer’s confirmation of payment and receipt when it shows the invoice PIN. Seller verification confirms the sale in Hocalist. The provider does not verify this confirmation for Hocalist.",
+          "Pro and Elite sellers can send an invoice after the buyer accepts the offer. Before the agreed meetup day, the buyer must type I APPROVE to open checkout and the seller must separately type I APPROVE to verify the PIN. Paying early risks losing the payment if the seller fails to deliver. The buyer’s reward requires PIN verification and collection of the full targeting fee. Hocalist records the seller’s approval, time, meetup and fee details. The remaining targeting fee can apply even if the buyer never pays.",
+          "When both people agree to reschedule after PIN verification, Hocalist makes invoice checkout available on the new meetup day. The original verification and platform charge record carry over. Canceling the meetup closes the Hocalist invoice for both people and removes its checkout button. Any payments through the seller’s provider are handled through that provider."
         ]
       },
       {
@@ -63,7 +68,7 @@
         ]
       }
     ],
-    "version": "2026-12-21",
+    "version": "2026-12-26.1",
     "support": [
       "data",
       "privacy",
@@ -97,7 +102,8 @@
       {
         "title": "Offers, meetup changes, and purchase confirmation",
         "body": [
-          "Review an offer and its terms before accepting. Request changes through the applicable Hocalist controls. Use the purchase PIN only when the purchase has taken place. Either party can cancel a meetup through the app. A no-show selection records that party’s stated reason for canceling."
+          "Review an offer and its terms before accepting. Request changes through the applicable Hocalist controls. Use the purchase PIN only when the purchase has taken place. Either party can cancel a meetup through the app. A no-show selection records that party’s stated reason for canceling.",
+          "Pro and Elite sellers can send invoices after the buyer accepts an offer. Checkout requires an accepted invoice and a confirmed meetup. Pay through the seller’s provider and confirm you received the item or service before Hocalist shows the PIN. Before meetup day, the buyer must type I APPROVE to open checkout and the seller must separately type I APPROVE to verify the PIN. Paying early risks losing your money. An unverified PIN or unpaid targeting fee can prevent a reward."
         ]
       },
       {
@@ -113,7 +119,7 @@
         ]
       }
     ],
-    "version": "2026-12-01",
+    "version": "2026-12-26",
     "support": [
       "general",
       "legal"
@@ -128,13 +134,22 @@
       {
         "title": "Subscriptions, trials, and cancellation",
         "body": [
-          "The selected plan and billing period determine your price. The plan screen shows what you pay today and, if you start an eligible 14-day trial, when the trial ends and what the renewal will cost. A recurring plan renews unless canceled. Use Plans & credits or your seller billing account to cancel. Check the cancellation confirmation for the date paid access or trial access ends."
+          "Free costs $0, Pro costs $15 per month and Elite costs $30 per month. The plan screen shows what you pay today and, if you start an eligible 14-day trial, when the trial ends and what the renewal will cost. A recurring plan renews unless canceled. Use Plans & credits or your seller billing account to cancel. Check the cancellation confirmation for the date paid access or trial access ends."
+        ]
+      },
+      {
+        "title": "Seller benefits",
+        "body": [
+          "Free sellers can earn Pro for the next calendar month with seven PIN-confirmed sales this month, counted in UTC. Free plans include in-app ads. Pro and Elite sellers can withdraw an open offer before the buyer responds and can bookmark confirmed buyers in Meets. Elite sellers can view customer insights when the buyer has at least five concluded requests."
         ]
       },
       {
         "title": "Wallet credits and targeting charges",
         "body": [
-          "HocaCredits fund eligible targeting charges. An initial fee can apply when the buyer replies to an offer. If the buyer confirms a purchase with your offer’s PIN, any initial fee paid counts toward the winning total. Prepaid rates and applicable plan benefits affect the amount. Check the rates shown before authorizing a charge. Where saved-card targeting is available, it requires its own authorization."
+          "1 HC equals $2. Sending an offer is free. The buyer’s maximum budget sets the fee. Your first reply or confirmation uses an eligible complimentary lead or commits the full fee. If the buyer accepts first, a hold lasts up to 24 hours or until the request expires, whichever comes first.",
+          "Paid Free leads and paid Pro or Elite leads above $100 use a 30% contact fee and 70% at PIN confirmation for the winner. Free and Pro contact charges apply even if nobody buys. Elite contact charges require a confirmed purchase with any seller. On deals up to $100, paid Pro and Elite sellers pay only if they win. Unused credits return to the wallet.",
+          "Free, Pro and Elite include 3, 10 and 20 complimentary leads per month respectively for requests up to $100. Unused leads expire each month. For paid leads you need enough HocaCredits for the full fee before replying or confirming. Top up your wallet or upgrade if you need more credits. New offers never trigger an automatic saved-card charge. Earlier commitments keep their original terms.",
+          "For requests up to $400, deposits of $20 to $39.99 save 2.5% on Free, 10% on Pro and 15% on Elite. Deposits of $40 or more save 5%, 15% and 20% respectively. The oldest credits are used first and keep their original deposit tier. Purchased credits cannot be withdrawn or transferred."
         ]
       },
       {
@@ -146,17 +161,20 @@
       {
         "title": "Buyer rewards and withdrawals",
         "body": [
-          "Rewards can be earned when an eligible purchase is confirmed with a PIN and qualifying targeting fees are collected. A buyer may request withdrawal once their eligible balance reaches the minimum displayed in Rewards. Review the amount, any fee, and the amount you will receive before submitting. Payouts may require identity or payment-provider verification."
+          "A verified purchase PIN unlocks eligible rewards from each qualifying seller. Paid winners contribute up to $1 and paid losing sellers up to $0.50 each. Complimentary Pro and Elite leads contribute $0.15 and $0.10. The withdrawal minimum is 10 HC ($20) and the fee is 1.25 HC ($2.50).",
+          "Rewards can be earned when an eligible purchase is confirmed with a PIN and qualifying targeting fees are collected. A buyer may request withdrawal once their eligible balance reaches the minimum displayed in Rewards. Review the amount, any fee, and the amount you will receive before submitting. Payouts may require identity or payment-provider verification.",
+          "For invoices, a reward becomes pending after PIN verification and collection of the full targeting fee. It becomes available 24 hours after the agreed meetup day ends in the meetup’s time zone. An accepted reschedule moves that deadline. A report about the deal pauses the reward during review. Cancellation or fee reversal removes the reward. If the fee is recovered and the invoice still qualifies, Hocalist restores the same reward. Hocalist reviews amounts already withdrawn before making any adjustment. Pending rewards do not count toward the $20 withdrawal minimum."
         ]
       },
       {
         "title": "Direct purchases",
         "body": [
-          "Buyer-to-seller item payments happen directly between the parties. Hocalist does not process those payments or issue refunds for them."
+          "Buyer-to-seller item payments happen directly between the parties. Hocalist does not process those payments or issue refunds for them.",
+          "The seller’s payment provider handles invoice checkout. The buyer must confirm payment and receipt of the item or service before Hocalist shows the purchase PIN. If you pay early, you may lose your money if the seller fails to deliver. A seller who verifies the PIN early may incur the remaining fee even if the buyer never pays. Both actions require separate I APPROVE acknowledgments before meetup day."
         ]
       }
     ],
-    "version": "2026-12-01",
+    "version": "2026-12-26.1",
     "support": [
       "billing"
     ]
@@ -170,7 +188,8 @@
       {
         "title": "Location and live sharing",
         "body": [
-          "Allowing a location permission makes device location available for a feature that asks for it. Live meetup sharing starts when you choose to share, and it can continue while your screen is locked. Stop it in Hocalist or change location access in Android Settings. An active link normally lasts up to two hours. If a purchase PIN is confirmed while live sharing is active, the link can stay active until 10 hours after confirmation. A forwarded link can be opened by the person who receives it."
+          "Allowing a location permission makes device location available for a feature that asks for it. Live meetup sharing starts when you choose to share, and it can continue while your screen is locked. Stop it in Hocalist or change location access in Android Settings. An active link normally lasts up to two hours. If a purchase PIN is confirmed while live sharing is active, the link can stay active until 10 hours after confirmation. A forwarded link can be opened by the person who receives it.",
+          "After PIN verification, Share meetup can send the agreed time, place, and map link through an app you choose. This shares the confirmed meetup details without starting live location sharing."
         ]
       },
       {
@@ -212,6 +231,7 @@
       {
         "title": "Reporting and blocking",
         "body": [
+          "When reporting a buyer or seller in chat, you can choose photos to send to Hocalist Support. Report & Block includes recent messages and leaves photo files in the chat.",
           "Use Report & Block in chat or report a concern from Help & feedback. When Community is available, use the report option on a post or reply. A report can include relevant content and context needed for review. Authorized Hocalist staff can review reported text and photos, including saved Community evidence after the original content is edited or removed. Hocalist may remove content, limit accounts, or take other safety action. The person who submitted the report can see case updates in Your cases. You can ask Safety Support about a decision or report you submitted. To ask us to remove an intimate image shared without consent, choose Request removal of an intimate image and describe where it appears."
         ]
       },
@@ -228,7 +248,7 @@
         ]
       }
     ],
-    "version": "2026-12-21",
+    "version": "2026-12-21.1",
     "support": [
       "safety"
     ]

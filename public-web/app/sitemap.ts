@@ -23,7 +23,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${siteUrl}/legal` },
     ...policies.map(({ path, version }) => ({
       url: siteUrl + path,
-      lastModified: new Date(version)
+      // Policy versions may include a revision suffix, such as 2026-12-26.1.
+      lastModified: new Date(version.split('.')[0])
     })),
     { url: `${siteUrl}/blog` },
     ...groupBlogPosts(blogPosts).map(({ slug }) => ({ url: siteUrl + blogTopicPath(slug) })),

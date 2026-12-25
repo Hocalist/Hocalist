@@ -40,6 +40,6 @@ test('the update check advertises the same signed APK as both website download r
   for (const asset of [preview.arm64, preview.arm32]) {
     assert.equal(asset.bytes, preview.arm64.bytes);
     assert.equal(asset.sha256, preview.arm64.sha256);
-    assert.ok(asset.assetUrl.endsWith(`/marketplace-preview-${preview.build}/Hocalist-Android-Preview-${preview.build}.apk`));
+    assert.ok(asset.assetUrl.endsWith(`/android-${preview.build}/Hocalist-Android-${preview.build}.apk`));
   }
 });
