@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/check-android-release.mjs && next build",
+    "verify:android": "node scripts/check-android-release.mjs --verify",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "tsc -p tsconfig.test.json && node --test \".test-build/tests/*.test.js\" tests/dashboard-design-guard.test.mjs"

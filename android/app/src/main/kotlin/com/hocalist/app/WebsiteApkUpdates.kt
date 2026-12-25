@@ -122,15 +122,10 @@ internal class WebsiteApkUpdates(private val activity: MainActivity) {
     private suspend fun fetch(build: Long, bytes: Long, sha256: String) {
         if (!updateFolder.isDirectory && !updateFolder.mkdir()) throw IOException()
         val partial = File(updateFolder, "hocalist-update.part")
-        val url = if (testBuild) {
-            URL("http://127.0.0.1:48915/hocalist-update-$build.apk")
-        } else {
-            URL("https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-$build/Hocalist-Android-Preview-$build.apk")
-        }
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             var consumed = 0L
-            val response = connect(url)
+            val response = connectUpdate(build)
             try {
                 response.inputStream.use { input ->
                     partial.outputStream().buffered().use { output ->
@@ -169,14 +164,26 @@ internal class WebsiteApkUpdates(private val activity: MainActivity) {
         }
     }
 
+    private fun connectUpdate(build: Long): HttpURLConnection {
+        if (testBuild) return connect(URL("http://127.0.0.1:48915/hocalist-update-$build.apk"))
+        // The website chooses the asset. The manifest still pins the exact bytes and build.
+        return try {
+            connect(URL("https://www.hocalist.com/download/android"))
+        } catch (_: IOException) {
+            // The versioned address also works if the website is temporarily unavailable.
+            connect(URL("https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-$build/Hocalist-Android-Preview-$build.apk"))
+        }
+    }
+
     private fun connect(first: URL): HttpURLConnection {
         var url = first
-        repeat(5) {
+        repeat(5) { hop ->
             val trusted = if (testBuild) {
                 url.protocol == "http" && url.host == "127.0.0.1" && url.port == 48915
             } else {
-                url.protocol == "https" && url.port == -1 && url.host in setOf(
-                    "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"
+                url.protocol == "https" && url.port == -1 && (
+                    (hop == 0 && url.toExternalForm() == "https://www.hocalist.com/download/android") ||
+                    url.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
                 )
             }
             if (!trusted || url.userInfo != null) throw IOException()
