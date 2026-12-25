@@ -1,7 +1,8 @@
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 const isMinor = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  typeof value === "number" && value >= 0 && Number.isSafeInteger(Math.round(value * 10000)) &&
+  Math.round(value * 10000) / 10000 === value;
 
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -117,7 +118,9 @@ export function decodeRewardSummary(value: unknown): LedgerPage<RewardSummaryRow
 }
 
 export function formatHc(minor: number): string {
-  return `${(minor / 100).toFixed(2)} HC`;
+  // Wallet and targeting ledgers store USD cents, with up to four fractional places.
+  const hc = (minor / 200).toFixed(7).replace(/(\.\d{2,}?)0+$/, "$1");
+  return `${hc} HC`;
 }
 
 export function formatUsd(minor: number): string {

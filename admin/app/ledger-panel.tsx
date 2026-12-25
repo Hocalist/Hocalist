@@ -170,6 +170,7 @@ export function LedgerPanel() {
       {credits && rewards && (
         <>
           <h3>Seller HocaCredit batches</h3>
+          <p>1 HC = $2.00. The original amount is the credit purchased before spending.</p>
           {credits.rows.length === 0 ? (
             <p>No credit deposits recorded yet.</p>
           ) : (
@@ -226,6 +227,7 @@ export function LedgerPanel() {
                   <thead>
                     <tr>
                       <th>Batch</th>
+                      <th>Value (USD)</th>
                       <th>Original</th>
                       <th>Remaining</th>
                       <th>Reserved</th>
@@ -238,6 +240,7 @@ export function LedgerPanel() {
                     {detail.batches.map((batch) => (
                       <tr key={batch.id}>
                         <td><strong>{batch.id}</strong></td>
+                        <td>{formatUsd(batch.original_minor)}</td>
                         <td>{formatHc(batch.original_minor)}</td>
                         <td>{formatHc(batch.balance_minor)}</td>
                         <td>{formatHc(batch.reserved_minor)}</td>

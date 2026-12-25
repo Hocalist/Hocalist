@@ -72,7 +72,10 @@ test("reward summary decoder keeps the buyer ledger separate", () => {
 });
 
 test("ledger amounts format without implying a target count", () => {
-  assert.equal(formatHc(5175), "51.75 HC");
+  assert.equal(formatHc(5175), "25.875 HC");
+  assert.equal(formatHc(200), "1.00 HC");
+  assert.equal(formatHc(1865), "9.325 HC");
+  assert.equal(formatHc(0.0001), "0.0000005 HC");
   assert.equal(formatUsd(180), "$1.80");
 });
 
