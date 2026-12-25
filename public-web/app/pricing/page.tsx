@@ -8,7 +8,7 @@ const planDetails = [
     note: 'For sellers getting ready',
     metric: 'Setup',
     metricLabel: 'Profile and offer basics',
-    action: { href: '/download', label: 'Join as an early seller', variant: 'secondary' }
+    action: { href: '/download', label: 'Get Hocalist', variant: 'secondary' }
   },
   {
     badge: 'Best seller fit',
@@ -58,10 +58,9 @@ export default function PricingPage() {
               <p className="eyebrow">Seller plan options</p>
               <h2>Choose the room you need.</h2>
               <p>
-                Monthly prices in USD. Seller plans and HocaCredits are purchased from your seller
-                account on this website. HocaCredits
-                are separate from weekly target limits. Buyer rewards are separate from seller
-                credits. Your billing page shows available billing periods, trials and prices.
+                Monthly prices in USD. Each plan includes complimentary leads for requests with
+                a maximum budget of $100 or less. Use Plans & credits in the app to check your
+                remaining leads, add HocaCredits or change your plan.
               </p>
             </div>
             <div className="pricing-proof-strip" aria-label="Seller pricing boundaries">

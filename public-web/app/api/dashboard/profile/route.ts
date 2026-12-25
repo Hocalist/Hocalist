@@ -2,6 +2,7 @@ import { dashboardAccess, record } from '../../../lib/marketplace-dashboard';
 import { dashboardCache, dashboardSession } from '../../../lib/dashboard-session';
 import { callRpc, HOCALIST_SCHEMA } from '../../../lib/website-session';
 import { uuidHint } from '../../../lib/website-rules';
+import { desktopBalanceMinor } from '../../../lib/desktop-billing';
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
       const average = ratings && sum !== null ? sum / ratings : null;
       return { ok: true as const, confirmedSales: sales, ratingCount: ratings,
         averageRating: average !== null && average >= 1 && average <= 5 ? average : null,
-        balanceMinor: wallet.ok ? count(record(wallet.data)?.available_minor) : null,
+        balanceMinor: wallet.ok ? desktopBalanceMinor(record(wallet.data)) : null,
       };
     }
     const query = new URLSearchParams({ select: 'display_name', membership_id: 'eq.' + membership, limit: '1' });

@@ -3,6 +3,15 @@ import { uuidHint } from './website-rules';
 export type BillingMode = 'test' | 'live';
 type Fields = Record<string, unknown>;
 
+// Desktop clients display hundredths of HC. Older wallets already used that unit.
+export function desktopBalanceMinor(wallet: Fields | null): number | null {
+  const balance = wallet?.available_minor;
+  const scale = wallet?.hc_scale ?? 100;
+  if (typeof balance !== 'number' || !Number.isSafeInteger(balance) || balance < 0 ||
+      (scale !== 100 && scale !== 1000000)) return null;
+  return balance / (scale / 100);
+}
+
 export function desktopBillingMode(env: NodeJS.ProcessEnv = process.env): BillingMode | null {
   if (env.HOCALIST_DESKTOP_BILLING_MODE === 'test' && env.VERCEL_ENV !== 'production') return 'test';
   if (env.HOCALIST_DESKTOP_BILLING_MODE === 'live' && env.VERCEL_ENV === 'production' &&

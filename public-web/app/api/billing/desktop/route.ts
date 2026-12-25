@@ -1,5 +1,5 @@
 import { dashboardCache, dashboardSession } from '../../../lib/dashboard-session';
-import { billingObject, desktopBillingFunction, desktopBillingMode, desktopBillingReply, desktopBillingRequest } from '../../../lib/desktop-billing';
+import { billingObject, desktopBalanceMinor, desktopBillingFunction, desktopBillingMode, desktopBillingReply, desktopBillingRequest } from '../../../lib/desktop-billing';
 import { callBillingFunction, callRpc } from '../../../lib/website-session';
 import { guardFailure, guardMutation, readBoundedJson, requestOrigin } from '../../../lib/website-guard';
 
@@ -23,8 +23,8 @@ export async function POST(request: Request) {
     if (action === 'wallet' && mode === 'live') {
       const wallet = await callRpc(config, token, 'commercial_credit_wallet');
       if (!wallet.ok) return { ok: false as const, status: wallet.status || 503 };
-      const balance = billingObject(wallet.data)?.available_minor;
-      return typeof balance === 'number' && Number.isSafeInteger(balance) && balance >= 0
+      const balance = desktopBalanceMinor(billingObject(wallet.data));
+      return balance !== null
         ? { ok: true as const, data: { test_mode: false, balance_minor: balance } }
         : { ok: false as const, status: 502 };
     }

@@ -302,6 +302,7 @@ export default function DesktopSellerBilling({ mode }: { mode: BillingMode }) {
       </section>
       <section className="billing-card" id="desktop-credits">
         <h2>HocaCredits</h2>
+        {mode === 'live' && <p>1 HC = $2. Your available balance excludes reserved credits.</p>}
         <p>{balance === null ? 'Balance unavailable' : `${(balance / 100).toFixed(2)} HC available`}</p>
         <form onSubmit={buyCredits}>
           <label>Top-up amount (USD) <input inputMode="decimal" value={amount} disabled={busy || !!step || !!pendingCredit} onChange={event => setAmount(event.target.value)} required /></label>

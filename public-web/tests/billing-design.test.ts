@@ -6,6 +6,15 @@ import SellerBillingOverview from '../app/billing/SellerBillingOverview';
 import PaygoPaymentSetup from '../app/billing/PaygoPaymentSetup';
 import {paygoReturn} from '../app/billing/paygo-return';
 import PlanTargetingFees from '../app/billing/PlanTargetingFees';
+import {desktopBalanceMinor} from '../app/lib/desktop-billing';
+
+test('the desktop wallet shows the same HC balance before and after the unit change', () => {
+  assert.equal(desktopBalanceMinor({available_minor: 250000, hc_scale: 1000000}), 25);
+  assert.equal(desktopBalanceMinor({available_minor: 25}), 25);
+  assert.equal(desktopBalanceMinor({available_minor: 0, hc_scale: 1000000}), 0);
+  assert.equal(desktopBalanceMinor({available_minor: -1, hc_scale: 1000000}), null);
+  assert.equal(desktopBalanceMinor({available_minor: 25, hc_scale: 0}), null);
+});
 
 test('Elite fee descriptions explain deferred timing on both current and comparison cards',()=>{
  const html=renderToStaticMarkup(createElement(SellerBillingOverview,{plan:'elite',options:[],accessLabel:'Active',onAddCredits:()=>{},onSelectPlan:()=>{}}));

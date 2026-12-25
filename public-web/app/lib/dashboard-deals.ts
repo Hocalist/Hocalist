@@ -3,6 +3,7 @@ import { callRpc, type SiteConfig } from './website-session';
 import { uuidHint } from './website-rules';
 import { reportReasons, seriousChatReasons } from './chat-report-reasons';
 import { dashboardBuyerHasReplied } from './dashboard-buyer-reply';
+import { desktopBalanceMinor } from './desktop-billing';
 
 const fail = (status: number, message?: string) => ({ ok: false as const, status, message });
 const success = <T>(data: T) => ({ ok: true as const, data });
@@ -133,6 +134,11 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
     if (!result.ok) return error(result);
     const wallet = record(result.data);
     if (!wallet) return fail(503);
+    if (wallet.hc_scale === 1000000) {
+      // Offers are free to send. The server checks the actual fee at reply or confirmation.
+      return success({ method: 'credits', initial: null, total: null,
+        availableCredits: desktopBalanceMinor(wallet) });
+    }
     const paygo = record(wallet.paygo);
     const eligible = items(wallet.batches).find(batch =>
       typeof batch.balance_minor === 'number' && typeof batch.reserved_minor === 'number' &&
@@ -155,9 +161,10 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
     const photoIds = Array.isArray(args.photos) && args.photos.length <= 6 ? args.photos.map(uuidHint) : null;
     if (!id || !key || !schedule || minor < 1 || !message || args.approved !== true ||
         !photoIds || photoIds.some(photo => !photo) || new Set(photoIds).size !== photoIds.length) return fail(400);
-    const result = await command('offer.submit', {
+    const input = {
       request_id: id, price_minor: minor, currency_code: 'USD', message, image_media_ids: photoIds, ...schedule,
-    });
+    };
+    const result = await rpc('seller_submit_offer_v2', { p_key: key, p_input: input });
     if (!result.ok) return error(result);
     const offer = record(result.data);
     return owned(offer) && offer?.request_id === id && uuidHint(offer.id) ? success({ id: offer.id }) : fail(503);

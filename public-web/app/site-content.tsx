@@ -164,10 +164,10 @@ export function OfflineNotice({ compact = false }: { compact?: boolean }) {
     <aside className={`offline-notice ${compact ? 'compact' : ''}`}>
       <span aria-hidden="true">!</span>
       <div>
-        <strong>Offline item payment boundary</strong>
+        <strong>Pay the seller directly</strong>
         <p>
-          Hocalist helps buyers and sellers discover, compare, choose, and coordinate. Item
-          payment is arranged directly between buyer and seller after inspection and agreement.
+          Buyers can pay in person or use an invoice from a Pro or Elite seller.
+          The seller’s payment provider handles invoice payments.
         </p>
       </div>
     </aside>
@@ -208,9 +208,9 @@ export const pricingPlans = [
     name: 'Free',
     price: '$0',
     cadence: 'USD / month',
-    summary: 'For sellers preparing a profile before wider marketplace launch.',
-    features: ['10 customer targets per week', 'Up to 3 Store listings', 'Create a seller profile', 'Targeting fees are separate'],
-    action: 'Join as an early seller'
+    summary: 'For sellers who want to start without a monthly subscription.',
+    features: ['10 offers per week', '1 Store listing', '3 complimentary leads per month', 'Includes in-app ads'],
+    action: 'Get Hocalist'
   },
   {
     name: 'Pro Seller',
@@ -218,10 +218,11 @@ export const pricingPlans = [
     cadence: 'USD / month',
     summary: 'For active local sellers who need more buyer-request visibility and offer tools.',
     features: [
-      '50 customer targets per week',
+      '50 offers per week',
       'Up to 15 Store listings',
-      'Seller contacts and recommendations',
-      'Targeting fees are separate'
+      '10 complimentary leads per month',
+      'Invoices, saved customers and recommendations',
+      'Ad-free access'
     ],
     action: 'Request early seller access',
     featured: true
@@ -232,10 +233,11 @@ export const pricingPlans = [
     cadence: 'USD / month',
     summary: 'For sellers who need higher targeting and Store listing limits.',
     features: [
-      '100 customer targets per week',
+      '100 offers per week',
       'Up to 50 Store listings',
-      'Seller contacts and recommendations',
-      'Targeting fees are separate'
+      '20 complimentary leads per month',
+      'Invoices, saved customers and recommendations',
+      'Customer insights and ad-free access'
     ],
     action: 'Contact seller support'
   }
@@ -245,12 +247,12 @@ export const faqItems = [
   {
     question: 'What am I paying Hocalist for?',
     answer:
-      'Subscriptions pay for seller tools and plan limits. HocaCredits are purchased separately for eligible targeting fees; a weekly target allowance does not include those fees. Item purchases are paid directly between buyers and sellers.'
+      'Sending offers is free. Complimentary leads apply to requests with a maximum budget of $100 or less. Paid leads use HocaCredits at $2 per HC. The buyer’s maximum budget sets the fee. Check Plans & credits in the app for your current rates.'
   },
   {
     question: 'Does Hocalist process item payments?',
     answer:
-      'No. Hocalist helps buyers and sellers discover, compare, chat, and coordinate. Item payment is arranged offline between buyer and seller.'
+      'No. Buyers pay sellers directly. For an invoice, the buyer pays through the seller’s provider before sharing the purchase PIN.'
   },
   {
     question: 'Can I cancel my seller plan?',
