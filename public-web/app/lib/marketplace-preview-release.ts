@@ -1,19 +1,19 @@
 // Both website download routes and the Android updater use this signed APK.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4161/Hocalist-Android-Preview-4161.apk',
-  bytes: 120890163,
-  sha256: 'df40faf66d160c510de3ec1fcd751c1d5107eb5a8dba5ad350fc2e0cd68d4abe',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-4195/Hocalist-Android-Preview-4195.apk',
+  bytes: 120480563,
+  sha256: '9db2c26acd2dc28330a2f3024316e94cce8f8d9be4ec4d029693925017f14e1e',
 } as const;
 
 export const marketplacePreviewRelease = {
-  build: 4161,
-  date: '22 December 2026',
+  build: 4195,
+  date: '24 December 2026',
   version: '1.0.0',
-  sourceCommit: '9ee2b1c9a0fb711f1f0d98985adde8e9ef18cbac',
+  sourceCommit: '4135eb467a8193e919338ec3b17346c49457f428',
   notes: [
-    'Topic swipes skip posts you have already seen in this Feed session.',
-    'Posts you open by swiping do not repeat farther down the Feed.',
-    'Swipe back to revisit a post you just viewed.',
+    'Compare Free, Pro and Elite benefits in Plans & credits.',
+    'Choose a plan directly on its card.',
+    'Review the price and confirm before changing a subscription.',
   ],
   arm64: releaseAsset,
   arm32: releaseAsset,
