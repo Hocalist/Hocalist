@@ -40,7 +40,29 @@ async function verifyDownload(label, address, expected) {
   throw new Error(label + ' exceeded the Android redirect limit');
 }
 
-export async function checkAndroidRelease({ build, arm64, arm32 }) {
+export function checkReleaseNotes({ build, changes, notes }) {
+  if (changes?.build !== build || !changes.sections ||
+      typeof changes.sections !== 'object' || Array.isArray(changes.sections)) {
+    throw new Error('Provide grouped release notes for Android build ' + build);
+  }
+  const sections = Object.entries(changes.sections);
+  const valid = (text, max) => typeof text === 'string' &&
+    text.length > 0 && text.length <= max && text === text.trim();
+  if (!sections.length || sections.some(([title, entries]) =>
+    !valid(title, 60) || !Array.isArray(entries) || !entries.length ||
+    entries.some(entry => !valid(entry, 240)))) {
+    throw new Error('Each section needs a title and at least one valid change');
+  }
+  const all = sections.flatMap(([, entries]) => entries);
+  if (!Array.isArray(notes) || notes.length !== all.length ||
+      all.some((entry, index) => notes[index] !== entry)) {
+    throw new Error('The update feed must include every change in order');
+  }
+}
+
+export async function checkAndroidRelease(metadata) {
+  checkReleaseNotes(metadata);
+  const { build, arm64, arm32 } = metadata;
   if (!Number.isSafeInteger(build) || build < 1 ||
       !Number.isSafeInteger(arm64.bytes) || arm64.bytes < 1 || arm64.bytes > 250000000 ||
       !/^[a-f0-9]{64}$/.test(arm64.sha256) ||

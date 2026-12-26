@@ -2,6 +2,8 @@
 
 For an Android release, upload the same signed production APK to the public download and to the compatibility address used by builds through 4210. This address is `https://github.com/Hocalist/Hocalist/releases/download/marketplace-preview-<build>/Hocalist-Android-Preview-<build>.apk`. Keep the normal production release as latest. Update the website metadata only after both assets are available. Run `npm run verify:android` in `public-web` before publishing the website. The production build repeats this check. After deployment verify the live update manifest, the download at `https://www.hocalist.com/download/android` and the in-app download on the previous build.
 
+For every Android release, compare the last public build with the signed candidate and include every user-facing change, including backend changes. In `public-web/app/lib/marketplace-preview-release.ts`, replace `changes` with the new build number and grouped notes. Use a short heading (up to 60 characters) and one plain-language entry per change (up to 240 characters). Put the most important changes first for older apps. Compare the live manifest with the release list and scroll to the last change on a phone. Verify the title and both actions remain visible.
+
 For each release, review whether the change affects data collection, retention, sharing, permissions, moderation, account deletion, billing, rewards, agreements, or marketplace rules.
 
 When it does, update the affected versioned text in `public-web/app/legal/policies.json` and the related in-app notices in the same release. The Android app bundles that file and the website renders it. Check both against actual behavior and provider settings. Use the release guidance in [README.md](README.md).

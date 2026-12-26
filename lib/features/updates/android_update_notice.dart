@@ -22,12 +22,14 @@ class AndroidUpdateRelease {
     this.bytes,
     this.sha256, {
     this.notes = const [],
+    this.sections = const {},
   });
 
   final int build;
   final int bytes;
   final String sha256;
   final List<String> notes;
+  final Map<String, List<String>> sections;
 
   static AndroidUpdateRelease? parse(Object? value, int installedBuild) {
     if (value is! Map<String, dynamic>) return null;
@@ -49,10 +51,35 @@ class AndroidUpdateRelease {
               .whereType<String>()
               .map((note) => note.trim())
               .where((note) => note.isNotEmpty && note.length <= 240)
-              .take(8)
               .toList(growable: false)
         : const <String>[];
-    return AndroidUpdateRelease(build, bytes, hash, notes: notes);
+    final sections = <String, List<String>>{};
+    final rawSections = value['sections'];
+    if (rawSections is Map) {
+      for (final entry in rawSections.entries) {
+        final heading = entry.key;
+        final items = entry.value;
+        if (heading is! String ||
+            heading.trim().isEmpty ||
+            heading.length > 60 ||
+            items is! List) {
+          continue;
+        }
+        final lines = items
+            .whereType<String>()
+            .map((line) => line.trim())
+            .where((line) => line.isNotEmpty && line.length <= 240)
+            .toList(growable: false);
+        if (lines.isNotEmpty) sections[heading.trim()] = lines;
+      }
+    }
+    return AndroidUpdateRelease(
+      build,
+      bytes,
+      hash,
+      notes: notes,
+      sections: sections,
+    );
   }
 
   Future<bool?> download() => _channel.invokeMethod<bool>('download', {
@@ -66,11 +93,15 @@ class AndroidUpdateNotice extends StatefulWidget {
   const AndroidUpdateNotice({
     required this.navigatorKey,
     required this.child,
+    this.showStartupPrompt = true,
+    @visibleForTesting this.loadRelease,
     super.key,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
+  final bool showStartupPrompt;
+  final Future<AndroidUpdateRelease?> Function()? loadRelease;
 
   @override
   State<AndroidUpdateNotice> createState() => _AndroidUpdateNoticeState();
@@ -79,14 +110,15 @@ class AndroidUpdateNotice extends StatefulWidget {
 class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
     with WidgetsBindingObserver {
   // The guest and signed-in shells can replace one another in the same launch.
-  static int _presentedBuild = 0;
+  static int _handledBuild = 0;
   DateTime? _lastCheck;
   bool _checking = false;
+  bool _showing = false;
   AndroidUpdateRelease? _available;
   int _readBuild = 0;
 
   bool get _supported =>
-      (_enabled || _qa) &&
+      (_enabled || _qa || widget.loadRelease != null) &&
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android;
 
@@ -105,8 +137,66 @@ class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
   }
 
   @override
+  void didUpdateWidget(covariant AndroidUpdateNotice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.showStartupPrompt && widget.showStartupPrompt) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _presentAvailable());
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_check());
+    if (state == AppLifecycleState.resumed) {
+      _presentAvailable();
+      unawaited(_check());
+    }
+  }
+
+  Future<AndroidUpdateRelease?> _loadRelease(http.Client client) async {
+    final override = widget.loadRelease;
+    if (override != null) return override();
+    final installed = await _channel.invokeMethod<int>('installedBuild');
+    if (installed == null || !mounted) return null;
+    final response = await client
+        .get(_manifestUrl)
+        .timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) return null;
+    return AndroidUpdateRelease.parse(jsonDecode(response.body), installed);
+  }
+
+  void _presentAvailable() {
+    if (!mounted ||
+        !widget.showStartupPrompt ||
+        _showing ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+      return;
+    final release = _available;
+    final navigator = widget.navigatorKey.currentState;
+    final overlay = navigator?.overlay;
+    if (release == null ||
+        release.build <= _handledBuild ||
+        navigator == null ||
+        overlay == null)
+      return;
+    _showing = true;
+    unawaited(
+      navigator
+          .push<void>(
+            DialogRoute<void>(
+              context: overlay.context,
+              barrierDismissible: false,
+              builder: (_) => _UpdateDialog(
+                release: release,
+                requireChoice: true,
+                onChoice: () {
+                  if (release.build > _handledBuild)
+                    _handledBuild = release.build;
+                },
+              ),
+            ),
+          )
+          .whenComplete(() => _showing = false),
+    );
   }
 
   Future<void> _check() async {
@@ -119,41 +209,15 @@ class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
     _checking = true;
     final client = http.Client();
     try {
-      final installed = await _channel.invokeMethod<int>('installedBuild');
-      if (installed == null || !mounted) return;
-      final response = await client
-          .get(_manifestUrl)
-          .timeout(const Duration(seconds: 6));
-      if (response.statusCode != 200 || !mounted) return;
-      final release = AndroidUpdateRelease.parse(
-        jsonDecode(response.body),
-        installed,
-      );
+      final release = await _loadRelease(client);
+      if (!mounted) return;
       final preferences = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
         _available = release;
         _readBuild = preferences.getInt('hocalist.update_read_build') ?? 0;
       });
-      final navigator = widget.navigatorKey.currentState;
-      final overlay = navigator?.overlay;
-      if (release == null ||
-          release.build <= _presentedBuild ||
-          navigator == null ||
-          overlay == null ||
-          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-        return;
-      }
-      _presentedBuild = release.build;
-      unawaited(
-        navigator.push<void>(
-          DialogRoute<void>(
-            context: overlay.context,
-            barrierDismissible: false,
-            builder: (_) => _UpdateDialog(release: release),
-          ),
-        ),
-      );
+      _presentAvailable();
     } catch (_) {
       // A version check should never block the app when offline.
     } finally {
@@ -228,8 +292,14 @@ class AndroidUpdateInboxNotice extends StatelessWidget {
 }
 
 class _UpdateDialog extends StatefulWidget {
-  const _UpdateDialog({required this.release});
+  const _UpdateDialog({
+    required this.release,
+    this.requireChoice = false,
+    this.onChoice,
+  });
   final AndroidUpdateRelease release;
+  final bool requireChoice;
+  final VoidCallback? onChoice;
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -240,8 +310,23 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   bool _downloaded = false;
   bool _needsPermission = false;
   String? _message;
+  final _scroll = ScrollController();
+  bool _more = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _refreshCue() {
+    if (!mounted || !_scroll.hasClients) return;
+    final more = _scroll.position.extentAfter > 1;
+    if (more != _more) setState(() => _more = more);
+  }
 
   Future<void> _update() async {
+    widget.onChoice?.call();
     setState(() {
       _busy = true;
       _message = null;
@@ -285,10 +370,16 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   @override
   Widget build(BuildContext context) {
     final size = (widget.release.bytes / 1000000).toStringAsFixed(1);
+    final sections = widget.release.sections;
+    final hasNotes = sections.isNotEmpty || widget.release.notes.isNotEmpty;
+    final height = MediaQuery.sizeOf(context).height;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshCue());
     return PopScope(
-      canPop: !_busy,
+      canPop: !_busy && !widget.requireChoice,
       child: AlertDialog(
-        scrollable: true,
+        constraints: BoxConstraints(maxHeight: height * .8, maxWidth: 480),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
         title: const Text('Update available'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -299,40 +390,91 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                   ? 'Hocalist build ${widget.release.build} is ready to install.'
                   : 'Download Hocalist build ${widget.release.build} ($size MB).',
             ),
-            if (widget.release.notes.isNotEmpty) ...[
+            if (hasNotes) ...[
               const SizedBox(height: 12),
-              Text('What’s new', style: Theme.of(context).textTheme.titleSmall),
-              for (final note in widget.release.notes)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text('• $note'),
+              Text(
+                'What’s new',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 6),
+            ],
+            Flexible(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _refreshCue(),
+                  );
+                  return false;
+                },
+                child: Scrollbar(
+                  controller: _scroll,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (sections.isEmpty)
+                          for (final note in widget.release.notes) _note(note),
+                        for (final section in sections.entries) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 14),
+                            child: Text(
+                              section.key,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                          for (final note in section.value) _note(note),
+                        ],
+                        if (_busy && !_downloaded) ...[
+                          const SizedBox(height: 16),
+                          const LinearProgressIndicator(
+                            semanticsLabel: 'Downloading update',
+                          ),
+                        ],
+                        if (_needsPermission) ...[
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Allow Hocalist to install updates in Android settings, then come back to install.',
+                          ),
+                          TextButton(
+                            onPressed: _busy ? null : _openSettings,
+                            child: const Text('Android settings'),
+                          ),
+                        ],
+                        if (_message case final message?) ...[
+                          const SizedBox(height: 12),
+                          Text(message),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-            ],
-            if (_busy && !_downloaded) ...[
-              const SizedBox(height: 16),
-              const LinearProgressIndicator(
-                semanticsLabel: 'Downloading update',
               ),
-            ],
-            if (_needsPermission) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'Allow Hocalist to install updates in Android settings, then come back to install.',
+            ),
+            if (_more && hasNotes)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Scroll for more',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const Icon(Icons.keyboard_arrow_down, size: 18),
+                  ],
+                ),
               ),
-              TextButton(
-                onPressed: _busy ? null : _openSettings,
-                child: const Text('Android settings'),
-              ),
-            ],
-            if (_message case final message?) ...[
-              const SizedBox(height: 12),
-              Text(message),
-            ],
           ],
         ),
         actions: [
           TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            onPressed: _busy
+                ? null
+                : () {
+                    widget.onChoice?.call();
+                    Navigator.of(context).pop();
+                  },
             child: const Text('Later'),
           ),
           FilledButton(
@@ -343,4 +485,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       ),
     );
   }
+
+  Widget _note(String note) => Padding(
+    padding: const EdgeInsets.only(top: 6, right: 8),
+    child: Text('• $note'),
+  );
 }

@@ -29,13 +29,15 @@ test('both Android download routes point to the same complete, signed release', 
 });
 
 test('the update check advertises the same signed APK as both website download routes', async () => {
+  assert.equal(preview.changes.build, preview.build);
   const response = latest();
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(await response.json(), {
     build: preview.build,
     bytes: preview.arm64.bytes,
     sha256: preview.arm64.sha256,
-    notes: preview.notes,
+    notes: Object.values(preview.changes.sections).flat(),
+    sections: preview.changes.sections,
   });
   for (const asset of [preview.arm64, preview.arm32]) {
     assert.equal(asset.bytes, preview.arm64.bytes);
