@@ -43,6 +43,7 @@
         "title": "Billing and rewards",
         "body": [
           "Stripe handles payment or payout details for Hocalist platform charges and eligible reward withdrawals. Hocalist keeps records such as payment status, invoices, transaction references, wallet entries, and payout status to run billing and respond to disputes. Hocalist does not store complete payment card numbers. Buyers and sellers arrange payment for the item or service directly with each other.",
+          "For Store purchases, Hocalist stores the checkout link with the listing. When you continue to checkout, the payment provider receives your visit and handles the information you give it. If you report a link, we keep the listing or invoice reference, provider, domain and a digital fingerprint of the link to investigate the report.",
           "Hocalist stores seller checkout links and invoice details for the accepted deal. A request for an invoice from Manage meetup is shared with the seller in the deal chat. After the buyer accepts the invoice and both people confirm the meetup, the buyer can open the seller’s checkout through Manage meetup or the deal chat. Hocalist records checkout access and any early approval. The seller’s provider handles payment and applies its own privacy practices. Hocalist does not process the item payment or issue refunds. Hocalist records the buyer’s confirmation of payment and receipt when it shows the invoice PIN. Seller verification confirms the sale in Hocalist. The provider does not verify this confirmation for Hocalist.",
           "Pro and Elite sellers can send an invoice after the buyer accepts the offer. Before the agreed meetup day, the buyer must type I APPROVE to open checkout and the seller must separately type I APPROVE to verify the PIN. Paying early risks losing the payment if the seller fails to deliver. The buyer’s reward requires PIN verification and collection of the full targeting fee. Hocalist records the seller’s approval, time, meetup and fee details. The remaining targeting fee can apply even if the buyer never pays.",
           "When both people agree to reschedule after PIN verification, Hocalist makes invoice checkout available on the new meetup day. The original verification and platform charge record carry over. Canceling the meetup closes the Hocalist invoice for both people and removes its checkout button. Any payments through the seller’s provider are handled through that provider."
@@ -57,7 +58,8 @@
       {
         "title": "Service providers and disclosures",
         "body": [
-          "We use providers for hosting and storage, account authentication, analytics and notifications, mapping, payments, and support. Providers receive information needed for their function. Depending on what you do in Hocalist, relevant information can also be shared with other marketplace participants, people you invite, or anyone you give an active meetup link to. We may disclose relevant information when legally required or to address fraud, safety concerns, disputes, or abuse."
+          "We use providers for hosting and storage, account authentication, analytics and notifications, mapping, payments, and support. Providers receive information needed for their function. Depending on what you do in Hocalist, relevant information can also be shared with other marketplace participants, people you invite, or anyone you give an active meetup link to. We may disclose relevant information when legally required or to address fraud, safety concerns, disputes, or abuse.",
+          "If we enable OpenAI screening, we will tell you before you submit or resubmit a listing. We may send its title, description and photos to OpenAI to help identify prohibited or unsafe listings. OpenAI processes this information outside Hocalist. We do not send private chats, payment details or account records for this screening. Avoid including personal information in listing text or photos."
         ]
       },
       {
@@ -68,7 +70,7 @@
         ]
       }
     ],
-    "version": "2026-12-26.1",
+    "version": "2026-12-26.3",
     "support": [
       "data",
       "privacy",
@@ -96,7 +98,8 @@
       {
         "title": "Buyer and seller responsibilities",
         "body": [
-          "Buyers should post accurate requests, agree on meetup details, and inspect goods or services before confirming a purchase. Sellers must accurately describe what they offer, disclose relevant conditions, and hold any licenses required for the goods or services they offer. Do not list counterfeit, stolen, unlawful, or otherwise prohibited goods or services."
+          "Buyers should post accurate requests, agree on meetup details, and inspect goods or services before confirming a purchase. Sellers must accurately describe what they offer, disclose relevant conditions, and hold any licenses required for the goods or services they offer. Do not list counterfeit, stolen, unlawful, or otherwise prohibited goods or services.",
+          "Only submit text and photos you have permission to share. By submitting a listing, you authorize Hocalist to review it for safety. Where we disclose OpenAI screening before submission, you also authorize Hocalist to send the listing title, description and photos to OpenAI for that review. Hocalist makes the final decision about publication."
         ]
       },
       {
@@ -119,7 +122,7 @@
         ]
       }
     ],
-    "version": "2026-12-26",
+    "version": "2026-12-26.3",
     "support": [
       "general",
       "legal"
@@ -170,6 +173,7 @@
         "title": "Direct purchases",
         "body": [
           "Buyer-to-seller item payments happen directly between the parties. Hocalist does not process those payments or issue refunds for them.",
+          "A Store Buy button opens a notice before you leave Hocalist. The seller uses Stripe, PayPal or Square for payment. Hocalist checks the domain and checkout path. Check the seller and total before paying. Report broken or suspicious links to Hocalist. Contact the payment provider about payment disputes or refunds. Store purchases do not earn HocaCredits or require a purchase PIN.",
           "The seller’s payment provider handles invoice checkout. The buyer must confirm payment and receipt of the item or service before Hocalist shows the purchase PIN. If you pay early, you may lose your money if the seller fails to deliver. A seller who verifies the PIN early may incur the remaining fee even if the buyer never pays. Both actions require separate I APPROVE acknowledgments before meetup day."
         ]
       }
@@ -238,6 +242,7 @@
       {
         "title": "AI screening",
         "body": [
+          "Hocalist may use AI to identify potentially unsafe or prohibited listings and flag uncertain cases for staff review. If we enable OpenAI screening, we will tell you before you submit a listing. We will not send older listings to OpenAI under this notice unless you resubmit them after seeing it.",
           "The current chat notice describes AI screening as private testing. It describes AI inputs as safety labels or upload flags, with relevant reported messages and flagged photos reviewed by Hocalist staff. Check the in-app notice for the current scope before reporting or uploading information."
         ]
       },
@@ -248,7 +253,7 @@
         ]
       }
     ],
-    "version": "2026-12-21.1",
+    "version": "2026-12-26.3",
     "support": [
       "safety"
     ]

@@ -1,18 +1,18 @@
 // Both website download routes and the Android updater use this signed APK.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/android-4210/Hocalist-Android-4210.apk',
-  bytes: 121137899,
-  sha256: '163d9e2453e091abff52423e85c679dd95ccc6f32e2e60bfbe6c3002dc9df032',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/android-4228/Hocalist-Android-4228.apk',
+  bytes: 121302399,
+  sha256: '6ad07dda8e222df3b8bee47cc39a3eef84da062e62e62f66c1740b879e91efe3',
 } as const;
 
 export const marketplacePreviewRelease = {
-  build: 4210,
-  date: '25 December 2026',
+  build: 4228,
+  date: '26 December 2026',
   version: '1.0.0',
   notes: [
-    'See HocaCredits fees, monthly leads and discounts for each seller plan.',
-    'Pay a Pro or Elite invoice through the seller’s provider before sharing your PIN.',
-    'Save confirmed buyers in Meets with Pro or Elite, or view customer insights with Elite.',
+    'Swipe through Store photos, save listings and open seller checkout.',
+    'Check the provider and total, and report broken links in Store or invoice chat.',
+    'See the AI safety notice and track listing reviews in Store.',
   ],
   arm64: releaseAsset,
   arm32: releaseAsset,
