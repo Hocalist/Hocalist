@@ -193,6 +193,7 @@
         "title": "Location and live sharing",
         "body": [
           "Allowing a location permission makes device location available for a feature that asks for it. Live meetup sharing starts when you choose to share, and it can continue while your screen is locked. Stop it in Hocalist or change location access in Android Settings. An active link normally lasts up to two hours. If a purchase PIN is confirmed while live sharing is active, the link can stay active until 10 hours after confirmation. A forwarded link can be opened by the person who receives it.",
+          "When you tap Maps, Hocalist sends the meetup destination to Google Maps for directions. This can include the address, coordinates or place identifier. Hocalist does not send your current location with the link.",
           "After PIN verification, Share meetup can send the agreed time, place, and map link through an app you choose. This shares the confirmed meetup details without starting live location sharing."
         ]
       },
@@ -205,7 +206,9 @@
       {
         "title": "Photos, calling, and account providers",
         "body": [
-          "Photo or camera access is used when you choose to add an image. If calling is available and you start or join a call, the app can ask for microphone access. Signing in through Google authorizes the account information shown by Google for that sign-in. You can remove Hocalist’s access in your Google account settings."
+          "Photo or camera access is used when you choose to add an image. An accepted voice call uses the microphone only. A video call can use the microphone and camera. You can answer without video. Incoming calls ring while Hocalist is open.",
+          "During a call, Android displays an ongoing call notification. The microphone can stay active when you lock the screen. Locking pauses your camera. If it was on, it can resume when you unlock. The other person may see the last frame until video returns. Mute the microphone, turn off the camera or end the call from the call screen.",
+          "Signing in through Google authorizes the account information shown by Google for that sign-in. You can remove Hocalist’s access in your Google account settings."
         ]
       },
       {
@@ -215,7 +218,7 @@
         ]
       }
     ],
-    "version": "2026-12-01",
+    "version": "2026-12-27.1",
     "support": [
       "privacy"
     ]
