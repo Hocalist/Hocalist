@@ -143,7 +143,9 @@
       {
         "title": "Seller benefits",
         "body": [
-          "Free sellers can earn Pro for the next calendar month with seven PIN-confirmed sales this month, counted in UTC. Free plans include in-app ads. Pro and Elite sellers can withdraw an open offer before the buyer responds and can bookmark confirmed buyers in Meets. Elite sellers can view customer insights when the buyer has at least five concluded requests."
+          "Free sellers can earn Pro for the next calendar month with seven PIN-confirmed sales this month, counted in UTC. Free plans include in-app ads. Pro and Elite sellers can bookmark confirmed buyers in Meets. Elite sellers can view customer insights when the buyer has at least five concluded requests.",
+          "For new offers, Pro includes 3 protected withdrawals and Elite includes 5 per calendar month, reset on the first day in UTC. Free sellers cannot withdraw offers. Pro and Elite sellers can withdraw before both parties confirm a meetup, provided checkout has not started. You’ll see the fee and remaining benefits before confirming.",
+          "An eligible withdrawal automatically uses one benefit, even before the buyer replies. A complimentary lead already used stays used. For a paid lead, fee protection lasts until 24 hours after your first reply or confirmation. A protected withdrawal waives the fee and releases the hold. After that deadline or once benefits run out, normal fees apply and you keep any remaining benefits. The same rules apply to a new offer on the same request. Earlier offers keep their original terms."
         ]
       },
       {
@@ -164,9 +166,10 @@
       {
         "title": "Buyer rewards and withdrawals",
         "body": [
-          "A verified purchase PIN unlocks eligible rewards from each qualifying seller. Paid winners contribute up to $1 and paid losing sellers up to $0.50 each. Complimentary Pro and Elite leads contribute $0.15 and $0.10. The withdrawal minimum is 10 HC ($20) and the fee is 1.25 HC ($2.50).",
+          "A verified purchase PIN starts the reward period for qualifying offers. Paid winners contribute up to $1 and paid losing sellers up to $0.50 each. Eligible complimentary Pro and Elite leads contribute $0.15 and $0.10. A protected withdrawal earns no reward. The withdrawal minimum is 10 HC ($20) and the fee is 1.25 HC ($2.50).",
           "Rewards can be earned when an eligible purchase is confirmed with a PIN and qualifying targeting fees are collected. A buyer may request withdrawal once their eligible balance reaches the minimum displayed in Rewards. Review the amount, any fee, and the amount you will receive before submitting. Payouts may require identity or payment-provider verification.",
-          "For invoices, a reward becomes pending after PIN verification and collection of the full targeting fee. It becomes available 24 hours after the agreed meetup day ends in the meetup’s time zone. An accepted reschedule moves that deadline. A report about the deal pauses the reward during review. Cancellation or fee reversal removes the reward. If the fee is recovered and the invoice still qualifies, Hocalist restores the same reward. Hocalist reviews amounts already withdrawn before making any adjustment. Pending rewards do not count toward the $20 withdrawal minimum."
+          "For purchases under the new rules, rewards stay pending for 30 days after PIN confirmation, including for invoices. A dispute involving one seller holds only that seller’s share. A dispute about the sale holds all rewards from the sale until resolved. A canceled sale or fee reversal removes the affected reward. Hocalist reviews withdrawn amounts before making any adjustment. Only available rewards count toward the $20 minimum.",
+          "Earlier offers and rewards keep their original terms and release schedules. For earlier invoices, the release time is 24 hours after the agreed meetup day ends in the meetup’s time zone. An accepted reschedule moves that deadline."
         ]
       },
       {
@@ -178,7 +181,7 @@
         ]
       }
     ],
-    "version": "2026-12-26.1",
+    "version": "2026-12-29.1",
     "support": [
       "billing"
     ]
