@@ -1,33 +1,30 @@
 // Both website download routes and the Android updater use this signed APK.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/android-4256/Hocalist-Android-4256.apk',
-  bytes: 121598283,
-  sha256: '9424d4892adca83c136ad56995ea340c8beda8da2eedc61935a9f1fd53796cda',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/android-4259/Hocalist-Android-4259.apk',
+  bytes: 121696587,
+  sha256: '699798516120255d56a1923fa7da68d0018ab3cc8354cd8607b57bab6505bf18',
 } as const;
 
 const changes = {
-  build: 4256,
+  build: 4259,
   sections: {
-    'Seller fees and withdrawals': [
-      'Review fees before withdrawing an offer. Pro gets 3 protected withdrawals each month and Elite gets 5. Free sellers cannot withdraw offers.',
-      'For paid offers, withdraw within 24 hours of your first reply or confirmation to avoid fees. Protection ends when both sides confirm the meetup or checkout begins.',
-      'An eligible withdrawal uses a benefit automatically, even before a reply. A complimentary lead already used stays used. Earlier offers keep their original terms.',
-      'A wallet funded by several deposits can cover a fee without a false one-cent top-up prompt.',
+    'Home and profile photos': [
+      'Home reuses recent profile photos and checks for new offers when activity arrives. Pull down to refresh at any time.',
+      'Your profile photo updates when you change or remove it. Switching accounts clears saved photo lookups.',
     ],
-    'Buyer rewards': [
-      'New rewards stay pending for 30 days after PIN confirmation. Earlier rewards keep their release dates.',
-      'A dispute about one seller holds that seller’s share. A dispute about the sale holds all rewards until resolved.',
-      'Only available rewards count toward the $20 withdrawal minimum. See exact reward amounts in deal history.',
+    'Notifications': [
+      'Stay on the page you’re reading when notifications refresh in the background.',
+      'Marking the same notification read twice only reduces the unread count once.',
+      'Your last notification list stays visible if the connection briefly drops.',
     ],
-    'Keyboard and navigation': [
-      'The bottom tabs return to the bottom of the screen after you dismiss the keyboard.',
-      'When you type a seller pitch, the message and both actions stay accessible above the keyboard.',
+    'Chats and payments': [
+      'Chats check for new messages separately from deal history. Home checks less often for invoices when no checkout is open.',
     ],
   },
 } as const;
 export const marketplacePreviewRelease = {
-  build: 4256,
-  date: '29 December 2026',
+  build: 4259,
+  date: '30 December 2026',
   version: '1.0.0',
   changes,
   notes: Object.values(changes.sections).flat(),
