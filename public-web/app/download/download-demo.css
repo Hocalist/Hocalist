@@ -1,0 +1,242 @@
+.illustrated-site main.download-page { background: #fdf9f6 !important; }
+
+.app-download {
+  max-width: 490px;
+  margin: auto;
+  padding: 5% min(5%, 24px) 24px;
+  container-type: inline-size;
+  font: 16px Archivo, Arial, sans-serif;
+  color: #080b39;
+  --download-blue: #1717e5;
+  scroll-margin-top: 110px;
+}
+
+.app-download .download-intro h1 {
+  margin: 0;
+  font: 900 11.9cqw/1.1 Archivo, Arial, sans-serif;
+  letter-spacing: -.04em;
+  white-space: nowrap;
+}
+
+.download-intro em {
+  display: block;
+  width: fit-content;
+  font: italic 500 13.6cqw/1.1 Georgia, 'Times New Roman', serif;
+  color: var(--download-blue);
+}
+
+.download-intro em::after {
+  content: '';
+  display: block;
+  width: 85%;
+  height: 1.65cqw;
+  margin: 2px 0 0 12%;
+  border-radius: 50%;
+  border-top: .82cqw solid var(--download-blue);
+  transform: rotate(-1deg);
+}
+
+.download-intro p {
+  font-size: 4.8cqw;
+  line-height: 1.35;
+  margin: 5cqw 0;
+  letter-spacing: -.02em;
+  font-weight: 500;
+  color: inherit;
+}
+
+.download-intro strong, .download-benefits strong { color: var(--download-blue); font-weight: 800; }
+
+.download-demo {
+  display: grid;
+  grid-template-columns: 68% 32%;
+  align-items: center;
+  margin: 0 -3% 9cqw;
+}
+
+.download-scene { position: relative; aspect-ratio: 600/710; overflow: hidden; }
+.download-scene:only-child { grid-column: 1/-1; width: 68%; margin: auto; }
+
+.download-art {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  transform: translateY(calc(-100% * var(--lift, 0)));
+  transition: transform .22s ease-out;
+}
+
+/* Show the phone artwork from the approved composition in its own viewport. */
+.download-art img {
+  position: absolute;
+  width: 143.67%;
+  max-width: none;
+  height: auto;
+  top: -101.4%;
+  left: 0;
+  display: block;
+}
+
+.download-benefits {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.download-benefits p {
+  grid-area: 1/1;
+  width: 100%;
+  margin: 0;
+  color: inherit;
+  text-align: center;
+  line-height: 1.04;
+  font-size: 8cqw;
+  font-weight: 900;
+  letter-spacing: -.045em;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .18s ease-in, visibility 0s .18s;
+}
+
+.download-benefits strong { display: block; font-weight: 900; }
+.download-benefits p:nth-child(2) { font-size: 8.6cqw; }
+.download-benefits .current {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity .24s ease-out .18s, visibility 0s .18s;
+}
+.download-scene:not(:has(.current)) .download-benefits p {
+  transition: opacity .1s ease-out, visibility 0s .1s;
+}
+
+.drag-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.4cqw;
+  text-align: center;
+}
+
+.drag-label { font-size: clamp(13px, 3.5cqw, 17px); font-weight: 800; line-height: 1.14; }
+
+/* The public theme disables background images globally. Keep both slider gradients. */
+#get-app .drag-track {
+  position: relative;
+  height: clamp(190px, 72cqw, 346px);
+  width: clamp(36px, 10.8cqw, 50px);
+  border-radius: 100px;
+  background: #e9e4fa top / 100% calc(var(--drag-y, 0px) + 16px) no-repeat;
+  background-image: linear-gradient(#c9bcf4, #c9bcf4) !important;
+  transition: background-size .22s ease-out;
+}
+
+#get-app .drag-handle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: 135%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #1717e5;
+  background-image: linear-gradient(135deg, #498bff, #1611dc) !important;
+  color: white;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transform: translateY(var(--drag-y, 0px));
+  transition: transform .22s ease-out;
+}
+
+.drag-handle.dragging { cursor: grabbing; }
+.download-demo:has(.dragging) :is(.download-art, .drag-track, .drag-handle) { transition: none; }
+
+.drag-handle::before, .download-icon::before {
+  content: '';
+  width: 48%;
+  height: 48%;
+  background: currentColor;
+  clip-path: polygon(42% 0,58% 0,58% 70%,89% 39%,100% 50%,50% 100%,0 50%,11% 39%,42% 70%);
+}
+
+.drag-target {
+  position: absolute;
+  bottom: 0;
+  height: 13.5cqw;
+  max-height: 68px;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--download-blue);
+}
+
+.download-icon {
+  width: 1.25em;
+  height: 1.25em;
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.download-icon::before { position: absolute; top: 0; width: 85%; height: 75%; }
+.download-icon::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 85%;
+  height: 28%;
+  border: 2px solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 4px 4px;
+}
+
+.download-actions { text-align: center; }
+.download-actions p { color: inherit; margin: 0; }
+.download-actions a { color: var(--download-blue); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+.download-actions .android-download {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  font-size: clamp(17px, 5cqw, 23px);
+  min-height: 44px;
+}
+.download-actions .version { font-size: clamp(14px, 3.8cqw, 17px); color: #59617f; margin-top: 6px; }
+.download-actions .ios {
+  border-top: 1px solid #d3d4e2;
+  padding-top: 12px;
+  margin-top: 20px;
+  font-size: clamp(15px, 4.3cqw, 19px);
+  font-weight: 700;
+}
+.download-actions .ios a { display: inline-block; padding: 12px 0; margin-left: 5px; }
+.download-actions [role=status] { margin-top: 8px; color: var(--download-blue); font-size: 15px; font-weight: 700; }
+.download-actions [role=status]:empty { margin: 0; }
+
+@media (min-width: 900px) {
+  .app-download {
+    max-width: 1060px;
+    padding: 48px 5%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 6%;
+    align-items: center;
+    container-type: normal;
+  }
+  .download-intro, .download-demo, .download-actions { container-type: inline-size; }
+  .download-intro { align-self: end; }
+  .download-demo { grid-column: 2; grid-row: 1/3; margin: 0; }
+  .download-actions { align-self: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-download * { transition: none !important; }
+  .download-art { transform: none; }
+  .download-scene:has(.current) .download-art { opacity: 0; }
+}
