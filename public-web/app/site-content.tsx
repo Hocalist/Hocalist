@@ -9,7 +9,7 @@ export const legalNav = [
   { href: '/privacy', label: 'Privacy' },
   { href: '/refund-cancellation', label: 'Refund & cancellation' },
   { href: '/safety', label: 'Safety guidance' },
-  { href: '/download', label: 'App updates' }
+  { href: '/download#launch-updates', label: 'App updates' }
 ];
 
 export const sellerPlanUrl = process.env.NEXT_PUBLIC_SELLER_PLAN_URL || '';

@@ -26,7 +26,7 @@ export function PublicHeader({ view = 'site', loginHref = '/dashboard' }: Header
           setOpen(true);
         }} />
       <a className="market-login" href={loginHref}>Log in</a>
-      <a className="market-desktop" href="/download">App updates</a>
+      <a className="market-desktop" href="/download#launch-updates">App updates</a>
       <dialog ref={menu} id={menuId} className="market-menu" aria-labelledby={menuId + '-title'}
         onClose={() => setOpen(false)}
         onClick={event => {
@@ -42,7 +42,7 @@ export function PublicHeader({ view = 'site', loginHref = '/dashboard' }: Header
           }}>
             {links}
             <a href={loginHref}>Log in / Sign up</a>
-            <a href="/download">App updates</a>
+            <a href="/download#launch-updates">App updates</a>
           </nav>
         </div>
       </dialog>

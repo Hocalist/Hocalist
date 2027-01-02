@@ -268,7 +268,7 @@ export default function MobileHome() {
     <a href="/support">Help &amp; support</a><a href="/safety">Safety guidance</a>
     <a href="/terms">Terms</a><a href="/privacy">Privacy</a>
     <a href="/refund-cancellation">Refund &amp; cancellation</a><a href="/legal">Legal</a>
-    <a href="/billing">Seller billing</a><a href="/download">App updates</a>
+    <a href="/billing">Seller billing</a><a href="/download#launch-updates">App updates</a>
   </footer>
   </main>
   );

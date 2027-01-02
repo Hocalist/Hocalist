@@ -769,19 +769,6 @@ export function mountMobileHome(root) {
       };
     });
     find('.hero .sell').onclick = openSellerTour;
-    root.querySelectorAll('.market-header nav a').forEach(link => {
-      link.onclick = event => {
-        if (link.hash === '#sellers') {
-          event.preventDefault();
-          if (tour.open) showSellerSection('seller-requests');
-          else openSellerTour();
-        } else if (link.hash === '#discover') {
-          event.preventDefault();
-          tour.close();
-          moveTo(find('#buyer-story'));
-        }
-      };
-    });
     const destinations = {'#discover':'#buyer-story','#how':'#comparison','#requests':'.budget-card','#safety':'#faq-title','#plans':'#join'};
     function navigate() {
       if (!matchMedia('(max-width:767px)').matches) return;
