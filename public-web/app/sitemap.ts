@@ -20,6 +20,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${siteUrl}${route}`,
       lastModified: new Date('2026-07-09')
     })),
+    { url: `${siteUrl}/about` },
     { url: `${siteUrl}/legal` },
     ...policies.map(({ path, version }) => ({
       url: siteUrl + path,

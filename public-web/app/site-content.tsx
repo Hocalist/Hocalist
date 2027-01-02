@@ -8,8 +8,7 @@ export const legalNav = [
   { href: '/terms', label: 'Terms' },
   { href: '/privacy', label: 'Privacy' },
   { href: '/refund-cancellation', label: 'Refund & cancellation' },
-  { href: '/safety', label: 'Safety guidance' },
-  { href: '/download#launch-updates', label: 'App updates' }
+  { href: '/safety', label: 'Safety guidance' }
 ];
 
 export const sellerPlanUrl = process.env.NEXT_PUBLIC_SELLER_PLAN_URL || '';
@@ -30,7 +29,7 @@ export function SiteFooter() {
             Sellers can use plans, credits, and profile tools to respond to active local demand.
           </p>
         </div>
-        <FooterColumn title="Meet Hocalist" links={[...siteNav, {href:'/#requests',label:'Preview requests'}]} />
+        <FooterColumn title="Meet Hocalist" links={[...siteNav, {href:'/#requests',label:'Preview requests'}, {href:'/about',label:'About us'}]} />
         <FooterColumn title="The important things" links={legalNav} />
         <div>
           <h2>Keep in touch</h2>
