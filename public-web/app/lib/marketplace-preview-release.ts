@@ -1,30 +1,22 @@
 // Both website download routes and the Android updater use this signed APK.
 const releaseAsset = {
-  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/android-4259/Hocalist-Android-4259.apk',
-  bytes: 121696587,
-  sha256: '699798516120255d56a1923fa7da68d0018ab3cc8354cd8607b57bab6505bf18',
+  assetUrl: 'https://github.com/Hocalist/Hocalist/releases/download/android-4260/Hocalist-Android-4260.apk',
+  bytes: 121697015,
+  sha256: '0f0163bf8f30cc7cd4a1d00254b2b0d60e3d2ae9bf781d34481976f48e7a4558',
 } as const;
 
 const changes = {
-  build: 4259,
+  build: 4260,
   sections: {
-    'Home and profile photos': [
-      'Home reuses recent profile photos and checks for new offers when activity arrives. Pull down to refresh at any time.',
-      'Your profile photo updates when you change or remove it. Switching accounts clears saved photo lookups.',
-    ],
-    'Notifications': [
-      'Stay on the page you’re reading when notifications refresh in the background.',
-      'Marking the same notification read twice only reduces the unread count once.',
-      'Your last notification list stays visible if the connection briefly drops.',
-    ],
-    'Chats and payments': [
-      'Chats check for new messages separately from deal history. Home checks less often for invoices when no checkout is open.',
+    'Updated terms and privacy': [
+      'Review and accept the updated policies at your next sign-in. New users review them before setting up a profile.',
+      'The policies explain what a public request preview can show and which details stay private.',
     ],
   },
 } as const;
 export const marketplacePreviewRelease = {
-  build: 4259,
-  date: '30 December 2026',
+  build: 4260,
+  date: '1 January 2027',
   version: '1.0.0',
   changes,
   notes: Object.values(changes.sections).flat(),
