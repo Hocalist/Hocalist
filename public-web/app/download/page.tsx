@@ -5,7 +5,6 @@ import { downloadOptions } from '../lib/download-options';
 import { androidTestRelease } from '../lib/android-test-release';
 import { supportEmail } from '../support/contacts';
 import { DownloadDemo } from './DownloadDemo';
-import { MarketplacePreview } from './MarketplacePreview';
 
 export const metadata = {
   title: 'Download the Hocalist app',
@@ -30,7 +29,6 @@ export default function DownloadPage() {
             <Link className="button secondary" href="/support">Contact support</Link>
           </div>
         </section>
-        {apk && <MarketplacePreview />}
       </main>
     </PageShell>
   );

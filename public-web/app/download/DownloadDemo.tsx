@@ -2,6 +2,7 @@
 
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { DownloadLink } from './DownloadLink';
+import { InstallationHelp } from './InstallationHelp';
 import './download-demo.css';
 
 type DownloadDemoProps = {
@@ -101,6 +102,7 @@ export function DownloadDemo({ android, ios, apk }: DownloadDemoProps) {
           </DownloadLink>
           {apk && <p className="version">Android 7 or later</p>}
           <p role="status">{requested && 'Download requested. Check your browser’s downloads.'}</p>
+          {apk && <InstallationHelp />}
         </> : <p>Android coming soon <a href="#launch-updates">Notify me</a></p>}
         <p className="ios">
           {ios ? <DownloadLink href={ios} platform="ios" className="ios-download">
