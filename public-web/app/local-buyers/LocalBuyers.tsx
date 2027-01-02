@@ -1,39 +1,27 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { MobileMenu } from '../MobileMenu';
 import { siteNav } from '../site-content';
-import type { BuyerRequest } from './types';
+import { samples, type BuyerRequest } from './types';
 
 const sellerLogin = '/dashboard?role=seller';
 const ranges = { 1: 'Within 1 mi', 2: '1–2 mi', 5: '2–5 mi', 10: '5–10 mi' };
-const images: Record<string, string> = {
-  'Mowers & trimmers': 'mower', 'Lawn mowing': 'mower',
-  'Chairs & recliners': 'chair', 'Lighting & décor': 'lamp', 'Tables & desks': 'table',
-};
-
-function timeAgo(posted: number) {
-  const minutes = Math.max(0, Math.floor(Date.now() / 60000) - posted);
-  if (!minutes) return 'Just now';
-  if (minutes < 60) return minutes + ' min ago';
-  if (minutes < 1440) return Math.floor(minutes / 60) + ' hr ago';
-  const days = Math.floor(minutes / 1440);
-  return days + (days === 1 ? ' day ago' : ' days ago');
+function timeAgo(minutes: number) {
+  return minutes < 60 ? minutes + ' min ago' : Math.floor(minutes / 60) + ' hr ago';
 }
 
 function RequestSummary({ request }: { request: BuyerRequest }) {
-  const image = images[request.category];
+  const x = (request.index % 5) * 25 + '%';
+  const row = Math.floor(request.index / 5);
   return <>
     <span className="request-meta">
-      <span className="buyer-avatar" aria-hidden="true">LB</span>
-      <span><strong>Local buyer</strong>{request.radius && <> · {ranges[request.radius]}</>}</span>
-      <time>{timeAgo(request.posted)}</time>
+      <span className="buyer-avatar" aria-hidden="true" style={{ backgroundPosition: x + ' ' + row * 100 / 3 + '%' }} />
+      <span><strong>{request.name}</strong> · {ranges[request.radius]}</span>
+      <time>{timeAgo(request.minutes)}</time>
     </span>
     <span className="request-body">
-      <span className="request-art" aria-hidden="true">
-        {image ? <img src={'/mobile-home/' + image + '.webp'} alt="" /> :
-          <span>{request.kind === 'product' ? 'P' : 'S'}</span>}
-      </span>
+      <span className="request-art" aria-hidden="true" style={{ backgroundPosition: x + ' ' + (row + 2) * 100 / 3 + '%' }} />
       <span className="request-copy">
         <span className="request-title">
           <span>{request.category}</span>
@@ -44,15 +32,13 @@ function RequestSummary({ request }: { request: BuyerRequest }) {
             </svg>
           </span>
         </span>
-        <span>{request.kind === 'product' ? 'Product request' : 'Service request'}</span>
+        <span>{request.summary}</span>
       </span>
     </span>
   </>;
 }
 
 export default function LocalBuyers() {
-  const [requests, setRequests] = useState<BuyerRequest[]>([]);
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [distance, setDistance] = useState('');
   const [sort, setSort] = useState('newest');
   const [category, setCategory] = useState('');
@@ -61,45 +47,10 @@ export default function LocalBuyers() {
   const filters = useRef<HTMLDialogElement>(null);
   const details = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        const response = await fetch('/api/local-buyers', {
-          cache: 'no-store', signal: controller.signal,
-        });
-        if (!response.ok) throw new Error('Unavailable');
-        const rows: BuyerRequest[] = await response.json();
-        if (controller.signal.aborted) return;
-        setRequests(rows);
-        setState('ready');
-      } catch {
-        if (controller.signal.aborted) return;
-        setRequests([]);
-        setState('error');
-      }
-      timer = setTimeout(refresh, 15000);
-    }
-    refresh();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, []);
-
-  useEffect(() => {
-    if (!selected) return;
-    if (requests.some(row => row.category === selected.category && row.posted === selected.posted &&
-        row.kind === selected.kind && row.radius === selected.radius)) {
-      details.current?.showModal();
-    } else {
-      details.current?.close();
-      setSelected(null);
-    }
-  }, [selected, requests]);
-
-  const visible = requests.filter(row =>
-    (!distance || (row.radius !== null && row.radius <= Number(distance))) &&
+  const visible = samples.filter(row =>
+    (!distance || (row.radius <= Number(distance))) &&
     (!category || row.kind === category || row.category === category));
-  if (sort === 'closest') visible.sort((a, b) => (a.radius ?? 11) - (b.radius ?? 11));
+  if (sort === 'closest') visible.sort((a, b) => a.radius - b.radius);
 
   return <main id="local-buyers">
     <header className="buyer-header">
@@ -112,7 +63,7 @@ export default function LocalBuyers() {
       <a className="buyer-login" href={sellerLogin}>Log in</a>
     </header>
     <h1>Find Local <em>Buyers</em></h1>
-    <p className="buyer-intro">Browse local requests. Join as a seller to send a free offer.</p>
+    <p className="buyer-intro">Explore sample requests. Join as a seller to send free offers to real buyers.</p>
     <div className="buyer-controls">
       <select value={distance} aria-label="Search radius around Orlando" onChange={event => setDistance(event.target.value)}>
         <option value="">All areas</option>
@@ -129,25 +80,23 @@ export default function LocalBuyers() {
       </button>
     </div>
     <div className="buyer-heading">
-      <h2>Latest requests</h2>
+      <h2>Sample requests</h2>
       <select aria-label="Sort requests" value={sort} onChange={event => setSort(event.target.value)}>
         <option value="newest">Newest first</option>
         <option value="closest">Closest first</option>
       </select>
     </div>
-    <div className="buyer-feed" aria-label="Open buyer requests">
-      {visible.map((row, index) => <button type="button" key={index} className="request-card"
-        aria-haspopup="dialog" onClick={() => setSelected(row)}>
+    <div className="buyer-feed" aria-label="Sample buyer requests">
+      {visible.map(row => <button type="button" key={row.index} className="request-card"
+        aria-haspopup="dialog" onClick={() => { setSelected(row); details.current?.showModal(); }}>
         <RequestSummary request={row} />
         <span className="view-request">View request →</span>
       </button>)}
       {!visible.length && <p className="feed-status" role="status">
-        {state === 'loading' ? 'Loading buyer requests…' :
-          state === 'error' ? 'Buyer requests are temporarily unavailable. Retrying…' :
-          requests.length ? 'No matching requests. Try a wider radius or clear your filters.' :
-          'No open requests yet. New requests will appear here automatically.'}
+        No matching samples. Try a wider radius or clear your filters.
       </p>}
     </div>
+    <p className="sample-note">These requests, names and portraits are fictional.</p>
     <dialog ref={filters} aria-labelledby="filter-title">
       <button className="close" type="button" aria-label="Close filters" onClick={() => filters.current?.close()}>×</button>
       <h2 id="filter-title">Filters</h2>
@@ -156,7 +105,7 @@ export default function LocalBuyers() {
           <option value="">All requests</option>
           {(['product','service'] as const).map(kind => <optgroup key={kind} label={kind === 'product' ? 'Products' : 'Services'}>
             <option value={kind}>All {kind}s</option>
-            {[...new Set(requests.filter(row => row.kind === kind).map(row => row.category))].sort()
+            {[...new Set(samples.filter(row => row.kind === kind).map(row => row.category))].sort()
               .map(label => <option key={label}>{label}</option>)}
           </optgroup>)}
         </select>
@@ -166,12 +115,12 @@ export default function LocalBuyers() {
     </dialog>
     <dialog ref={details} aria-labelledby="details-title" onClose={() => setSelected(null)}>
       <button className="close" type="button" aria-label="Close request" onClick={() => details.current?.close()}>×</button>
-      <h2 id="details-title">Buyer request</h2>
+      <h2 id="details-title">Sample request</h2>
       {selected && <RequestSummary request={selected} />}
       <div className="seller-invite">
-        <strong>Can you help this buyer?</strong>
+        <strong>Ready to find real buyers?</strong>
         <a className="primary" href={sellerLogin}>Join as a seller →</a>
-        <p>Sign in or create a seller account to see the buyer’s budget and send a free offer.</p>
+        <p>Sign in or create a seller account to browse real requests and see eligible budgets.</p>
       </div>
     </dialog>
   </main>;

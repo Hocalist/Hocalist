@@ -94,12 +94,20 @@ body:has(#local-buyers dialog[open]) { overflow: hidden; }
 #local-buyers .request-card:hover { background: white; color: var(--ink); }
 #local-buyers .request-card:active { transform: scale(.99); }
 #local-buyers .request-meta { padding-bottom: 10px; border-bottom: 1px solid #ebe8f1; justify-content: flex-start; }
-#local-buyers .buyer-avatar, #local-buyers .request-art { display: grid; place-items: center; background: var(--lav); color: var(--blue); font-weight: 800; }
-#local-buyers .buyer-avatar { flex: 0 0 40px; height: 40px; border-radius: 50%; }
+#local-buyers .buyer-avatar, #local-buyers .request-art {
+  display: block;
+  background-color: var(--lav);
+  /* The site-wide background reset otherwise hides the two sample tiles. */
+  background-image: url('/mobile-home/buyer-samples.webp') !important;
+  background-size: 500% 400%;
+  background-repeat: no-repeat;
+}
+#local-buyers .buyer-avatar { flex: 0 0 46px; height: 46px; border-radius: 50%; }
+#local-buyers .sample-note { margin: 20px 0 0; text-align: center; color: #57556b; font-size: 14px; }
 #local-buyers time { margin-left: auto; font-size: .9em; color: #57556b; white-space: nowrap; }
 #local-buyers .request-body { margin-top: 14px; gap: 4%; }
 #local-buyers .request-art { width: 22%; max-width: 105px; flex: none; aspect-ratio: 1; border-radius: 12px; overflow: hidden; font-size: 1.45em; }
-#local-buyers .request-art img { display: block; width: 90%; mix-blend-mode: multiply; }
+
 #local-buyers .request-copy { flex: 1; min-width: 0; }
 #local-buyers .request-title { font-weight: 850; font-size: 1.08em; letter-spacing: -.025em; overflow-wrap: anywhere; line-height: 1.25; margin-bottom: 5px; }
 #local-buyers .locked-budget, #local-buyers .view-request { color: var(--blue); font-weight: 800; }
@@ -119,5 +127,5 @@ body:has(#local-buyers dialog[open]) { overflow: hidden; }
   #local-buyers .buyer-controls > * { padding-inline: 9px; }
   #local-buyers .buyer-heading select { max-width: 46%; }
   #local-buyers .request-meta { gap: 6px; }
-  #local-buyers .buyer-avatar { flex-basis: 34px; height: 34px; }
+  #local-buyers .buyer-avatar { flex-basis: 38px; height: 38px; }
 }

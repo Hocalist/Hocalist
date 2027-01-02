@@ -4,7 +4,7 @@ import './local-buyers.css';
 
 export const metadata: Metadata = {
   title: 'Find Local Buyers',
-  description: 'Browse open requests for products and services and join Hocalist as a seller.',
+  description: 'Browse sample requests for products and services and join Hocalist as a seller.',
   alternates: { canonical: '/local-buyers' },
   robots: { index: false, follow: true },
 };

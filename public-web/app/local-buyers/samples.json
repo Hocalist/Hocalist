@@ -1,0 +1,92 @@
+[
+  {
+    "name": "Maya",
+    "category": "Mowers & trimmers",
+    "summary": "Looking for a lawn mower.",
+    "kind": "product",
+    "radius": 5,
+    "minutes": 8,
+    "index": 0
+  },
+  {
+    "name": "Luis",
+    "category": "Bikes",
+    "summary": "I need a bike for my commute.",
+    "kind": "product",
+    "radius": 1,
+    "minutes": 15,
+    "index": 1
+  },
+  {
+    "name": "Nina",
+    "category": "Audio equipment",
+    "summary": "Looking for over-ear headphones.",
+    "kind": "product",
+    "radius": 2,
+    "minutes": 25,
+    "index": 2
+  },
+  {
+    "name": "Daniel",
+    "category": "Chairs & recliners",
+    "summary": "I’m looking for a cozy reading chair.",
+    "kind": "product",
+    "radius": 10,
+    "minutes": 40,
+    "index": 3
+  },
+  {
+    "name": "Sofia",
+    "category": "Cameras",
+    "summary": "I need a camera for a family trip.",
+    "kind": "product",
+    "radius": 5,
+    "minutes": 55,
+    "index": 4
+  },
+  {
+    "name": "Jordan",
+    "category": "House cleaning",
+    "summary": "I need help cleaning a two-bedroom apartment.",
+    "kind": "service",
+    "radius": 2,
+    "minutes": 60,
+    "index": 5
+  },
+  {
+    "name": "Elena",
+    "category": "Handyman",
+    "summary": "Can you install a shelf in my kitchen?",
+    "kind": "service",
+    "radius": 1,
+    "minutes": 75,
+    "index": 6
+  },
+  {
+    "name": "Theo",
+    "category": "Tree trimming",
+    "summary": "I need help trimming the branches in my yard.",
+    "kind": "service",
+    "radius": 5,
+    "minutes": 90,
+    "index": 7
+  },
+  {
+    "name": "Priya",
+    "category": "Local moving",
+    "summary": "I need help moving a few boxes this weekend.",
+    "kind": "service",
+    "radius": 10,
+    "minutes": 110,
+    "index": 8
+  },
+  {
+    "name": "Alex",
+    "category": "Dog walking",
+    "summary": "Can you walk my dog on weekday afternoons?",
+    "kind": "service",
+    "radius": 2,
+    "minutes": 120,
+    "index": 9
+  }
+]
