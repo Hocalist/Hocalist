@@ -1,12 +1,10 @@
+import { PublicHeader } from './PublicHeader';
+
 export default function SellerTour() {
   return (
     <>
   <dialog id="seller-tour" aria-label="Hocalist seller demo">
-    <div className="masthead">
-      <button type="button" className="brand" aria-label="Back to home"><img src="/mobile-home/hero.webp" alt="Hocalist" /></button>
-      <button type="button" className="hit menu" aria-label="Menu" aria-haspopup="dialog" aria-controls="seller-menu"></button>
-      <a className="hit login" href="/dashboard?role=seller">Log in</a>
-    </div>
+    <PublicHeader view="seller" loginHref="/dashboard?role=seller" />
     <header className="seller-intro">
       <h1 id="seller-title" className="headline">Find buyers <em>near you.</em></h1>
       <p className="description">Stop paying for likes. <strong>Invest in leads.</strong><br />Build your business, not your view count.</p>
@@ -205,16 +203,15 @@ export default function SellerTour() {
       </div>
     </section>
     <div className="seller-footer">
+      <button type="button" id="seller-sections" aria-haspopup="dialog" aria-controls="seller-menu">Explore seller features</button>
       <a className="primary" href="/dashboard?role=seller">Get started as a seller →</a>
       <a className="download-link" href="/download/android" download>Download Hocalist for Android</a>
     </div>
   </dialog>
   <dialog id="seller-menu" aria-labelledby="seller-menu-title">
     <button className="close" aria-label="Close menu">×</button>
-    <h2 id="seller-menu-title">Seller menu</h2>
+    <h2 id="seller-menu-title">Seller features</h2>
     <nav aria-label="Seller sections">
-      <button type="button" id="seller-home">← Back to home</button>
-      <a href="/local-buyers">Find Local Buyers</a>
       <button type="button" data-section="seller-requests">Sample requests</button>
       <button type="button" data-section="seller-growth">Fees and benefits</button>
       <button type="button" data-section="store-demo">My store</button>

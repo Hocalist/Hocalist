@@ -1,8 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { MobileMenu } from '../MobileMenu';
-import { siteNav } from '../site-content';
+import { PublicHeader } from '../PublicHeader';
 import { samples, type BuyerRequest } from './types';
 
 const sellerLogin = '/dashboard?role=seller';
@@ -52,16 +51,9 @@ export default function LocalBuyers() {
     (!category || row.kind === category || row.category === category));
   if (sort === 'closest') visible.sort((a, b) => a.radius - b.radius);
 
-  return <main id="local-buyers">
-    <header className="buyer-header">
-      <a href="/" aria-label="Back to home">
-        <img src="/brand/hocalist-concept-wordmark.png" alt="Hocalist" />
-      </a>
-      <MobileMenu navItems={siteNav} ctaItems={[
-        { href: '/', label: 'Back to home' }, { href: sellerLogin, label: 'Log in / Sign up' },
-      ]} />
-      <a className="buyer-login" href={sellerLogin}>Log in</a>
-    </header>
+  return <>
+    <PublicHeader view="buyers" loginHref={sellerLogin} />
+    <main id="local-buyers">
     <h1>Find Local <em>Buyers</em></h1>
     <p className="buyer-intro">Explore sample requests. Join as a seller to send free offers to real buyers.</p>
     <div className="buyer-controls">
@@ -123,5 +115,6 @@ export default function LocalBuyers() {
         <p>Sign in or create a seller account to browse real requests and see eligible budgets.</p>
       </div>
     </dialog>
-  </main>;
+    </main>
+  </>;
 }

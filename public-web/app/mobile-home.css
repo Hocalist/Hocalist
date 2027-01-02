@@ -5,7 +5,6 @@
   #mobile-home{display:block}
 }
 @media(max-width:767px) and (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-@font-face{font-family:Archivo;src:url("/dashboard/mobile/assets/assets/fonts/archivo/Archivo-Variable.ttf") format("truetype");font-weight:100 900;font-display:swap}
     #mobile-home{--ink:#080b39;--blue:#1717e5;--paper:#fdf9f6;--lav:#ede5fb;--shadow:0 4px 18px #27142f12,0 1px 3px #27142f0b}
     #mobile-home *{box-sizing:border-box}
     #mobile-home{font:16px Archivo,Arial,sans-serif;color:var(--ink);max-width:490px;margin:auto;background:var(--paper);box-shadow:0 0 46px #16113416;overflow:clip;container-type:inline-size;min-height:100svh;padding-bottom:env(safe-area-inset-bottom)}
@@ -19,11 +18,8 @@
     #mobile-home .hero{display:block;margin:0;min-height:0;padding:16px var(--gutter) 24px}
     #mobile-home .hero p{color:var(--ink)}
     #mobile-home .flying{position:absolute}
-    #mobile-home .hero img{width:100%;display:block}
-    #mobile-home .masthead,#mobile-home .actions{display:flex;align-items:center;gap:12px}
-    #mobile-home .masthead{margin-bottom:32px}
-    #mobile-home .masthead .brand{width:35%;aspect-ratio:235/109;overflow:hidden;margin-right:auto}
-    #mobile-home .masthead .brand img{width:377.45%;transform:translate(-4.6%,-1.3%)}
+    #mobile-home .hero .scene img{width:100%;display:block}
+    #mobile-home .actions{display:flex;align-items:center;gap:12px}
     #mobile-home .headline{margin:0;font-size:calc(10.7 * var(--intro-unit));font-weight:900;letter-spacing:-.04em;line-height:1.1;white-space:nowrap}
     #mobile-home .headline em{display:block;font-family:Georgia,'Times New Roman',serif;color:var(--blue);font-size:calc(14.5 * var(--intro-unit));font-weight:500;letter-spacing:-.04em;line-height:1.1}
     #mobile-home .headline em:after{content:'';display:block;width:64%;height:calc(1.65 * var(--intro-unit));margin:2px 0 0 18%;border-radius:50%;border-top:calc(.82 * var(--intro-unit)) solid var(--blue);transform:rotate(-1deg)}
@@ -50,9 +46,6 @@
     @keyframes offer-in{from{opacity:0;transform:translateX(17%)}to{opacity:1;transform:none}}
     #mobile-home .hit{min-height:48px;border:1.5px solid var(--ink);border-radius:100px;font-weight:800;font-size:clamp(14px,calc(4.3 * var(--intro-unit)),20px);transition:background .2s,transform .2s}
     #mobile-home .hit:active{background:#8881f52b;transform:scale(.96)}
-    #mobile-home .menu{width:48px;display:grid;place-items:center}
-    #mobile-home .menu:before{content:'';width:18px;height:2px;background:currentColor;box-shadow:0 -6px,0 6px}
-    #mobile-home .login{padding:0 20px}
     #mobile-home .actions .hit{flex:1;min-height:52px}
     #mobile-home .actions [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:white}
     #mobile-home .actions [aria-pressed=true]:active{background:#1212b7}
@@ -393,11 +386,8 @@
     @keyframes story-in{from{opacity:.45;transform:translateX(var(--entrance))}to{opacity:1;transform:none}}
     @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
     @media(prefers-reduced-motion:reduce){#mobile-home *,#mobile-home *::before,#mobile-home *::after{animation:none!important;transition:none!important}}
-    #mobile-home .menu-items{display:grid;gap:4px;margin-top:18px;clear:both}
-    #mobile-home .menu-items a{padding:12px 0;font-weight:700;border-bottom:1px solid #e7e2ef}
     #mobile-home .site-links{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;padding:16px 5% 32px;font-size:14px;color:#383855}
     #mobile-home .site-links a{padding:8px 0}
-    #mobile-home .hero .login{display:flex;align-items:center}
     #mobile-home .sample-label{font-size:14px;margin:12px 0 0;color:#535674;line-height:1.4}
     #mobile-home .budget-card.sent .sample-label{display:none}
     #mobile-home .demo-reveal{animation:rise .55s both cubic-bezier(.2,.75,.25,1)}

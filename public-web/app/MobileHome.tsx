@@ -2,6 +2,7 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { mountMobileHome } from './mobile-home';
 import SellerTour from './SellerTour';
+import { PublicHeader } from './PublicHeader';
 import './mobile-home.css';
 import './seller-tour.css';
 
@@ -13,11 +14,7 @@ export default function MobileHome() {
   return (
   <main id="mobile-home" ref={root}>
     <header className="hero">
-      <div className="masthead">
-        <div className="brand"><img src="/mobile-home/hero.webp" alt="Hocalist" /></div>
-        <button className="hit menu" aria-label="Menu" data-info="menu"></button>
-        <a className="hit login" href="/dashboard">Log in</a>
-      </div>
+      <PublicHeader view="buyer" />
       <h1 className="headline">What if the deals <em>came to you?</em></h1>
       <p className="description">Set your budget. Let local sellers compete for your business.</p>
       <div className="actions" role="group" aria-label="Choose your view">
@@ -266,20 +263,6 @@ export default function MobileHome() {
     <p id="shop-type"></p>
     <div id="shop-items"></div>
     <a className="primary" href="/dashboard?role=buyer">Create account</a>
-  </dialog>
-  <dialog aria-labelledby="dialog-title">
-    <button className="close" aria-label="Close">×</button>
-    <h2 id="dialog-title">Hocalist</h2>
-    <nav className="menu-items" aria-label="Primary navigation">
-      <a href="/how-it-works">How it works</a>
-      <a href="/local-buyers">Find Local Buyers</a>
-      <a href="#buyer-story">What can I find?</a>
-      <a href="#join" data-sellers="">For sellers</a>
-      <a href="/pricing">Seller plans</a>
-      <a href="/blog">Blog</a>
-      <a href="/dashboard">Log in / Sign up</a>
-      <a href="/download">App updates</a>
-    </nav>
   </dialog>
   <footer className="site-links">
     <a href="/support">Help &amp; support</a><a href="/safety">Safety guidance</a>

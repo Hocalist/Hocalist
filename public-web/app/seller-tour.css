@@ -50,15 +50,11 @@
     #mobile-home .payment-caption{text-align:center;margin-top:10px;font-size:14px;color:#55536a}
     #mobile-home #seller-tour{width:min(100%,490px);max-width:none;height:100dvh;max-height:none;margin:auto;padding:0 min(5%,24px) 28px;border-radius:0;overscroll-behavior:contain;container-type:inline-size;scroll-padding-top:76px}
     #mobile-home #seller-tour::backdrop{background:#ececf4}
-    #mobile-home #seller-tour .masthead{position:sticky;top:0;z-index:2;background:var(--paper);padding:16px 0 10px;margin:0 0 22px}
-    #mobile-home #seller-tour .masthead .brand img{display:block}
-    #mobile-home #seller-tour .masthead .login{display:grid;place-items:center;text-decoration:none}
     #mobile-home #seller-menu{padding:18px 22px;max-height:88dvh;overscroll-behavior:contain}
     #mobile-home #seller-menu .close{width:44px;height:44px;color:var(--blue)}
     #mobile-home #seller-menu h2{margin:8px 0 18px;font-size:22px}
     #mobile-home #seller-menu nav{display:grid}
-    #mobile-home #seller-menu nav button,#mobile-home #seller-menu nav a{text-align:left;min-height:48px;border-top:1px solid #e4e0eb;font-weight:700}
-    #mobile-home #seller-menu nav a{display:flex;align-items:center;text-decoration:none;color:var(--blue)}
+    #mobile-home #seller-menu nav button{text-align:left;min-height:48px;border-top:1px solid #e4e0eb;font-weight:700}
     #mobile-home #seller-home{color:var(--blue)}
     #mobile-home .seller-intro{padding-bottom:24px}
     #mobile-home .seller-intro .headline em{width:fit-content}
@@ -88,7 +84,7 @@
     #mobile-home #seller-tour .offer-controls p{font-size:clamp(15px,4.3cqw,18px);margin:0 0 8px;text-align:left}
     #mobile-home #offer-price{margin:0}
     #mobile-home #seller-tour a.primary{text-decoration:none;text-align:center}
-    #mobile-home #seller-tour .masthead:before{content:'';position:absolute;z-index:-1;inset:0 -5cqw;background:var(--paper)}
+    #mobile-home #seller-tour .market-header:before{content:'';position:absolute;z-index:-1;inset:0 -5cqw;background:var(--paper)}
     #mobile-home #seller-tour .lead-person .portrait{flex:none}
     #mobile-home #seller-tour .seller-section{margin:52px 0 0}
     #mobile-home #seller-tour .seller-section h2{margin:0;font-weight:900;letter-spacing:-.05em;font-size:9.3cqw;line-height:1.1}
@@ -200,6 +196,7 @@
     #mobile-home #seller-faq{margin-top:36px}
     #mobile-home #seller-faq h2{font-size:clamp(25px,7.3cqw,37px);font-weight:900;letter-spacing:-.045em;line-height:1.1;text-align:center;text-wrap:balance;margin:0 0 18px}
     #mobile-home #seller-tour .seller-footer{margin-top:24px;text-align:center}
+    #mobile-home #seller-sections{margin:0 auto 12px;min-height:44px;font-weight:700;color:var(--blue)}
     #mobile-home #seller-tour .seller-footer .download-link{margin:12px auto 0}
     #mobile-home #seller-tour a.primary{display:grid;place-items:center}
     #mobile-home #seller-tour{overflow-x:hidden}
@@ -281,10 +278,6 @@
     @keyframes match-highlight{from{background-size:0 46%;color:var(--ink)}to{background-size:100% 46%;color:var(--blue)}}
 
 html:has(#seller-tour[open]){overflow:hidden}
-#mobile-home #seller-tour .masthead .brand{padding:0;display:block}
-#mobile-home #seller-tour .masthead .login{display:grid;place-items:center}
-#mobile-home #seller-tour .masthead .brand img{max-width:none}
-#mobile-home #seller-tour .masthead .hit{min-height:48px}
 #mobile-home .actions .hit{min-height:52px}
 #mobile-home #seller-tour .headline{font-size:calc(10.7 * var(--intro-unit));line-height:1.1}
 #mobile-home #seller-tour .headline em{font-size:calc(14.5 * var(--intro-unit))}
@@ -303,5 +296,4 @@ html:has(#seller-tour[open]){overflow:hidden}
 #mobile-home #seller-tour #compare-fees{display:inline-flex;min-height:44px;font-weight:750}
 #mobile-home #seller-tour .topic-tabs button{display:flex;min-height:56px}
 #mobile-home #seller-tour .providers button{min-height:48px}
-#mobile-home #seller-tour .masthead .brand img{width:377.45%}
 #mobile-home #seller-tour .seller-section>p{color:var(--ink)}

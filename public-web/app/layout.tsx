@@ -3,6 +3,7 @@ import WebsiteAnalytics from './WebsiteAnalytics';
 import './globals.css';
 import './illustrated-site.css';
 import './approved-home.css';
+import './public-header.css';
 import { ScrollReveal } from './ScrollReveal';
 
 

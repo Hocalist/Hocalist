@@ -1,10 +1,3 @@
-@font-face {
-  font-family: Archivo;
-  src: url('/dashboard/mobile/assets/assets/fonts/archivo/Archivo-Variable.ttf') format('truetype');
-  font-weight: 100 900;
-  font-display: swap;
-}
-
 body:has(#local-buyers) { background: #fdf9f6; }
 body:has(#local-buyers dialog[open]) { overflow: hidden; }
 #local-buyers {
@@ -29,28 +22,13 @@ body:has(#local-buyers dialog[open]) { overflow: hidden; }
 }
 #local-buyers button, #local-buyers select { background: transparent; border: 0; }
 #local-buyers :focus-visible { outline: 3px solid #0667cf; outline-offset: 3px; }
-#local-buyers .buyer-header, #local-buyers .buyer-controls, #local-buyers .buyer-heading,
+#local-buyers .buyer-controls, #local-buyers .buyer-heading,
 #local-buyers .request-meta, #local-buyers .request-body, #local-buyers .request-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-#local-buyers .buyer-header { position: sticky; z-index: 2; top: 0; background: var(--paper); padding: 16px 0; }
-#local-buyers .buyer-header > a:first-child { margin-right: auto; }
-#local-buyers .buyer-header img { display: block; width: clamp(105px, 33vw, 156px); }
-#local-buyers .mobile-menu { display: block; position: static; }
-#local-buyers .mobile-menu-button, #local-buyers .buyer-login {
-  min-height: 46px;
-  border: 1.5px solid var(--ink);
-  border-radius: 100px;
-  display: grid;
-  place-content: center;
-  font-weight: 800;
-}
-#local-buyers .mobile-menu-button { width: 46px; }
-#local-buyers .mobile-menu-panel { right: 0; width: min(100%, 360px); max-height: 75dvh; overflow: auto; }
-#local-buyers .buyer-login { padding: 0 18px; }
 #local-buyers h1 { font-size: clamp(32px, 8vw, 48px); font-weight: 900; line-height: 1.15; letter-spacing: -.045em; margin: 15px 0; }
 #local-buyers h1 em { font: italic 1.18em Georgia, serif; color: var(--blue); position: relative; }
 #local-buyers h1 em::after {

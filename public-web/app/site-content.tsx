@@ -1,14 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { MobileMenu } from './MobileMenu';
-
-export const siteNav = [
-  { href: '/how-it-works', label: 'How it works' },
-  { href: '/local-buyers', label: 'Find Local Buyers' },
-  { href: '/#discover', label: 'What can I find?' },
-  { href: '/#sellers', label: 'For sellers' },
-  { href: '/blog', label: 'Blog' }
-];
+import { PublicHeader } from './PublicHeader';
+import { siteNav } from './site-navigation';
 
 export const legalNav = [
   { href: '/legal', label: 'Legal & Privacy' },
@@ -20,37 +13,6 @@ export const legalNav = [
 ];
 
 export const sellerPlanUrl = process.env.NEXT_PUBLIC_SELLER_PLAN_URL || '';
-
-const headerCtas = [
-  { href: '/download#launch-updates', label: 'Get app updates' },
-  { href: '/dashboard', label: 'Log in / Sign up' }
-];
-
-export function SiteHeader() {
-  return (
-    <header className="site-header">
-      <Link aria-label="Hocalist home" className="brand-link" href="/">
-        <Image className="brand-wordmark" src="/brand/hocalist-concept-wordmark.png" width={156} height={66} alt="Hocalist Reverse Marketplace" unoptimized priority />
-      </Link>
-      <nav aria-label="Primary navigation" className="desktop-nav">
-        {siteNav.map((item) => (
-          <Link href={item.href} key={item.href}>
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-      <MobileMenu ctaItems={headerCtas} navItems={siteNav} />
-      <div className="header-actions">
-        <Link className="ghost-link" href="/dashboard">
-          Log in / Sign up
-        </Link>
-        <Link className="button primary small" href="/download">
-          Get app updates <span aria-hidden="true">↗</span>
-        </Link>
-      </div>
-    </header>
-  );
-}
 
 export function SiteFooter() {
   return (
@@ -68,7 +30,7 @@ export function SiteFooter() {
             Sellers can use plans, credits, and profile tools to respond to active local demand.
           </p>
         </div>
-        <FooterColumn title="Meet Hocalist" links={[...siteNav, {href:'/#requests',label:'Preview requests'}, {href:'/pricing',label:'Seller plans'}]} />
+        <FooterColumn title="Meet Hocalist" links={[...siteNav, {href:'/#requests',label:'Preview requests'}]} />
         <FooterColumn title="The important things" links={legalNav} />
         <div>
           <h2>Keep in touch</h2>
@@ -133,7 +95,7 @@ export function SellerPlanLink({
 export function PageShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="illustrated-site">
-      <SiteHeader />
+      <PublicHeader />
       {children}
       <SiteFooter />
     </div>

@@ -460,10 +460,6 @@ export function mountMobileHome(root) {
       show(downloadApp);
       find('.guide-actions').hidden=false;
     };
-    const dialog = find('#dialog-title').closest('dialog');
-    find('.menu').onclick = () => dialog.showModal();
-    dialog.querySelector('.close').onclick = () => dialog.close();
-    dialog.querySelectorAll('a').forEach(link => link.onclick = () => dialog.close());
     const tour = find('#seller-tour');
     const storePreview = find('#store-preview');
     const feature = find('.store-feature');
@@ -751,31 +747,41 @@ export function mountMobileHome(root) {
       tour.scrollTop=0;
     };
     const sellerMenu = find('#seller-menu');
-    tour.querySelector('.masthead .brand').onclick = () => tour.close();
-    find('#buyer-home').onclick = () => tour.close();
-    tour.querySelector('.menu').onclick = () => sellerMenu.showModal();
-    sellerMenu.querySelector('.close').onclick = () => sellerMenu.close();
-    find('#seller-home').onclick = () => {
-      sellerMenu.close();
+    tour.querySelector('.market-brand').onclick = event => {
+      event.preventDefault();
       tour.close();
     };
+    find('#buyer-home').onclick = () => tour.close();
+    find('#seller-sections').onclick = () => sellerMenu.showModal();
+    sellerMenu.querySelector('.close').onclick = () => sellerMenu.close();
+    function showSellerSection(id) {
+      const section = document.getElementById(id);
+      const target = section.querySelector('.buyer-wheel,h2,h3');
+      if(!target.hasAttribute('tabindex')) target.tabIndex = -1;
+      target.focus({preventScroll:true});
+      const offset = section.getBoundingClientRect().top - tour.querySelector('.market-header').getBoundingClientRect().bottom;
+      tour.scrollBy({top:offset - 12, behavior:reduced.matches ? 'instant' : 'smooth'});
+    }
     sellerMenu.querySelectorAll('[data-section]').forEach(button => {
       button.onclick = () => {
         sellerMenu.close();
-        const section = document.getElementById(button.dataset.section);
-        const target = section.querySelector('.buyer-wheel,h2,h3');
-        if(!target.hasAttribute('tabindex')) target.tabIndex = -1;
-        target.focus({preventScroll:true});
-        const offset = section.getBoundingClientRect().top - tour.querySelector('.masthead').getBoundingClientRect().bottom;
-        tour.scrollBy({top:offset - 12, behavior:reduced.matches ? 'instant' : 'smooth'});
+        showSellerSection(button.dataset.section);
       };
     });
     find('.hero .sell').onclick = openSellerTour;
-    find('[data-sellers]').onclick = event => {
-      event.preventDefault();
-      dialog.close();
-      openSellerTour();
-    };
+    root.querySelectorAll('.market-header nav a').forEach(link => {
+      link.onclick = event => {
+        if (link.hash === '#sellers') {
+          event.preventDefault();
+          if (tour.open) showSellerSection('seller-requests');
+          else openSellerTour();
+        } else if (link.hash === '#discover') {
+          event.preventDefault();
+          tour.close();
+          moveTo(find('#buyer-story'));
+        }
+      };
+    });
     const destinations = {'#discover':'#buyer-story','#how':'#comparison','#requests':'.budget-card','#safety':'#faq-title','#plans':'#join'};
     function navigate() {
       if (!matchMedia('(max-width:767px)').matches) return;
