@@ -45,7 +45,7 @@ export async function readDashboardJpeg(request: Request) {
 }
 
 export async function uploadDashboardPhoto(
-  config: SiteConfig, token: string, key: string, purpose: 'offer' | 'profile' | 'store' | 'chat',
+  config: SiteConfig, token: string, key: string, purpose: 'offer' | 'profile' | 'store' | 'chat' | 'purchase_review' | 'review',
   body: Uint8Array<ArrayBuffer>,
 ) {
   try {
@@ -82,15 +82,19 @@ export async function dashboardAvatar(config: SiteConfig, token: string, role: D
 
 export async function saveDashboardAvatar(
   config: SiteConfig, token: string, role: DashboardRole, key: string,
-  revision: number, body: Uint8Array<ArrayBuffer>,
+  revision: number, body: Uint8Array<ArrayBuffer> | null,
 ) {
   const access = await dashboardAccess(config, token);
   if (!access.ok) return access;
   const membership = access.memberships[role];
   if (!membership) return { ok: false as const, status: 403 };
-  const uploaded = await uploadDashboardPhoto(config, token, key, 'profile', body);
-  if (!uploaded.ok) return uploaded;
+  let mediaId: string | null = null;
+  if (body) {
+    const uploaded = await uploadDashboardPhoto(config, token, key, 'profile', body);
+    if (!uploaded.ok) return uploaded;
+    mediaId = uploaded.mediaId;
+  }
   return avatarResult(await callRpc(config, token, 'profile_avatar_update', {
-    p_role: role, p_key: key, p_expected_revision: revision, p_media_id: uploaded.mediaId,
+    p_role: role, p_key: key, p_expected_revision: revision, p_media_id: mediaId,
   }), membership);
 }

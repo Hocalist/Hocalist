@@ -5784,9 +5784,9 @@ main {
 }
 
 /* Navy-led public system: component roles own their surfaces and foregrounds. */
-body *,
-body *::before,
-body *::after {
+body *:not(#mobile-home, #mobile-home *),
+body *:not(#mobile-home, #mobile-home *)::before,
+body *:not(#mobile-home, #mobile-home *)::after {
   background-image: none !important;
 }
 

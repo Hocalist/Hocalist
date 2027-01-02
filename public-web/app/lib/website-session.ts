@@ -112,6 +112,23 @@ export async function callRpc(
   functionName: string,
   params: Record<string, unknown> = {},
 ): Promise<RpcResult> {
+  const meetingRead = ['meeting_list', 'commercial_sale_history', 'commercial_sale_detail'].includes(functionName);
+  const result = await requestRpc(config, accessToken, functionName, params, meetingRead ? 6000 : 10000);
+  // A transient failure in either read prevents Buyer Home from verifying
+  // upcoming meetings. Retry only these reads, never a mutation or a denial.
+  if (result.ok || !meetingRead) return result;
+  if (result.code !== '57014' && ![0, 502, 503, 504].includes(result.status)) return result;
+  await new Promise(resolve => setTimeout(resolve, 350));
+  return requestRpc(config, accessToken, functionName, params, 6000);
+}
+
+async function requestRpc(
+  config: SiteConfig,
+  accessToken: string,
+  functionName: string,
+  params: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<RpcResult> {
   let response: Response;
   try {
     response = await fetch(`${config.url}/rest/v1/rpc/${functionName}`, {
@@ -124,7 +141,7 @@ export async function callRpc(
         "Content-Profile": HOCALIST_SCHEMA,
       },
       body: JSON.stringify(params),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return { ok: false, status: 0, code: null, message: "The billing service is unreachable." };

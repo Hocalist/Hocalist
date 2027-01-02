@@ -7,6 +7,11 @@ import { reportReasons } from '../lib/chat-report-reasons';
 import { privatePhotoPath } from './ProfilePhoto';
 import DashboardIcon from './DashboardIcon';
 import OfferPhotos from './OfferPhotos';
+import { InvoicePanel } from './Payments';
+import { CallButtons } from './Calls';
+import PurchaseReview from './PurchaseReview';
+import { MeetupSafety } from './MeetupSafety';
+import { usd } from '../lib/payment-links';
 
 export type ChatTarget = { conversation: string; offer: string };
 type Schedule = { date: string; time: string; zone: string; place: string; address: string; instant?: string; occurrence?: string };
@@ -112,6 +117,49 @@ export async function listingJpeg(file: File, square = false) {
 
 type OfferEdit = { revision: number; price: string; text: string; photos: string[]; schedule: Schedule; canWithdraw: boolean };
 
+type Withdrawal = { legacy: true } | {
+  uses_benefit: boolean; remaining: number; lead_used: boolean; deferred: boolean;
+  refund_micro_hc: number; release_micro_hc: number; fee_micro_hc: number;
+};
+
+export function OfferWithdrawal({ id, revision, onSent, onClose }: {
+  id: string; revision: number; onSent: (message: string) => void; onClose: () => void;
+}) {
+  const { busy, error, run } = useAction('seller');
+  const [preview, setPreview] = useState<Withdrawal | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    deal<Withdrawal>('seller', 'previewWithdrawal', { id, revision }, controller.signal)
+      .then(setPreview).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [id, revision]);
+  const hc = (micro: number) => (micro / 1000000).toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' HC';
+  return <div className="dashboard-confirm">
+    <h4>Withdraw this offer?</h4>
+    {failed && <p role="alert">Unable to check this offer. Keep it and refresh your offers to try again.</p>}
+    {!preview && !failed && <p role="status">Checking your fees and benefits…</p>}
+    {preview && ('legacy' in preview ? <p>Your original offer terms apply. The buyer will no longer be able to accept it.</p> : <>
+      <p>{preview.uses_benefit ? 'This uses one protected withdrawal. You pay no fee.' :
+        'Normal fees apply. You keep your remaining withdrawals.'} <strong>{preview.remaining} left this month.</strong></p>
+      {preview.lead_used && <p>Your complimentary lead stays used.</p>}
+      {preview.refund_micro_hc > 0 && <p>Refund to your wallet: {hc(preview.refund_micro_hc)}</p>}
+      {preview.release_micro_hc > 0 && <p>Credits released: {hc(preview.release_micro_hc)}</p>}
+      {preview.deferred ? <p>Contact fee: {hc(preview.fee_micro_hc)} only if a purchase is confirmed with any seller.</p> :
+        preview.fee_micro_hc > 0 && <p>Fee retained: {hc(preview.fee_micro_hc)}</p>}
+    </>)}
+    {error && <p role="alert">{error}</p>}
+    <div className="dashboard-row-actions">
+      {preview && <button type="button" className="button primary" disabled={busy} onClick={async () => {
+        const result = await run('withdrawOffer', { id, revision, preview: 'legacy' in preview ? undefined : preview });
+        if (result) onSent('Offer withdrawn.');
+        else { setPreview(null); setFailed(true); }
+      }}>Confirm withdrawal</button>}
+      <button type="button" className="button secondary" disabled={busy} onClick={onClose}>Keep offer</button>
+    </div>
+  </div>;
+}
+
 export function OfferComposer({ id, editing = false, onSent, onClose }: {
   id: string; editing?: boolean; onSent: (message: string) => void; onClose: () => void;
 }) {
@@ -124,6 +172,32 @@ export function OfferComposer({ id, editing = false, onSent, onClose }: {
   const [initial, setInitial] = useState<OfferEdit | null>(null);
   const [editError, setEditError] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
+  const [pitchLength, setPitchLength] = useState(0);
+  const pitchSection = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const section = pitchSection.current;
+    if (!viewport || !section || editing) return;
+    const pitch = section;
+    const visible = viewport;
+    let frame = 0;
+    function showPitch() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!pitch.contains(document.activeElement) || document.activeElement?.tagName !== 'TEXTAREA') return;
+        const bounds = pitch.getBoundingClientRect();
+        const offset = bounds.bottom - visible.offsetTop - visible.height + 12;
+        if (offset > 0) window.scrollBy({ top: offset, behavior: 'instant' });
+      });
+    }
+    viewport.addEventListener('resize', showPitch);
+    section.addEventListener('focusin', showPitch);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener('resize', showPitch);
+      section.removeEventListener('focusin', showPitch);
+    };
+  }, [editing]);
   useEffect(() => {
     const controller = new AbortController();
     if (editing) {
@@ -178,7 +252,7 @@ export function OfferComposer({ id, editing = false, onSent, onClose }: {
     <h4>{editing ? 'Edit offer' : 'New offer'}</h4>
     <div className="dashboard-field-grid">
       <label>Offer price (USD)<input name="price" type="number" min="0.01" step="0.01" defaultValue={initial?.price} required /></label>
-      <label>What are you offering?<textarea name="message" required={!editing} defaultValue={initial?.text} maxLength={500} rows={3} /></label>
+      {editing && <label>Offer message<textarea name="message" defaultValue={initial?.text} maxLength={500} rows={3} /></label>}
     </div>
     <fieldset>
       <legend>Offer photos</legend>
@@ -196,27 +270,31 @@ export function OfferComposer({ id, editing = false, onSent, onClose }: {
     </fieldset>
     <ScheduleFields initial={initial?.schedule} allowSavedPlace={editing} />
     {!editing && funding?.method && <label className="dashboard-deal-consent"><input name="approve" type="checkbox" required />
-      <span>I authorize applicable targeting fees using {funding.method === 'credits' ? 'my HocaCredits' : 'my authorized card'}.
+      <span>{funding.method === 'credits' && funding.total === null
+        ? 'Sending is free. My first reply or confirmation uses an eligible complimentary lead or commits the fee in HocaCredits. The buyer’s maximum budget sets the fee.'
+        : 'I authorize applicable targeting fees using ' + (funding.method === 'credits' ? 'my HocaCredits.' : 'my authorized card.')}
       {funding.initial !== null && funding.total !== null && <> Current rates {funding.method === 'credits'
         ? `${(funding.initial / 100).toFixed(2)} HC initial, ${(funding.total / 100).toFixed(2)} HC total if a purchase is confirmed.`
         : `$${(funding.initial / 100).toFixed(2)} initial, $${(funding.total / 100).toFixed(2)} total if a purchase is confirmed.`}</>}</span>
     </label>}
     {!editing && !funding?.method && <p role="status">{fundingError ? 'Could not check targeting fees.' : funding
       ? 'Add HocaCredits or set up a targeting payment to continue.' : 'Checking targeting fees…'} {funding || fundingError ? <Link href="/billing">Plans &amp; Credits</Link> : null}</p>}
+    <div ref={pitchSection} className="dashboard-pitch">
+    {!editing && <label>Add your pitch (optional)
+      <span>This is the first message the buyer sees in chat. Keep phone numbers out of your pitch.</span>
+      <textarea name="message" maxLength={250} rows={3} placeholder="Introduce yourself or explain your offer"
+        onChange={event => setPitchLength(event.target.value.length)} />
+      <small>{pitchLength}/250</small>
+    </label>}
     {error && <p role="alert">{error}</p>}
     <div className="dashboard-row-actions"><button className="button primary" disabled={busy || uploading || withdrawing || (!editing && !funding?.method)}>
       {busy ? 'Saving…' : editing ? 'Save offer' : 'Send offer'}</button>
       {initial?.canWithdraw && !withdrawing && <button className="dashboard-close" type="button" disabled={busy || uploading}
         onClick={() => setWithdrawing(true)}>Withdraw offer</button>}
-      {editing && !initial?.canWithdraw && <p>Pro and Elite sellers can withdraw eligible offers before a buyer responds.</p>}
       <button className="button secondary" type="button" disabled={busy || uploading} onClick={onClose}>Cancel</button></div>
-    {withdrawing && <div className="dashboard-confirm">
-      <p>Withdraw this offer? The buyer will no longer be able to accept it. Any eligible targeting fees are handled by Hocalist under your plan.</p>
-      <button className="button primary" type="button" disabled={busy} onClick={async () => {
-        if (await run('withdrawOffer', { id, revision: initial?.revision })) onSent('Offer withdrawn.');
-      }}>Confirm withdrawal</button>
-      <button className="button secondary" type="button" disabled={busy} onClick={() => setWithdrawing(false)}>Keep offer</button>
-    </div>}
+    </div>
+    {withdrawing && initial && <OfferWithdrawal id={id} revision={initial.revision} onSent={onSent}
+      onClose={() => setWithdrawing(false)} />}
   </form>;
 }
 
@@ -350,7 +428,7 @@ function ChatPriceTools({ role, target, onChanged, onAgreed }: {
       finally { loading = false; }
     }
     void load();
-    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
+    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 30000);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [role, conversation, offer, refresh]);
   useEffect(() => { if (state) onAgreed(offer, state.agreed); }, [state, offer, onAgreed]);
@@ -452,22 +530,37 @@ export function DealChat({ role, initial, onMeetups, onRewards }: {
       } catch { if (!controller.signal.aborted) setLoadError('Could not verify whether messaging is available.'); }
     }
     void load();
-    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
+    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 30000);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [thread, role, refresh]);
   useEffect(() => {
     if (!thread) return;
     const controller = new AbortController();
-    deal<ThreadDeal[]>(role, 'conversationDeals', { id: thread }, controller.signal).then(results => {
-      if (controller.signal.aborted) return;
-      setThreadDeals(results);
-      if (!targetRef.current && results.length) {
-        const chat = { conversation: thread, offer: results[0].id };
-        targetRef.current = chat;
-        setTarget(chat);
-      }
-    }).catch(problem => { if (!controller.signal.aborted) setLoadError(problem.message); });
-    return () => controller.abort();
+    let loading = false;
+    async function loadDeals() {
+      if (loading || document.hidden) return;
+      loading = true;
+      try {
+        const results = await deal<ThreadDeal[]>(role, 'conversationDeals', { id: thread }, controller.signal);
+        if (controller.signal.aborted) return;
+        setThreadDeals(results);
+        if (!targetRef.current && results.length) {
+          const chat = { conversation: thread!, offer: results[0].id };
+          targetRef.current = chat;
+          setTarget(chat);
+        }
+      } catch (problem) {
+        if (!controller.signal.aborted) setLoadError((problem as Error).message);
+      } finally { loading = false; }
+    }
+    void loadDeals();
+    const timer = window.setInterval(loadDeals, 30000);
+    document.addEventListener('visibilitychange', loadDeals);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', loadDeals);
+    };
   }, [thread, role, refresh]);
   useEffect(() => {
     const controller = new AbortController();
@@ -497,7 +590,10 @@ export function DealChat({ role, initial, onMeetups, onRewards }: {
   useEffect(() => {
     if (!target) return;
     const controller = new AbortController();
+    let loading = false;
     async function load() {
+      if (loading) return;
+      loading = true;
       try {
         const page = await deal<{ items: Message[]; next: string | null }>(role, 'messages', {
           id: target!.conversation, offer: target!.offer,
@@ -517,7 +613,7 @@ export function DealChat({ role, initial, onMeetups, onRewards }: {
         }
       } catch (problem) {
         if (!controller.signal.aborted) setLoadError((problem as Error).message);
-      }
+      } finally { loading = false; }
     }
     void load();
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
@@ -670,6 +766,10 @@ export function DealChat({ role, initial, onMeetups, onRewards }: {
               onClick={() => dealPicker.current?.showModal()}>{threadDeals.length}</button>
           </div>
         </div>}
+        {selectedDeal && blockState?.canMessage && <>
+          {selectedDeal.meetingStatus === 'accepted' && <CallButtons conversation={target.conversation} />}
+          <InvoicePanel key={selectedDeal.id} role={role} id={selectedDeal.id} />
+        </>}
         {thread && <dialog ref={dealPicker} className="dashboard-photo-modal dashboard-chat-dialog" aria-label="Conversation deals">
           <header className="dashboard-photo-modal-head"><h2>Conversation deals</h2>
             <button type="button" className="button secondary" onClick={() => dealPicker.current?.close()}>Close</button></header>
@@ -779,7 +879,9 @@ export function DealChat({ role, initial, onMeetups, onRewards }: {
           <Link href="/legal/community-safety">Read the safety and moderation policy</Link>
         </dialog>
       </> : <p>{thread ? 'Loading this conversation…' : 'Choose a conversation or open a deal chat from Offers.'}</p>}
-      {(error || (loadError && !blockState?.theirs)) && <p role="alert">{error || loadError}{loadError && <button className="button secondary" type="button"
+      {(error || (loadError && !blockState?.theirs)) && <p role="alert">{error || loadError}
+        {role === 'seller' && error.includes('Plans & Credits') && <> <a href="/billing?desktop=1#desktop-credits" target="_blank" rel="noopener noreferrer">Add credits or upgrade</a> in a new tab, then retry your reply.</>}
+        {loadError && <button className="button secondary" type="button"
         onClick={() => { setLoadError(''); setRefresh(value => value + 1); }}>Refresh chats</button>}</p>}
     </section>
   </div>;
@@ -789,6 +891,10 @@ const pinMessages: Record<string, string> = {
   confirmed: 'Purchase confirmed.', completed_elsewhere: 'This request was completed with another seller.',
   meeting_not_accepted: 'Both sides need to confirm the meetup first.', expired: 'This meetup’s purchase PIN has expired.',
   buyer_must_open_pin: 'Ask the buyer to open the purchase PIN for this meetup.',
+  invoice_acceptance_required: 'Accept the invoice before using the PIN.',
+  invoice_checkout_required: 'Open invoice checkout before using the PIN.',
+  invoice_case_open: 'This invoice is under review. Contact Hocalist support.',
+  invoice_fee_unavailable: 'The invoice fee is unavailable. Check Plans & Credits.',
   purchase_seller_required: 'The buyer needs to select this seller for the purchase.',
   support_required: 'PIN attempts are paused. Contact Hocalist support.',
   locked: 'Too many attempts. Try again after the waiting period.',
@@ -830,22 +936,25 @@ function MeetupReviewSchedule({ title, schedule, proposed, children }: {
   </section>;
 }
 
-export function MeetupTools({ id, role, onChat, onRewards, card, onChanged, activityId }: {
+export function MeetupTools({ id, role, onChat, onRewards, card, onChanged, activityId, startWithPin }: {
   id: string; role: DashboardRole; onChat: (target: ChatTarget) => void; onRewards: () => void;
   card?: { title: string; party?: string | null; avatar?: string | null };
   onChanged?: () => void;
   activityId?: string;
+  startWithPin?: boolean;
 }) {
   const { busy, error, run } = useAction(role);
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
-  const [mode, setMode] = useState<'reschedule' | 'cancel' | 'pin' | 'selectSeller' | null>(null);
+  const [mode, setMode] = useState<'reschedule' | 'cancel' | 'pin' | 'selectSeller' | null>(startWithPin && role === 'seller' ? 'pin' : null);
   const [managing, setManaging] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const reviewId = useId();
   const [pin, setPin] = useState<{ pin: string; expires: string } | null>(null);
+  const [review, setReview] = useState<{ value?: string; terms: Record<string, unknown>; early: boolean }>();
+  const [approval, setApproval] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     deal<Meeting>(role, 'meeting', { id }, controller.signal).then(value => {
@@ -865,6 +974,8 @@ export function MeetupTools({ id, role, onChat, onRewards, card, onChanged, acti
     const result = await run(action, { id, revision: meeting.revision, ...params });
     if (result) {
       setPin(null);
+      setReview(undefined);
+      setApproval('');
       setMode(null);
       if (action === 'respond') setReviewing(false);
       setNotice(message);
@@ -874,8 +985,15 @@ export function MeetupTools({ id, role, onChat, onRewards, card, onChanged, acti
   }
   async function usePin(value?: string) {
     setNotice('');
-    const result = await run<{ status: string; pin: string; expires: string }>('pin', { id, pin: value });
+    const result = await run<{ status: string; pin: string; expires: string; review?: Record<string, unknown> }>('pin',
+      { id, pin: value, review: review?.terms, approval: review?.early ? approval : review ? 'paid_and_received' : undefined });
     if (!result) return;
+    setReview(undefined);
+    setApproval('');
+    if (result.review && ['early_approval_required', 'invoice_confirmation_required'].includes(result.status)) {
+      setReview({ value, terms: result.review, early: result.status === 'early_approval_required' });
+      return;
+    }
     if (result.status === 'ready') setPin({ pin: result.pin, expires: result.expires });
     else {
       setPin(null);
@@ -950,6 +1068,7 @@ export function MeetupTools({ id, role, onChat, onRewards, card, onChanged, acti
       </div>
     </section>}
     {(!card || managing) && <><p>Meet in a public place. Share the purchase PIN only after completing the exchange.</p>
+    {active && !meeting.pending && <MeetupSafety key={id} meeting={id}/>}
     <div className="dashboard-row-actions">
       <button className="button secondary" disabled={busy} onClick={() => { setPin(null); setLoadError(''); setRefresh(value => value + 1); }}>Refresh meetup</button>
       {!card && meeting.offer && meeting.conversation && <button className="button secondary" onClick={() => onChat({
@@ -965,6 +1084,13 @@ export function MeetupTools({ id, role, onChat, onRewards, card, onChanged, acti
         onClick={() => setMode('pin')}>Enter buyer’s PIN</button>}
     </div></>}
     {concluded && <p role="status"><strong>{pinMessages[meeting.purchaseStatus]}</strong></p>}
+    {!card && meeting.purchaseStatus === 'confirmed' && <PurchaseReview key={id+role} meeting={id} role={role}/>}
+    {role === 'seller' && meeting.purchaseStatus === 'confirmed' && <button className="button secondary" disabled={busy}
+      onClick={async () => {
+        const result = await fetch('/api/dashboard/seller-home', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'bookmark', id, saved:true})}).catch(() => null);
+        setNotice(result?.ok ? 'Buyer saved in Customers.' : 'Saving customers requires an eligible Pro or Elite sale.');
+      }}>Bookmark buyer</button>}
     {role === 'buyer' && meeting.purchaseStatus === 'confirmed' &&
       <button className="button secondary" type="button" onClick={onRewards}>View buyer rewards</button>}
     {pinLocked && <p role="status">{pinMessages[meeting.purchaseStatus]} {meeting.retry && new Date(meeting.retry).toLocaleTimeString()}</p>}
@@ -992,17 +1118,31 @@ export function MeetupTools({ id, role, onChat, onRewards, card, onChanged, acti
       </select></label>
       <button className="button primary" disabled={busy}>Confirm cancellation</button>
     </form>}
-    {mode === 'pin' && active && !pinLocked && <form className="dashboard-editor" onSubmit={event => {
+    {active && meeting.conversation && <CallButtons conversation={meeting.conversation} />}
+    {!card && meeting.offer && <InvoicePanel key={meeting.offer} id={meeting.offer} role={role} onChanged={() => {
+      setPin(null); setReview(undefined); setApproval(''); setRefresh(value => value + 1);
+    }} />}
+    {review && <div className="dashboard-confirm">
+      {review.early ? <>
+        <p>Verifying this PIN before {String(review.terms.date)} ({String(review.terms.timezone)}) confirms the purchase and commits the remaining fee.
+          {review.terms.funding === 'prepaid' && <> Remaining fee: {Number(review.terms.remaining_minor) / 200} HC.</>}</p>
+        <label>Type I APPROVE to confirm early<input value={approval} onChange={event => setApproval(event.target.value)} /></label>
+      </> : <p>Confirm you paid {usd(Number(review.terms.amount))} and received the item or service before sharing the PIN.</p>}
+      <button type="button" className="button primary" disabled={busy || (review.early && approval !== 'I APPROVE')}
+        onClick={() => usePin(review.value)}>Confirm and continue</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={() => { setReview(undefined); setApproval(''); setMode(null); }}>Cancel</button>
+    </div>}
+    {!review && mode === 'pin' && active && meeting.purchaseSelected && !pinLocked && <form className="dashboard-editor" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const value = new FormData(form).get('pin');
       form.reset();
       if (typeof value === 'string') void usePin(value);
     }}>
-      <label>Buyer’s five-digit PIN<input name="pin" inputMode="numeric" pattern="[0-9]{5}" autoComplete="off" maxLength={5} required /></label>
+      <label>Buyer’s five-digit PIN<input autoFocus={startWithPin} name="pin" inputMode="numeric" pattern="[0-9]{5}" autoComplete="off" maxLength={5} required /></label>
       <button className="button primary" disabled={busy}>Confirm purchase</button>
     </form>}
-    {mode && <button className="dashboard-close" disabled={busy} onClick={() => setMode(null)}>Go back</button>}
+    {mode && !review && <button className="dashboard-close" disabled={busy} onClick={() => setMode(null)}>Go back</button>}
     {notice && notice !== pinMessages[meeting.purchaseStatus] && <p role="status">{notice}</p>}
     {(error || loadError) && <p role="alert">{error || loadError}</p>}
     </div>}

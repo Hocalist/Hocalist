@@ -21,8 +21,8 @@ test('each comparison card has collapsible server targeting rates in HC',()=>{
  const html=renderToStaticMarkup(createElement(PlanTargetingFees,{rates:{plan_code:'elite',initial_minor:180,winning_minor:450,deposits:[{amount_minor:2000,initial_fee_minor:155,winning_total_minor:375},{amount_minor:4000,initial_fee_minor:145,winning_total_minor:325}]}}));
  assert.match(html,/<details[^>]*>/);assert.doesNotMatch(html,/<details[^>]*open/);
  const text=html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
- for(const value of ['Targeting fees','1.80 HC','4.50 HC','20 HC','40 HC','1.55 HC','3.75 HC','1.45 HC','3.25 HC'])assert.ok(text.includes(value),value);
- assert.doesNotMatch(html,/\$/);
+ for(const value of ['Targeting fees','1.80 HC','4.50 HC','10 HC','20 HC','1.55 HC','3.75 HC','1.45 HC','3.25 HC'])assert.ok(text.includes(value),value);
+ assert.match(text,/Up to \$100, pay only if you win/);
  assert.match(renderToStaticMarkup(createElement(PlanTargetingFees,{})),/not available right now/);
 });
 
@@ -42,10 +42,10 @@ test('current subscription matches the verified billing period, not only the tie
 });
 test('comparison plans retain their complete tier benefits and server limits',()=>{
  const entitlement={plans:[{plan_code:'pro',weekly_target_limit:50,store_listing_limit:15},{plan_code:'elite',weekly_target_limit:100,store_listing_limit:50}]};
- assert.ok(planBenefits('pro',entitlement).includes('Contacts dashboard'));
+ assert.ok(planBenefits('pro',entitlement).includes('Saved customers and private notes'));
  assert.ok(planBenefits('pro',entitlement).includes('Target up to 50 weekly customers'));
  assert.ok(planBenefits('elite',entitlement).includes('Customer insights'));
- assert.ok(planBenefits('elite',entitlement).includes('View competing offers after buyer acceptance'));
+ assert.ok(planBenefits('elite',entitlement).includes('Invoices after offer acceptance'));
  const html=renderToStaticMarkup(createElement(PlanChangeDialog,{target:'pro:year',onClose:()=>{},onContinue:()=>{},busy:false,entitlement}));
  assert.match(html,/Switch to Pro Seller · Annual/);assert.match(html,/50.*weekly customer targets/);
 });
@@ -56,7 +56,7 @@ test('standard wallet input preserves exact credit cents and rejects out-of-band
 });
 test('credit popup includes discounted packs and both standard funding choices with server rates',()=>{
  const html=renderToStaticMarkup(createElement(CreditFundingDialog,{open:true,onClose:()=>{},busy:false,allowed:true,preview:true,standardEnabled:false,options:[{id:'twenty',amount_minor:2000,initial_fee_minor:175,winning_total_minor:460},{id:'forty',amount_minor:4000,initial_fee_minor:165,winning_total_minor:450}],standard:{plan_code:'pro',initial_minor:190,winning_minor:475},onChoose:()=>{},onCustom:()=>{}}));
- for(const text of ['20 HC','40 HC','Wallet amount','Card','1.90 HC','4.75 HC','Adding credits does not charge a targeting fee.']) assert.ok(html.includes(text),text);
+ for(const text of ['10 HC','20 HC','$20.00','$40.00','Wallet amount','Card','1.90 HC','4.75 HC','Adding credits does not charge a targeting fee.']) assert.ok(html.includes(text),text);
  assert.match(html,/<dialog/);assert.doesNotMatch(html,/Unlimited|Stripe TEST/);
 });
 test('downgrade review explains limits and keeps change behind provider confirmation',()=>{

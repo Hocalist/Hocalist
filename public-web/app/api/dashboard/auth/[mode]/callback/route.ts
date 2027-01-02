@@ -36,7 +36,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     await revokeSession(config, exchange.accessToken);
     return finish(access.status === 403 ? '/dashboard?auth=role_required' : failed);
   }
-  const response = finish('/dashboard');
+  const deletion=mode==='google' && request.cookies.get('hocalist_deletion_return')?.value==='1';
+  const response = finish(deletion?'/dashboard/confirm-deletion?fresh=1':'/dashboard');
+  if(deletion)response.cookies.set('hocalist_deletion_return','',authCookie(callbackPath(mode),0));
   const isProduction = process.env.NODE_ENV === 'production';
   response.cookies.set(SESSION_COOKIE, exchange.accessToken, sessionCookieOptions({ expiresIn: exchange.expiresIn, isProduction }));
   response.cookies.set(REFRESH_COOKIE, exchange.refreshToken, refreshCookieOptions({ isProduction }));

@@ -24,6 +24,9 @@ export function dashboardAuthOrigin(request: Request, evidence?: string): string
     const configured = process.env.HOCALIST_WEBSITE_ORIGIN ?? privateGooglePreviewOrigin();
     const current = new URL(evidence ?? requestOrigin(request, production));
     if (current.username || current.password || current.pathname !== '/' || current.search || current.hash) return null;
+    // The private, loopback-only mail capture uses a local callback during QA.
+    if (process.env.VERCEL_ENV === 'preview' &&
+        current.origin === 'http://127.0.0.1:58738' && configured === current.origin) return current.origin;
     if (production) {
       if (!configured || current.origin !== new URL(configured).origin || current.protocol !== 'https:' || current.port) return null;
     } else if (current.protocol !== 'https:' &&
@@ -39,11 +42,7 @@ export function authChallenge() {
 }
 
 export function googleAuthorize(config: SiteConfig, redirect: string, challenge: string) {
-  const previewOrigin = privateGooglePreviewOrigin();
-  const browserAuthOrigin = previewOrigin && new URL(redirect).origin === previewOrigin
-    ? 'http://127.0.0.1:58428'
-    : config.url;
-  const url = new URL(`${browserAuthOrigin}/auth/v1/authorize`);
+  const url = new URL(`${config.url}/auth/v1/authorize`);
   url.search = new URLSearchParams({
     provider: 'google', redirect_to: redirect, code_challenge: challenge, code_challenge_method: 's256',
     prompt: 'select_account',

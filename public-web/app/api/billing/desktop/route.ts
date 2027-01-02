@@ -23,9 +23,17 @@ export async function POST(request: Request) {
     if (action === 'wallet' && mode === 'live') {
       const wallet = await callRpc(config, token, 'commercial_credit_wallet');
       if (!wallet.ok) return { ok: false as const, status: wallet.status || 503 };
-      const balance = desktopBalanceMinor(billingObject(wallet.data));
+      const credits = billingObject(wallet.data);
+      const balance = desktopBalanceMinor(credits);
+      const plan = credits?.pricing_plan;
+      const terms = Array.isArray(credits?.plan_terms)
+        ? credits.plan_terms.map(billingObject).find(row => row?.plan === plan) : null;
+      const benefits = terms && [terms.middle_discount, terms.high_discount, terms.monthly_leads, credits?.complimentary_remaining]
+        .every(value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
+        ? { plan, middle: Number(terms.middle_discount) / 10, high: Number(terms.high_discount) / 10,
+            leads: terms.monthly_leads, remaining: credits?.complimentary_remaining } : null;
       return balance !== null
-        ? { ok: true as const, data: { test_mode: false, balance_minor: balance } }
+        ? { ok: true as const, data: { test_mode: false, balance_minor: balance, benefits } }
         : { ok: false as const, status: 502 };
     }
     const result = await callBillingFunction(config, token, desktopBillingFunction(mode), payload);

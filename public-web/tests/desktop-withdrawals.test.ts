@@ -42,6 +42,11 @@ test('desktop withdrawals are off by default and a sandbox recipient cannot auth
       const url = new URL(String(input));
       assert.equal(url.origin, backend);
       assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer synthetic-session');
+      if (url.pathname === '/auth/v1/user') return Response.json({id});
+      if (url.pathname.endsWith('/first_login_agreement')) {
+        assert.deepEqual(JSON.parse(String(init?.body)), {p_user:id, p_version:'2027-01-01.1', p_accept:false});
+        return Response.json(true);
+      }
       if (url.pathname.endsWith('/memberships')) return Response.json([{ user_id: id, role: 'buyer', status: 'active' }]);
       if (url.pathname.endsWith('/withdrawal_status')) {
         const pending = walletState === 'processing';
@@ -71,7 +76,7 @@ test('desktop withdrawals are off by default and a sandbox recipient cannot auth
     set('VERCEL_ENV', 'production');
     set('HOCALIST_WEBSITE_FUNCTIONS_URL', 'https://some-other-project.example');
     assert.equal((await POST(request('withdraw'))).status, 404);
-    assert.equal(calls, 0);
+    assert.equal(calls, 8); // Four disabled requests, each checking identity and agreement only.
     set('HOCALIST_WEBSITE_FUNCTIONS_URL', undefined);
     assert.equal((await POST(request('withdraw'))).status, 503);
     recipientMode = 'sandbox';

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { PageShell } from '../site-content';
 import Dashboard from './Dashboard';
+import MobileDashboard from '../MobileDashboard';
 import './dashboard.css';
 
 export const metadata: Metadata = {
@@ -9,8 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default async function DashboardPage({ searchParams }: {
-  searchParams: Promise<{ section?: string | string[] }>;
+  searchParams: Promise<{ section?: string | string[]; role?: string | string[] }>;
 }) {
-  const { section } = await searchParams;
-  return <PageShell><Dashboard openRewards={section === 'rewards'} /></PageShell>;
+  const { section, role } = await searchParams;
+  const dashboard = <Dashboard openRewards={section === 'rewards'} preferSeller={role === 'seller'} />;
+  return <PageShell><MobileDashboard>{dashboard}</MobileDashboard></PageShell>;
 }

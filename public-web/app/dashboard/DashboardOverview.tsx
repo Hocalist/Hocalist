@@ -6,16 +6,39 @@ import { NotificationList, useDashboardNotifications } from './DashboardNotifica
 import { MeetupTools, OfferChatButton, type ChatTarget } from './DealTools';
 import type { NotificationDestination } from '../lib/dashboard-notifications';
 import { privatePhotoPath } from './ProfilePhoto';
-import SavedSellers from './SavedSellers';
 import DashboardIcon from './DashboardIcon';
 import OfferPhotos from './OfferPhotos';
+import { ResumePaymentLink } from './Payments';
+import { RewardSummary } from './BuyerRewards';
 
 type SellerHomeSummary = {
   confirmedSales: number | null;
   ratingCount: number | null;
   averageRating: number | null;
   balanceMinor: number | null;
+  complimentary: number | null;
 };
+
+function meetingDay(item: DashboardEntry, date = new Date(item.date!)) {
+  const zone = item.meeting?.zone ?? undefined;
+  try {
+    return new Intl.DateTimeFormat('en-US', { dateStyle: 'short', timeZone: zone }).format(date);
+  } catch {
+    return date.toLocaleDateString('en-US');
+  }
+}
+
+function meetingDate(item: DashboardEntry) {
+  const date = new Date(item.date!);
+  try {
+    return date.toLocaleString('en-US', {
+      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      timeZone: item.meeting?.zone ?? undefined, timeZoneName: 'short',
+    });
+  } catch {
+    return date.toLocaleString('en-US');
+  }
+}
 
 function FadeLabel({ children, heading }: { children: string; heading?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -33,11 +56,10 @@ function FadeLabel({ children, heading }: { children: string; heading?: boolean 
   return heading ? <h3>{label}</h3> : <p>{label}</p>;
 }
 
-export function DashboardIdentity({ role, revision, action, toolbar }: {
+export function DashboardIdentity({ role, revision, toolbar }: {
   role: DashboardRole;
   revision: number;
-  action: ReactNode;
-  toolbar: (initials: string) => ReactNode;
+  toolbar: (name: string, avatar: ReactNode) => ReactNode;
 }) {
   const [profile, setProfile] = useState<{ displayName: string | null; mediaId: string | null; health: string | null } | null>(null);
   useEffect(() => {
@@ -49,27 +71,20 @@ export function DashboardIdentity({ role, revision, action, toolbar }: {
   }, [role, revision]);
   const label = role === 'buyer' ? 'Buyer' : 'Seller';
   const initials = profile?.displayName?.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() || label[0];
-  return <>{toolbar(initials)}<header className="dashboard-profile-banner">
-    {profile?.mediaId ? <img className="dashboard-avatar" src={privatePhotoPath(profile.mediaId)} alt="" /> :
-      <span className="dashboard-avatar dashboard-avatar-placeholder" aria-hidden="true">{initials}</span>}
-    <div><h1>{profile?.displayName || label + ' dashboard'}</h1><p><DashboardIcon name="profile" />{label}</p>
-      {role === 'seller' && profile?.health && <p className="dashboard-seller-health">
-        <strong>Account health</strong> <span>{profile.health === 'approved' ? 'Identity review approved' :
-          profile.health === 'not_submitted' ? 'Identity review not submitted' : profile.health.replaceAll('_', ' ')}</span>
-      </p>}
-    </div>
-    {action}
-  </header></>;
+  return toolbar(profile?.displayName || label, profile?.mediaId ?
+    <img className="dashboard-avatar" src={privatePhotoPath(profile.mediaId)} alt="" /> :
+    <span className="dashboard-avatar dashboard-avatar-placeholder" aria-hidden="true">{initials}</span>);
 }
 
-export default function DashboardOverview({ role, revision, notices, openChat, openRewards, openRecommended, navigate, onNotice, primary, requests }: {
+export default function DashboardOverview({ role, revision, notices, openChat, openRewards, openRecommended, navigate, onNotice, primary, requests, postRequest }: {
   role: DashboardRole;
   revision: number;
   notices: ReturnType<typeof useDashboardNotifications>;
   openChat: (chat: ChatTarget) => void;
   openRewards: () => void;
   openRecommended: (id: string, prepare: boolean) => void;
-  navigate: (section: 'meetups' | 'recommended' | 'offers' | 'chats') => void;
+  navigate: (section: 'meetups' | 'recommended' | 'offers' | 'chats' | 'store' | 'notifications', id?: string) => void;
+  postRequest: () => void;
   onNotice: (destination: NotificationDestination) => void;
   primary: (meetingRequests: ReadonlySet<string>) => ReactNode;
   requests: DashboardEntry[];
@@ -77,6 +92,8 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
   const [data, setData] = useState<{ offers: DashboardEntry[]; meetups: DashboardEntry[]; recommended: DashboardEntry[];
     recommendationState?: 'locked' | 'no_basis' | 'available' } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [meetingsUnavailable, setMeetingsUnavailable] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [sales, setSales] = useState<SellerHomeSummary | null>(null);
   const latestMeetupNotice = notices.page?.items.find(item => item.target?.kind === 'meeting')?.id;
   useEffect(() => {
@@ -95,6 +112,7 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
         const read = (index: number) => result[index]?.status === 'fulfilled' ? result[index].value : null;
         setData({ offers: read(0)?.entries ?? [], meetups: read(1)?.entries ?? [],
           recommended: read(2)?.entries ?? [], recommendationState: read(2)?.recommendationState });
+        setMeetingsUnavailable(!read(1) || !read(0));
         setUnavailable(result.some(item => item.status === 'rejected'));
       });
     if (role === 'seller') {
@@ -106,16 +124,19 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
         }).catch(() => undefined);
     }
     return () => controller.abort();
-  }, [role, revision, latestMeetupNotice]);
+  }, [role, revision, latestMeetupNotice, retry]);
 
   const offersById = new Map(data?.offers.map(offer => [offer.id, offer]));
-  const confirmedMeetups = data?.meetups.filter(item => (item.status === 'accepted' || item.status === 'reschedule_proposed') && item.offerId &&
-    offersById.get(item.offerId)?.status === 'selected') ?? [];
+  const now = new Date();
+  const confirmedMeetups = (data?.meetups ?? []).filter(item => {
+    if (!item.date || !Number.isFinite(Date.parse(item.date)) || !item.offerId ||
+        !['accepted', 'reschedule_proposed'].includes(item.status ?? '')) return false;
+    if (offersById.get(item.offerId)?.status !== 'selected') return false;
+    return role === 'seller' || Date.parse(item.meetingExpires ?? item.date) > now.getTime();
+  }).sort((a, b) => Date.parse(a.date!) - Date.parse(b.date!));
   const meetingRequests = new Set(confirmedMeetups.flatMap(item => item.requestId ? [item.requestId] : []));
   const activeMeeting = confirmedMeetups.find(item => {
-    if (!item.date) return false;
-    const dayFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'short', timeZone: item.meeting?.zone ?? undefined });
-    return dayFormat.format(new Date(item.date)) === dayFormat.format(new Date());
+    return meetingDay(item) === meetingDay(item, now);
   });
   const deals = data?.offers.filter(item => item.conversation && ['submitted', 'selected'].includes(item.status ?? '') &&
     (role === 'seller' || item.buyerReplied === true)) ?? [];
@@ -127,19 +148,19 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
     activityId={activeMeetingNotice} onChanged={() => navigate('meetups')} /> : <section className="dashboard-card dashboard-meetup-day dashboard-meetup-locked" aria-label="Meetup card locked">
       <header className="dashboard-meetup-heading">
         <span className="dashboard-party-avatar dashboard-meetup-lock-icon"><DashboardIcon name="lock" /></span>
-        <div><h2>Meetup day</h2><p>{data ? 'No meetup to manage today' : 'Loading meetups…'}</p></div>
-        <span className="dashboard-status">Locked</span>
+        <div><p><DashboardIcon name="meeting" />{meetingsUnavailable ? 'Check your meetings' : data ? 'No meetup today' : 'Loading meetups…'}</p><h2>Your meetup</h2></div>
       </header>
       <div className="dashboard-meetup-body">
-        <strong>Your meetup card will unlock here</strong>
-        <p>Meetup actions are available on the day of a confirmed meetup.</p>
+        {meetingsUnavailable ? <button className="buyer-soft" onClick={() => setRetry(value => value + 1)}>Retry meetings</button> :
+          <><p>When a meetup for today is confirmed, you’ll find the seller’s details and PIN tools here.</p>
+          <button disabled className="buyer-soft"><DashboardIcon name="key" />Show purchase PIN</button></>}
       </div>
     </section>;
   const progress = <section className="dashboard-card dashboard-overview-panel dashboard-deal-panel">
-      <h2>Deals in progress</h2>
+      <header><h2>Deals in progress</h2><button className="buyer-link" onClick={() => navigate('offers')} aria-label="View all offers">View all</button></header>
       {!deals.length && <p>{data ? 'No active conversations yet.' : 'Loading deals…'}</p>}
       <div className="dashboard-overview-deals">
-        {deals.slice(0, 3).map(item => {
+        {deals.slice(0, role === 'buyer' ? 1 : 3).map(item => {
           const meeting = data?.meetups.find(entry => entry.offerId === item.id);
           const status = meeting?.status === 'reschedule_proposed' ? 'Meetup change requested' :
             meeting?.status === 'accepted' ? 'Meetup confirmed' : 'In conversation';
@@ -155,12 +176,12 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
               {item.price && <strong>{item.price}</strong>}
             </div>
             <div className="dashboard-deal-identity">
+              <FadeLabel heading>{title}</FadeLabel>
               <span className="dashboard-party-avatar" aria-hidden="true">
                 {item.partyMediaId ? <img src={privatePhotoPath(item.partyMediaId)} alt="" loading="lazy" /> :
                   item.partyName?.[0] || <DashboardIcon name="profile" />}
               </span>
-              <div>{item.partyName && <FadeLabel>{item.partyName}</FadeLabel>}
-                <FadeLabel heading>{title}</FadeLabel></div>
+              {item.partyName && <FadeLabel>{item.partyName}</FadeLabel>}
             </div>
             <div className="dashboard-deal-footer">
               <span className="dashboard-status" data-state={meeting?.status}>{status}</span>
@@ -177,7 +198,7 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
                   onRewards={() => { close(); openRewards(); }} />}
               </>}
               trigger={open => card(<button type="button" className="button secondary dashboard-home-deal-details"
-                onClick={open} aria-label={'View details for ' + title}>View details</button>)} />
+                onClick={open} aria-label={'View details for ' + title}>View details <DashboardIcon name="arrow" /></button>)} />
               : card(chat(openChat))}
           </article>;
         })}
@@ -218,12 +239,14 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
   const credits = <section className="dashboard-card dashboard-overview-panel dashboard-overview-credits">
         <h2>HocaCredits</h2>
         <div className="dashboard-overview-card-head">
-          <div><strong>{sales?.balanceMinor == null ? '—' : (sales.balanceMinor / 100).toFixed(2) + ' HC'}</strong><p>Available balance</p></div>
+          <div><strong>{sales?.balanceMinor == null ? '—' : (sales.balanceMinor / 100).toLocaleString('en-US', {
+            minimumFractionDigits: 2, maximumFractionDigits: 6 }) + ' HC'}</strong><p>Available balance</p>
+            {sales?.complimentary != null && <p>{sales.complimentary} complimentary leads left this month</p>}</div>
           <a className="button primary" href="/billing?desktop=1#desktop-credits"><DashboardIcon name="plus" />Add credits</a>
         </div>
         <a className="dashboard-overview-link" href="/billing?desktop=1"><DashboardIcon name="arrow" />Plans &amp; Credits</a>
       </section>;
-  const activity = <div className="dashboard-card dashboard-overview-activity"><NotificationList notices={notices} recent onOpen={onNotice} /></div>;
+  const activity = <div className="dashboard-card dashboard-overview-activity"><NotificationList notices={notices} recent onOpen={onNotice} onAll={() => navigate('notifications')} /></div>;
   const loadNotice = unavailable && <p role="status">Some dashboard sections could not be loaded. Try opening the section directly.</p>;
   if (role === 'seller') {
     const unreadChat = notices.combined.find(item => !item.read && item.target?.kind === 'chat');
@@ -242,6 +265,7 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
           </button>}
         </div>
       </section>
+      <ResumePaymentLink open={() => navigate('store')} />
       <div className="dashboard-seller-action-grid">{recommended}<div>{today}</div>{salesCard}{credits}</div>
       {activity}
       {loadNotice}
@@ -249,14 +273,37 @@ export default function DashboardOverview({ role, revision, notices, openChat, o
   }
   return <div className="dashboard-home-layout">
     <div className="dashboard-overview-rail">
+      <section className="dashboard-card buyer-post">
+        <h2>Post a new request</h2><p>Tell sellers what you need.</p>
+        <img src="/dashboard/mobile/assets/assets/buyer_dashboard/dashboard-gift-art.png" alt="" />
+        <button className="button primary buyer-primary" onClick={postRequest}><DashboardIcon name="plus" />Post a request</button>
+      </section>
+      <div className="buyer-meetup">{today}
+        {confirmedMeetups.some(item => item !== activeMeeting) && <section className="buyer-upcoming">
+          <h3>Upcoming meetings</h3>
+          {confirmedMeetups.filter(item => item !== activeMeeting).slice(0, 3).map(item =>
+            <button key={item.id} onClick={() => navigate('meetups', item.id)}>
+              <strong>{item.title}</strong>
+              <span>{meetingDate(item)}</span>
+            </button>)}
+        </section>}
+        <button className="buyer-link" onClick={() => navigate('meetups')}>View meetings <DashboardIcon name="arrow" /></button>
+      </div>
+    </div>
+    <div className="dashboard-overview-rail">
       {primary(meetingRequests)}
       {progress}
     </div>
     <div className="dashboard-overview-rail">
-      {today}
-      <SavedSellers />
-      {activity}
-      {loadNotice}
+      <RewardSummary revision={revision} open={openRewards} />
+      <div className="buyer-activity">
+        {activity}
+        <button className="buyer-guide" onClick={openRewards}><DashboardIcon name="shield" />
+          <span><strong>How rewards work</strong>Eligible rewards follow PIN confirmation and seller fee collection.</span>
+          <DashboardIcon name="arrow" />
+        </button>
+        {loadNotice}
+      </div>
     </div>
   </div>;
 }

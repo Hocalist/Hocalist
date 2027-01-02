@@ -36,5 +36,6 @@ export async function POST(request: Request) {
     response = NextResponse.json({ ok: true }, { headers: authHeaders });
   }
   response.cookies.set(verifierCookie(mode), verifier, authCookie(path, mode === 'google' ? 600 : 1800));
+  if (mode==='google') response.cookies.set('hocalist_deletion_return','1',authCookie(path,body?.deletion===true?600:0));
   return response;
 }

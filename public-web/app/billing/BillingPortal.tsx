@@ -475,7 +475,7 @@ export default function BillingPortal({
         standard={view.data.standard_rates?.find(row=>row.plan_code===plan)}
         priceLabel={activePaid&&view.data.subscription_price?.currency==='usd'?`${formatUsdMinor(view.data.subscription_price.amount_minor)} / ${view.data.subscription_price.billing_interval}`:undefined}
         accessLabel={activePaid&&subscription?.paid_until?`${subscription.provider_status==='trialing'?'Trial ends':subscription.cancel_at_period_end?'Access ends':'Renews after'} ${new Date(subscription.paid_until).toLocaleDateString()}`:view.data.entitlement?.effective_source==='earned'?'Earned Pro · this calendar month':'Your seller benefits'}
-        onAddCredits={()=>setFundingOpen(true)}
+        onAddCredits={()=>{if(preview) setFundingOpen(true); else window.location.assign('/billing?desktop=1#desktop-credits');}}
         onSelectPlan={()=>document.getElementById('seller-plans')?.scrollIntoView({behavior:'smooth',block:'start'})}/></div>
         {action.message ? (
           <p className={`billing-message ${action.tone}`} role={action.tone === 'error' ? 'alert' : 'status'}>
@@ -566,7 +566,7 @@ export default function BillingPortal({
       <div className="billing-card billing-account-tools">
         <h2>Payment settings</h2><p>Securely manage your payment method, invoices and subscription.</p>
         <div className="billing-actions"><button className="button secondary" type="button" onClick={openPortal} disabled={action.busy!==null}>{action.busy==='portal'?'Opening…':'Manage payment'}</button><button className="button secondary" type="button" onClick={signOut} disabled={action.busy!==null}>{action.busy==='signout'?'Signing out…':'Sign out'}</button></div>
-        <PaygoPaymentSetup key={view.data.account?.membership_id ?? 'unavailable'} preview={preview} onManage={()=>void openPortal()}/>
+        {preview && <PaygoPaymentSetup key={view.data.account?.membership_id ?? 'unavailable'} preview={preview} onManage={()=>void openPortal()}/>}
       </div>
     </section>
   );

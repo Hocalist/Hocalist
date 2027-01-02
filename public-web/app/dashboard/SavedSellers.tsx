@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { privatePhotoPath } from './ProfilePhoto';
+import { BuyerStore, SavedListings } from './BuyerStore';
 
 type Seller = { id: string; profile: string; name: string; avatar: string | null;
   lastPurchase: string | null; purchaseKind: string | null };
@@ -14,6 +15,8 @@ export async function changeSavedSeller(action: 'save' | 'remove', id: string) {
 
 export default function SavedSellers() {
   const [sellers, setSellers] = useState<Seller[]>([]);
+  const [shopping,setShopping]=useState(false);
+  const [store,setStore]=useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -65,18 +68,21 @@ export default function SavedSellers() {
     {error && <p role="alert">{error}</p>}
     {loading ? <p>Loading saved sellers…</p> : sellers.length ? tiles(sellers.slice(0, 2)) :
       !error && <p>Save a seller from Offer details to see them here.</p>}
-    <dialog className="dashboard-photo-modal" ref={dialog} aria-label={selected?.name ?? 'Saved sellers'}>
-      <header className="dashboard-photo-modal-head"><h2>{selected?.name ?? 'Saved sellers'}</h2>
+    <button className="button secondary" onClick={()=>{setShopping(true);setStore('');dialog.current?.showModal()}}>Saved listings</button>
+    <dialog className="dashboard-photo-modal" ref={dialog} aria-label={shopping?'Saved listings':selected?.name ?? 'Saved sellers'}
+      onClose={()=>{setStore('');setShopping(false)}}>
+        <header className="dashboard-photo-modal-head"><h2>{shopping?'Saved listings':selected?.name ?? 'Saved sellers'}</h2>
         <button type="button" className="button secondary" onClick={() => dialog.current?.close()}>Close</button>
       </header>
       {error && <p role="alert">{error}</p>}
-      {!selected ? tiles(sellers) : <>
+      {store?<><button className="button secondary" onClick={()=>setStore('')}>Back</button><BuyerStore id={store}/></>:
+        shopping?<SavedListings open={setStore}/>:!selected ? tiles(sellers) : <>
         {selected.avatar && <img className="dashboard-avatar" src={privatePhotoPath(selected.avatar)} alt="" />}
         <h3>Last purchase</h3>
         <p>{selected.lastPurchase ?? 'No confirmed purchases from this seller yet.'}</p>
         {selected.purchaseKind && <p>{selected.purchaseKind === 'service' ? 'Service' : 'Product'}</p>}
         <div className="dashboard-row-actions">
-          <a className="button secondary" href={'/store/' + selected.profile}>View store</a>
+          <button className="button secondary" onClick={()=>setStore(selected.profile)}>View store</button>
           <button className="button secondary" type="button" disabled={busy} onClick={() => void unsave(selected)}>Unsave seller</button>
         </div>
       </>}

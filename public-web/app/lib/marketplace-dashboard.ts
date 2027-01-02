@@ -33,7 +33,9 @@ export type DashboardEntry = {
   location?: string | null;
   requestId?: string | null;
   offerId?: string | null;
+  meetingExpires?: string | null;
   buyerReplied?: boolean;
+  canWithdraw?: boolean;
 };
 
 const functions: Record<Exclude<DashboardSection, 'chats' | 'rewards' | 'notifications'>, string> = {
@@ -159,7 +161,7 @@ function dashboardEntry(
     id, title,
     ...(section === 'requests' ? { location: details(row.city) ?? details(location?.city) } : {}),
     ...(section === 'offers' || section === 'meetups' ? { requestId: uuidHint(row.request_id) } : {}),
-    ...(section === 'meetups' ? { offerId: uuidHint(row.offer_id) } : {}),
+    ...(section === 'meetups' ? { offerId: uuidHint(row.offer_id), meetingExpires: details(row.meeting_expires_at) } : {}),
     ...(isLead ? { partyName: details(row.buyer_display_name) } : section === 'offers' ?
       { partyName: details(role === 'buyer' ? row.seller_display_name : row.buyer_display_name) } : {}),
     detail: isLead ? details(row.area_label) :
@@ -178,6 +180,7 @@ function dashboardEntry(
     photos: Array.isArray(rawPhotos) ? [...new Set(rawPhotos.map(uuidHint).filter((id): id is string => Boolean(id)))].slice(0, 8) : [],
     conversation: section === 'offers' ? uuidHint(row.conversation_id) : null,
     termsRevision: section === 'offers' ? uuidHint(revision?.id) : null,
+    ...(section === 'offers' && role === 'seller' && row.can_withdraw === true ? { canWithdraw: true } : {}),
     ...(section === 'store' && typeof row.moderation_status === 'string' ? { moderation: row.moderation_status } : {}),
     ...(section === 'recommended' && Array.isArray(row.match_reasons)
       ? { matchReasons: row.match_reasons.flatMap(reason => typeof reason === 'string' ? [reason.slice(0, 140)] : []).slice(0, 4) } : {}),
@@ -251,7 +254,7 @@ export async function dashboardPage(
   }))).filter(entry => entry !== null);
   if (query.homeAvatars) {
     const offers = entries.filter(entry => entry.conversation && entry.buyerReplied === true &&
-      ['submitted', 'selected'].includes(entry.status ?? '')).slice(0, 3);
+      ['submitted', 'selected'].includes(entry.status ?? '')).slice(0, 1);
     const sourceRows = new Map(data.items.flatMap(value => {
       const row = record(value);
       return row?.buyer_user_id === access.userId && typeof row.id === 'string' ? [[row.id, row] as const] : [];

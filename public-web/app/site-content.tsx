@@ -221,6 +221,7 @@ export const pricingPlans = [
       '50 offers per week',
       'Up to 15 Store listings',
       '10 complimentary leads per month',
+      '3 protected withdrawals per month',
       'Invoices, saved customers and recommendations',
       'Ad-free access'
     ],
@@ -236,6 +237,7 @@ export const pricingPlans = [
       '100 offers per week',
       'Up to 50 Store listings',
       '20 complimentary leads per month',
+      '5 protected withdrawals per month',
       'Invoices, saved customers and recommendations',
       'Customer insights and ad-free access'
     ],
@@ -245,9 +247,17 @@ export const pricingPlans = [
 
 export const faqItems = [
   {
+    question: 'When can I withdraw an offer?',
+    answer: 'Pro and Elite sellers can withdraw before both parties confirm the meetup or checkout starts. Protection applies automatically while benefits remain. A used complimentary lead stays used. For paid offers, withdraw within 24 hours of your first reply or confirmation to avoid fees. After that or when benefits run out, normal fees apply. Benefits reset on the first of each month in UTC. Free sellers cannot withdraw offers.'
+  },
+  {
+    question: 'When can buyers withdraw rewards?',
+    answer: 'New rewards stay pending for 30 days after PIN confirmation. A seller dispute holds that seller’s share. A sale dispute holds the whole reward until resolved. Only available rewards count toward the $20 minimum. A $20 withdrawal pays $17.50 after the $2.50 fee. Earlier rewards keep their original terms.'
+  },
+  {
     question: 'What am I paying Hocalist for?',
     answer:
-      'Sending offers is free. Complimentary leads apply to requests with a maximum budget of $100 or less. Paid leads use HocaCredits at $2 per HC. The buyer’s maximum budget sets the fee. Check Plans & credits in the app for your current rates.'
+      'Sending offers is free. Your first reply or confirmation uses a complimentary lead for eligible requests up to $100 or commits the fee based on the buyer’s maximum budget. Paid leads use HocaCredits at $2 per HC. Check Plans & credits for your current rates.'
   },
   {
     question: 'Does Hocalist process item payments?',

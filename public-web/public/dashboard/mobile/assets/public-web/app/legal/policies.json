@@ -1,0 +1,346 @@
+[
+  {
+    "slug": "privacy",
+    "path": "/privacy",
+    "title": "Privacy Policy",
+    "lead": "What Hocalist collects, why we use it, who can see it, and how to manage your information.",
+    "sections": [
+      {
+        "title": "Who operates Hocalist",
+        "body": [
+          "Hocalist LLC operates the Hocalist app and website. For questions about how we use personal information, choose Privacy Support. For written notices or current mailing details, choose Copyright & Legal Notices."
+        ]
+      },
+      {
+        "title": "Accounts and profiles",
+        "body": [
+          "We collect the information you give us to create and verify an account, such as your name, email address, phone number, profile photo, username, and buyer or seller role. If you use Google sign-in, we receive your Google identifier, email, and basic profile information to sign you in. Google sign-in does not give Hocalist access to your Google password, Gmail, Drive files, or contacts."
+        ]
+      },
+      {
+        "title": "Marketplace activity",
+        "body": [
+          "We process requests, offers, store listings, photos, messages, meetup details, PIN confirmations, reviews, and support or safety reports to operate the marketplace. We use account activity to show relevant requests, manage seller access and limits, administer fees and rewards, prevent abuse, and help resolve issues. Public store listings and profile details you make public can be seen by others. Requests and offers are visible to the users eligible to view them, and messages are visible to the people in the conversation.",
+          "When you save a seller on the desktop dashboard, Hocalist stores that choice in your account so you can find the seller again. Your saved list is private to your account and can show your latest confirmed purchase with that seller. You can remove a saved seller at any time.",
+          "Pro and Elite sellers can bookmark buyers after a PIN-confirmed purchase and save private notes. Removing a bookmark hides the buyer from Customers. The note remains available if the seller saves that buyer again.",
+          "Elite sellers with access to a request or an eligible customer can see purchase insights once the buyer has at least five concluded requests. These include request categories, confirmed purchases, the last purchase date and category, purchases with that seller and the number of published reviews. This history describes past activity."
+        ]
+      },
+      {
+        "title": "Public request previews",
+        "body": [
+          "When you publish a new request after accepting these terms, anyone can see a preview in Find Local Buyers, even without a Hocalist account. The preview may show your public display name and profile photo, the request category, a short public summary, when you posted, your general area and an approximate distance.",
+          "The public preview excludes your budget, street address, postal code, precise location, contact details, private messages and meetup information. We keep your full request description and attached photos out of the public preview. Eligible signed-in sellers can see the request details they need to respond.",
+          "We remove the preview from the feed when you withdraw the request or it closes or expires. People who saw the preview may have saved or shared a copy."
+        ]
+      },
+      {
+        "title": "Community posts and reports",
+        "body": [
+          "When Community is available in the app, signed-in users who can access the Feed can see the posts, photos, replies, and profile details you share there. Community does not require device location to show posts. Hocalist processes your likes, saved posts, and reports to provide Community features and keep the Feed safe.",
+          "When someone reports a Community post or reply, Hocalist may save a copy of the reported text, the original post, and its attached photos for authorized staff to review. That copy can remain available to staff after the content is edited or removed. Hocalist sends case replies and resolution updates to the person who submitted the report."
+        ]
+      },
+      {
+        "title": "Location, vehicles, and meetup safety",
+        "body": [
+          "We use a search area or approximate location to help you find local activity. If you start live meetup sharing and allow location access, Hocalist uses precise location to update the link, including while the screen is locked. On meetup day the other participant can see the vehicle color, make, model, and year you saved. A meetup link can be opened by anyone who has it while it is active. If you use a trusted-contact alert, your accepted contacts can receive meetup and location information associated with the alert."
+        ]
+      },
+      {
+        "title": "Billing and rewards",
+        "body": [
+          "Stripe handles payment or payout details for Hocalist platform charges and eligible reward withdrawals. Hocalist keeps records such as payment status, invoices, transaction references, wallet entries, and payout status to run billing and respond to disputes. Hocalist does not store complete payment card numbers. Buyers and sellers arrange payment for the item or service directly with each other.",
+          "For Store purchases, Hocalist stores the checkout link with the listing. When you continue to checkout, the payment provider receives your visit and handles the information you give it. If you report a link, we keep the listing or invoice reference, provider, domain and a digital fingerprint of the link to investigate the report.",
+          "Hocalist stores seller checkout links and invoice details for the accepted deal. A request for an invoice from Manage meetup is shared with the seller in the deal chat. After the buyer accepts the invoice and both people confirm the meetup, the buyer can open the seller’s checkout through Manage meetup or the deal chat. Hocalist records checkout access and any early approval. The seller’s provider handles payment and applies its own privacy practices. Hocalist does not process the item payment or issue refunds. Hocalist records the buyer’s confirmation of payment and receipt when it shows the invoice PIN. Seller verification confirms the sale in Hocalist. The provider does not verify this confirmation for Hocalist.",
+          "Pro and Elite sellers can send an invoice after the buyer accepts the offer. Before the agreed meetup day, the buyer must type I APPROVE to open checkout and the seller must separately type I APPROVE to verify the PIN. Paying early risks losing the payment if the seller fails to deliver. The buyer’s reward requires PIN verification and collection of the full targeting fee. Hocalist records the seller’s approval, time, meetup and fee details. The remaining targeting fee can apply even if the buyer never pays.",
+          "When both people agree to reschedule after PIN verification, Hocalist makes invoice checkout available on the new meetup day. The original verification and platform charge record carry over. Canceling the meetup closes the Hocalist invoice for both people and removes its checkout button. Any payments through the seller’s provider are handled through that provider."
+        ]
+      },
+      {
+        "title": "Analytics, device information, and communications",
+        "body": [
+          "The website uses Google Analytics and related browser technologies to measure visits and activity. The Android app has a separate optional analytics setting. If you enable Android notifications, Firebase helps deliver them using a device registration token. We also collect launch-list details you submit and use your stated preferences to send launch communications. You can manage app analytics, notifications, and device permissions in their respective settings."
+        ]
+      },
+      {
+        "title": "Service providers and disclosures",
+        "body": [
+          "We use providers for hosting and storage, account authentication, analytics and notifications, mapping, payments, and support. Providers receive information needed for their function. Depending on what you do in Hocalist, relevant information can also be shared with other marketplace participants, people you invite, or anyone you give an active meetup link to. We may disclose relevant information when legally required or to address fraud, safety concerns, disputes, or abuse.",
+          "If we enable OpenAI screening, we will tell you before you submit or resubmit a listing. We may send its title, description and photos to OpenAI to help identify prohibited or unsafe listings. OpenAI processes this information outside Hocalist. We do not send private chats, payment details or account records for this screening. Avoid including personal information in listing text or photos."
+        ]
+      },
+      {
+        "title": "Retention, security, and your choices",
+        "body": [
+          "Retention depends on the type of information and why we need it, including operating your account, resolving disputes, preventing abuse, and meeting recordkeeping obligations. A meetup link expiring ends access through that link. Account data and deletion options are available in Account Settings. You can also choose Data Support to request access, correction, or deletion. We may verify your identity and retain records where needed for legal, security, or dispute purposes.",
+          "To open Home faster, the Android app temporarily saves some request, deal, and meetup titles and photo thumbnails in its app cache. Hocalist uses this cache for the signed-in account and refreshes Home with current information. Signing out clears the Home cache for that account. You can also clear the app cache in Android Settings."
+        ]
+      }
+    ],
+    "version": "2027-01-01.1",
+    "support": [
+      "data",
+      "privacy",
+      "legal"
+    ]
+  },
+  {
+    "slug": "terms",
+    "path": "/terms",
+    "title": "Terms of Service",
+    "lead": "The rules for using Hocalist as a buyer or seller.",
+    "sections": [
+      {
+        "title": "Hocalist’s role",
+        "body": [
+          "Hocalist LLC operates the Hocalist app and website. Hocalist is a local marketplace that helps buyers post requests and sellers respond. Buyers and sellers decide whether to meet, inspect an item or service, and complete the purchase. Item payment, delivery, returns, and warranties are arranged directly between the parties. Hocalist’s seller charges and buyer rewards are separate from the payment for the item or service."
+        ]
+      },
+      {
+        "title": "Accounts and eligibility",
+        "body": [
+          "Use an account you are authorized to use, keep your credentials and PIN private, and keep your account information accurate. You must be legally able to enter agreements and use the service where you are located. If you act on behalf of a business, you must be authorized to do so."
+        ]
+      },
+      {
+        "title": "Buyer and seller responsibilities",
+        "body": [
+          "Buyers should post accurate requests, agree on meetup details, and inspect goods or services before confirming a purchase. Sellers must accurately describe what they offer, disclose relevant conditions, and hold any licenses required for the goods or services they offer. Do not list counterfeit, stolen, unlawful, or otherwise prohibited goods or services.",
+          "Only submit text and photos you have permission to share. By submitting a listing, you authorize Hocalist to review it for safety. Where we disclose OpenAI screening before submission, you also authorize Hocalist to send the listing title, description and photos to OpenAI for that review. Hocalist makes the final decision about publication."
+        ]
+      },
+      {
+        "title": "Publishing a buyer request",
+        "body": [
+          "By publishing a new request after accepting these Terms, you authorize Hocalist to show a preview in Find Local Buyers. Anyone can browse these previews without signing in. The preview can include your public display name and profile photo, the category, a short public summary, the posting time and your general area or approximate distance.",
+          "Keep addresses, contact details, budgets and other private information out of public text and photos. Only share information you have permission to publish. The public feed hides the budget. Sellers must sign in and have access to the request to see the budget or send an offer."
+        ]
+      },
+      {
+        "title": "Offers, meetup changes, and purchase confirmation",
+        "body": [
+          "Review an offer and its terms before accepting. Request changes through the applicable Hocalist controls. Use the purchase PIN only when the purchase has taken place. Either party can cancel a meetup through the app. A no-show selection records that party’s stated reason for canceling.",
+          "Pro and Elite sellers can send invoices after the buyer accepts an offer. Checkout requires an accepted invoice and a confirmed meetup. Pay through the seller’s provider and confirm you received the item or service before Hocalist shows the PIN. Before meetup day, the buyer must type I APPROVE to open checkout and the seller must separately type I APPROVE to verify the PIN. Paying early risks losing your money. An unverified PIN or unpaid targeting fee can prevent a reward."
+        ]
+      },
+      {
+        "title": "Seller fees, rewards, and enforcement",
+        "body": [
+          "Seller subscriptions and eligible fees are described in Billing, Refunds & Rewards. Hocalist may review reports and restrict content, accounts, or features when needed to address safety concerns, fraud, or violations. Choose General Support to ask about an action on your account. For copyright complaints or formal legal correspondence, choose Copyright & Legal Notices."
+        ]
+      },
+      {
+        "title": "Availability and disputes",
+        "body": [
+          "Hocalist does not guarantee that a user will show up, that an item or service is suitable, or that a transaction will succeed. For conduct issues, use Help & feedback or Report & Block. For direct payment or item disputes, first contact the other party if it is safe to do so. These Terms do not limit rights that applicable law gives you."
+        ]
+      }
+    ],
+    "version": "2027-01-01.1",
+    "support": [
+      "general",
+      "legal"
+    ]
+  },
+  {
+    "slug": "billing-refunds",
+    "path": "/refund-cancellation",
+    "title": "Billing, Refunds & Rewards",
+    "lead": "How seller plans, HocaCredits, targeting fees, and buyer rewards work.",
+    "sections": [
+      {
+        "title": "Subscriptions, trials, and cancellation",
+        "body": [
+          "Free costs $0, Pro costs $15 per month and Elite costs $30 per month. The plan screen shows what you pay today and, if you start an eligible 14-day trial, when the trial ends and what the renewal will cost. A recurring plan renews unless canceled. Use Plans & credits or your seller billing account to cancel. Check the cancellation confirmation for the date paid access or trial access ends."
+        ]
+      },
+      {
+        "title": "Seller benefits",
+        "body": [
+          "Free sellers can earn Pro for the next calendar month with seven PIN-confirmed sales this month, counted in UTC. Free plans include in-app ads. Pro and Elite sellers can bookmark confirmed buyers in Meets. Elite sellers can view customer insights when the buyer has at least five concluded requests.",
+          "For new offers, Pro includes 3 protected withdrawals and Elite includes 5 per calendar month, reset on the first day in UTC. Free sellers cannot withdraw offers. Pro and Elite sellers can withdraw before both parties confirm a meetup, provided checkout has not started. You’ll see the fee and remaining benefits before confirming.",
+          "An eligible withdrawal automatically uses one benefit, even before the buyer replies. A complimentary lead already used stays used. For a paid lead, fee protection lasts until 24 hours after your first reply or confirmation. A protected withdrawal waives the fee and releases the hold. After that deadline or once benefits run out, normal fees apply and you keep any remaining benefits. The same rules apply to a new offer on the same request. Earlier offers keep their original terms."
+        ]
+      },
+      {
+        "title": "Wallet credits and targeting charges",
+        "body": [
+          "1 HC equals $2. Sending an offer is free. The buyer’s maximum budget sets the fee. Your first reply or confirmation uses an eligible complimentary lead or commits the full fee. If the buyer accepts first, a hold lasts up to 24 hours or until the request expires, whichever comes first.",
+          "Paid Free leads and paid Pro or Elite leads above $100 use a 30% contact fee and 70% at PIN confirmation for the winner. Free and Pro contact charges apply even if nobody buys. Elite contact charges require a confirmed purchase with any seller. On deals up to $100, paid Pro and Elite sellers pay only if they win. Unused credits return to the wallet.",
+          "Free, Pro and Elite include 3, 10 and 20 complimentary leads per month respectively for requests up to $100. Unused leads expire each month. For paid leads you need enough HocaCredits for the full fee before replying or confirming. Top up your wallet or upgrade if you need more credits. New offers never trigger an automatic saved-card charge. Earlier commitments keep their original terms.",
+          "For requests up to $400, deposits of $20 to $39.99 save 2.5% on Free, 10% on Pro and 15% on Elite. Deposits of $40 or more save 5%, 15% and 20% respectively. The oldest credits are used first and keep their original deposit tier. Purchased credits cannot be withdrawn or transferred."
+        ]
+      },
+      {
+        "title": "Refunds and credits returned",
+        "body": [
+          "Cancellation stops future renewals when processed. Subscription charges are generally nonrefundable once the paid period begins, subject to billing errors and rights under applicable law. Eligibility for a credit return or refund depends on the charge, the plan, and whether the service was used. Eligible Elite targeting fees may be waived or returned when a request ends without a PIN-confirmed purchase. Choose Billing Support with the relevant receipt if you think a charge is incorrect."
+        ]
+      },
+      {
+        "title": "Buyer rewards and withdrawals",
+        "body": [
+          "A verified purchase PIN starts the reward period for qualifying offers. Paid winners contribute up to $1 and paid losing sellers up to $0.50 each. Eligible complimentary Pro and Elite leads contribute $0.15 and $0.10. A protected withdrawal earns no reward. The withdrawal minimum is 10 HC ($20) and the fee is 1.25 HC ($2.50).",
+          "Rewards can be earned when an eligible purchase is confirmed with a PIN and qualifying targeting fees are collected. A buyer may request withdrawal once their eligible balance reaches the minimum displayed in Rewards. Review the amount, any fee, and the amount you will receive before submitting. Payouts may require identity or payment-provider verification.",
+          "For purchases under the new rules, rewards stay pending for 30 days after PIN confirmation, including for invoices. A dispute involving one seller holds only that seller’s share. A dispute about the sale holds all rewards from the sale until resolved. A canceled sale or fee reversal removes the affected reward. Hocalist reviews withdrawn amounts before making any adjustment. Only available rewards count toward the $20 minimum.",
+          "Earlier offers and rewards keep their original terms and release schedules. For earlier invoices, the release time is 24 hours after the agreed meetup day ends in the meetup’s time zone. An accepted reschedule moves that deadline."
+        ]
+      },
+      {
+        "title": "Direct purchases",
+        "body": [
+          "Buyer-to-seller item payments happen directly between the parties. Hocalist does not process those payments or issue refunds for them.",
+          "A Store Buy button opens a notice before you leave Hocalist. The seller uses Stripe, PayPal or Square for payment. Hocalist checks the domain and checkout path. Check the seller and total before paying. Report broken or suspicious links to Hocalist. Contact the payment provider about payment disputes or refunds. Store purchases do not earn HocaCredits or require a purchase PIN.",
+          "The seller’s payment provider handles invoice checkout. The buyer must confirm payment and receipt of the item or service before Hocalist shows the purchase PIN. If you pay early, you may lose your money if the seller fails to deliver. A seller who verifies the PIN early may incur the remaining fee even if the buyer never pays. Both actions require separate I APPROVE acknowledgments before meetup day."
+        ]
+      }
+    ],
+    "version": "2026-12-29.1",
+    "support": [
+      "billing"
+    ]
+  },
+  {
+    "slug": "permissions",
+    "path": "/legal/permissions",
+    "title": "Permissions & Authorizations",
+    "lead": "What you authorize when you turn on a feature or confirm an action.",
+    "sections": [
+      {
+        "title": "Location and live sharing",
+        "body": [
+          "Allowing a location permission makes device location available for a feature that asks for it. Live meetup sharing starts when you choose to share, and it can continue while your screen is locked. Stop it in Hocalist or change location access in Android Settings. An active link normally lasts up to two hours. If a purchase PIN is confirmed while live sharing is active, the link can stay active until 10 hours after confirmation. A forwarded link can be opened by the person who receives it.",
+          "When you tap Maps, Hocalist sends the meetup destination to Google Maps for directions. This can include the address, coordinates or place identifier. Hocalist does not send your current location with the link.",
+          "After PIN verification, Share meetup can send the agreed time, place, and map link through an app you choose. This shares the confirmed meetup details without starting live location sharing."
+        ]
+      },
+      {
+        "title": "Notifications and trusted contacts",
+        "body": [
+          "Android asks for notification permission when needed. You can turn notifications off in Android Settings or manage the phone’s registration in Hocalist’s notification preferences. A trusted contact must accept your invitation. Invitations and alerts sent through Hocalist appear in the recipient’s app, and delivery depends on the phone, its connection, and its notification settings."
+        ]
+      },
+      {
+        "title": "Photos, calling, and account providers",
+        "body": [
+          "Photo or camera access is used when you choose to add an image. An accepted voice call uses the microphone only. A video call can use the microphone and camera. You can answer without video. Incoming calls ring while Hocalist is open.",
+          "During a call, Android displays an ongoing call notification. The microphone can stay active when you lock the screen. Locking pauses your camera. If it was on, it can resume when you unlock. The other person may see the last frame until video returns. Mute the microphone, turn off the camera or end the call from the call screen.",
+          "Signing in through Google authorizes the account information shown by Google for that sign-in. You can remove Hocalist’s access in your Google account settings."
+        ]
+      },
+      {
+        "title": "Optional analytics and payment authorization",
+        "body": [
+          "The Android app’s analytics switch is separate from permissions for location, notifications, or billing. A subscription or saved-card authorization applies to the charges described where you confirm it. You can manage the plan and payment method in Plans & credits or the seller billing account."
+        ]
+      }
+    ],
+    "version": "2026-12-27.1",
+    "support": [
+      "privacy"
+    ]
+  },
+  {
+    "slug": "community-safety",
+    "path": "/legal/community-safety",
+    "title": "Community, Safety & Moderation",
+    "lead": "What to report, how reports are handled, and what meetup safety tools do.",
+    "sections": [
+      {
+        "title": "Community rules",
+        "body": [
+          "Do not use Hocalist to harass, threaten, defraud, impersonate, or solicit unlawful activity. Do not post prohibited, counterfeit, stolen, or unsafe goods or services. Do not share another person’s private information without authorization, or post passwords, PINs, bank details, or payment card information in a listing or chat."
+        ]
+      },
+      {
+        "title": "Reporting and blocking",
+        "body": [
+          "When reporting a buyer or seller in chat, you can choose photos to send to Hocalist Support. Report & Block includes recent messages and leaves photo files in the chat.",
+          "Use Report & Block in chat or report a concern from Help & feedback. When Community is available, use the report option on a post or reply. A report can include relevant content and context needed for review. Authorized Hocalist staff can review reported text and photos, including saved Community evidence after the original content is edited or removed. Hocalist may remove content, limit accounts, or take other safety action. The person who submitted the report can see case updates in Your cases. You can ask Safety Support about a decision or report you submitted. To ask us to remove an intimate image shared without consent, choose Request removal of an intimate image and describe where it appears."
+        ]
+      },
+      {
+        "title": "AI screening",
+        "body": [
+          "Hocalist may use AI to identify potentially unsafe or prohibited listings and flag uncertain cases for staff review. If we enable OpenAI screening, we will tell you before you submit a listing. We will not send older listings to OpenAI under this notice unless you resubmit them after seeing it.",
+          "The current chat notice describes AI screening as private testing. It describes AI inputs as safety labels or upload flags, with relevant reported messages and flagged photos reviewed by Hocalist staff. Check the in-app notice for the current scope before reporting or uploading information."
+        ]
+      },
+      {
+        "title": "Meeting safely",
+        "body": [
+          "Choose a public location, check that the person and vehicle match the expected details, and leave if you feel unsafe. A trusted-contact alert or live meetup link can help someone you choose follow the meetup. For an emergency, call local emergency services directly. Hocalist alerts may be delayed or unavailable."
+        ]
+      }
+    ],
+    "version": "2027-01-01.1",
+    "support": [
+      "safety"
+    ]
+  },
+  {
+    "slug": "account-data",
+    "path": "/legal/account-data",
+    "title": "Account Data & Deletion",
+    "lead": "How to access your information, manage your privacy choices, or request deletion.",
+    "sections": [
+      {
+        "title": "In the app",
+        "body": [
+          "Open More, then Account Settings, then Account data & deletion. You can review available account records or request an export. When you send a confirmation link to your verified email, Hocalist signs you out. Open the link, sign in again, enter your authenticator code if you have set one up, and type DELETE ACCOUNT. If the app asks you to cancel active meetups before continuing, do that first. Hocalist emails you when it receives the request and again when deletion is complete.",
+          "If your app shows that automatic deletion is available, final confirmation cancels current and upcoming meetups for both parties and starts a 48-hour cancellation window. To cancel deletion, sign in and return to Account data & deletion before the deadline shown there. Canceled meetups stay canceled. After the deadline, eligible requests are processed automatically. Unresolved payouts, account holds, or records that need review can delay completion. Canceling a deletion request does not restart any subscription renewal that has already stopped.",
+          "If the app offers a balance waiver, you can agree to give up the exact amounts displayed for rewards below the withdrawal minimum and unused, unreserved HocaCredits. The waiver takes effect when deletion completes. Cancel before the deadline to keep those balances. Withdrawable rewards and pending payouts remain available for settlement."
+        ]
+      },
+      {
+        "title": "If you can’t use the app",
+        "body": [
+          "Choose Data Support for access or correction, or use Request account deletion. Send your message from the email address associated with your account if possible. Include your account email and describe what you need. Please leave passwords, codes, and payment details out of the message."
+        ]
+      },
+      {
+        "title": "What happens after a request",
+        "body": [
+          "For a verified deletion request, Hocalist checks that future subscription renewals have stopped. Deleting your account does not automatically refund previous subscription payments or fees. Billing Support can help with billing errors, unauthorized charges, or refunds required by law. Pending payouts and balances remain available for settlement or review. Hocalist checks unresolved holds before erasure. When marketplace profile erasure is complete, Hocalist removes the marketplace profile and private contact details and closes marketplace access. Listings, messages, media, and safety records may require separate review. Hocalist may retain information needed for billing, fraud prevention, legal obligations, or disputes. Marketplace erasure does not delete your sign-in identity used outside the marketplace. Uninstalling the app or disconnecting Google sign-in alone leaves your Hocalist account in place."
+        ]
+      }
+    ],
+    "version": "2026-12-01",
+    "support": [
+      "data"
+    ]
+  },
+  {
+    "slug": "agreements",
+    "path": "/legal/agreements",
+    "title": "Agreements & Policy Updates",
+    "lead": "How Hocalist documents its policies and presents choices before you act.",
+    "sections": [
+      {
+        "title": "Find and review policies",
+        "body": [
+          "Legal & Privacy is available in the app and on Hocalist.com. The date and version on each policy identify the wording you are reading. Use the Terms for marketplace responsibilities and the Privacy Policy for data handling."
+        ]
+      },
+      {
+        "title": "Understand your choices",
+        "body": [
+          "Read payment terms before starting a trial, renewing a plan, or authorizing targeting charges. Review the notice shown before you start live location sharing. Analytics and marketing preferences are separate choices. Where Hocalist asks you to accept an agreement, review the document presented before continuing."
+        ]
+      },
+      {
+        "title": "When policies change",
+        "body": [
+          "When a release changes how Hocalist collects or shares data, charges fees, or asks for permission, the relevant policy and in-app notice are updated with that release. We will provide additional notice or request a new choice where applicable. For questions about information handling, choose Privacy Support. For agreement or policy questions, choose General Support."
+        ]
+      }
+    ],
+    "version": "2026-12-01",
+    "support": [
+      "privacy",
+      "general",
+      "legal"
+    ]
+  }
+]

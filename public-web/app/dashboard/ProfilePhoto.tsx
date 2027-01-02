@@ -72,18 +72,18 @@ export default function ProfilePhoto({ role, onSaved }: { role: DashboardRole; o
     } finally { setBusy(false); }
   }
 
-  async function save() {
-    if (!avatar || !selection || busy) return;
+  async function save(photo: Selection | null) {
+    if (!avatar || busy) return;
     setBusy(true);
     setNotice('');
     try {
       const response = await fetch('/api/dashboard/avatar', {
-        method: 'POST',
+        method: photo ? 'POST' : 'DELETE',
         headers: {
-          'Content-Type': 'image/jpeg', 'x-profile-role': role,
-          'x-profile-revision': String(avatar.revision), 'x-upload-key': selection.key,
+          ...(photo ? { 'Content-Type': 'image/jpeg' } : {}), 'x-profile-role': role,
+          'x-profile-revision': String(avatar.revision), 'x-upload-key': photo?.key ?? crypto.randomUUID(),
         },
-        body: selection.blob,
+        body: photo?.blob,
       });
       if (response.status === 409) {
         setAvatar(null);
@@ -93,13 +93,13 @@ export default function ProfilePhoto({ role, onSaved }: { role: DashboardRole; o
       } else if (response.ok) {
         setAvatar(await response.json());
         setSelection(null);
-        setNotice('Profile photo updated.');
+        setNotice(photo ? 'Profile photo updated.' : 'Profile photo removed.');
         onSaved?.();
       } else {
         setNotice('Could not save the photo. Try again.');
       }
     } catch {
-      setNotice('Could not confirm the update. Retry with the same photo.');
+      setNotice('Could not confirm the update. Try again.');
     } finally { setBusy(false); }
   }
 
@@ -111,8 +111,10 @@ export default function ProfilePhoto({ role, onSaved }: { role: DashboardRole; o
       <label className="dashboard-photo-picker">Change profile photo
         <input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={choose} />
       </label>
+      {avatar.mediaId && !selection && <button type="button" className="button secondary" disabled={busy}
+        onClick={() => { if (window.confirm('Remove your profile photo?')) void save(null); }}>Remove photo</button>}
       {selection && <div className="dashboard-photo-actions">
-        <button type="button" className="button primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save photo'}</button>
+        <button type="button" className="button primary" disabled={busy} onClick={() => void save(selection)}>{busy ? 'Saving…' : 'Save photo'}</button>
         <button type="button" className="button secondary" disabled={busy} onClick={() => setSelection(null)}>Discard</button>
       </div>}
     </> : notice && <button type="button" className="dashboard-sign-out" onClick={() => {

@@ -11,6 +11,16 @@ export async function GET(request: Request) {
   return dashboardSession((config, token) => dashboardAvatar(config, token, role));
 }
 
+export async function DELETE(request: Request) {
+  const guard = guardMutation(request, { policy: 'session', json: false, maxBytes: 128 });
+  if (!guard.ok) return guardFailure(guard);
+  const role = photoRole(request.headers.get('x-profile-role'));
+  const key = uuidHint(request.headers.get('x-upload-key'));
+  const revision = Number(request.headers.get('x-profile-revision'));
+  if (!role || !key || !Number.isSafeInteger(revision) || revision < 1) return invalid(400);
+  return dashboardSession((config, token) => saveDashboardAvatar(config, token, role, key, revision, null));
+}
+
 export async function POST(request: Request) {
   const guard = guardMutation(request, { policy: 'session', json: false, maxBytes: maxDashboardPhotoBytes });
   if (!guard.ok) return guardFailure(guard);

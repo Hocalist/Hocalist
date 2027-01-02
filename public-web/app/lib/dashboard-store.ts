@@ -1,6 +1,7 @@
 import { dashboardAccess, record } from './marketplace-dashboard';
 import { callRpc, type SiteConfig } from './website-session';
 import { uuidHint } from './website-rules';
+import { listingNotice } from './listing-notice';
 
 const fail = (status: number, message?: string) => ({ ok: false as const, status, message });
 const bounded = (value: unknown, limit: number) =>
@@ -28,6 +29,7 @@ export async function desktopStore(config: SiteConfig, token: string, value: unk
       id, revision: version(row.revision), title: row.title, description: row.description,
       kind: row.kind, category: row.category_id, answers: record(row.category_answers) ?? {},
       price: row.price_label, area: row.service_area, availability: row.availability,
+      link: uuidHint(row.checkout_link_id),
       photos: Array.isArray(row.image_media_ids) ? row.image_media_ids.flatMap(value => uuidHint(value) ?? []) : [],
       status: row.status,
     } };
@@ -52,6 +54,10 @@ export async function desktopStore(config: SiteConfig, token: string, value: unk
           options.length > 20 || options.some(option => !uuidHint(option)) || new Set(options).size !== options.length)) return fail(400);
     input = { kind, title, description, price_label: price, service_area: area, availability,
       category_id: category, category_answers: answers, image_media_ids: photos };
+    if (data.link !== undefined) {
+      if (data.link !== null && !uuidHint(data.link)) return fail(400);
+      input.checkout_link_id = data.link;
+    }
     if (action === 'create') input.publish_intent = 'draft';
     else {
       if (!id || !revision) return fail(400);
@@ -73,11 +79,18 @@ export async function desktopStore(config: SiteConfig, token: string, value: unk
     } else if (action === 'restore') operation = 'restore';
     else return fail(400);
   }
+  // Older clients still get manual review. A draft or removal never requests screening.
+  const notice = record(data.ai_notice);
+  if ((action === 'publish' || action === 'update') && notice?.shown === true &&
+      notice.version === listingNotice.version) {
+    input.ai_notice = listingNotice;
+  }
   const saved = operation === 'restore'
     ? await callRpc(config, token, 'marketplace_restore_store_listing', { p_listing: id, p_revision: revision, p_key: key })
     : await callRpc(config, token, 'marketplace_command', { p_operation: operation, p_key: key, p_input: input });
   if (!saved.ok) {
     if (saved.message.includes('store_limit_exceeded')) return fail(409, 'You’ve reached your seller plan’s listing limit.');
+    if (saved.message.includes('checkout')) return fail(409, 'Check that the payment link is still available and matches your listing price.');
     if (saved.code === 'P0001') return fail(409, 'The listing changed or this action is unavailable. Refresh your store and try again.');
     return fail([400, 401, 403].includes(saved.status) ? saved.status : 503);
   }

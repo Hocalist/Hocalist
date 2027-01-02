@@ -68,6 +68,8 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
       weekly_limit_reached: 'You have reached your weekly targeting limit.',
       weekly_target_limit: 'You have reached your weekly targeting limit.',
       offer_withdraw_plan_required: 'Offer withdrawal is available to Pro and Elite sellers.',
+      withdrawal_quote_changed: 'The fee or your benefits changed. Review the updated withdrawal before confirming.',
+      withdrawal_update_required: 'Review the withdrawal again before confirming.',
       offer_withdraw_buyer_responded: 'This buyer already responded, so the offer can no longer be withdrawn.',
       offer_not_open: 'This offer is no longer open for changes.',
       price_deal_closed: 'This deal is closed to price changes.',
@@ -81,12 +83,34 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
   }
   const owned = (row: ReturnType<typeof record>) => row?.[`${role}_user_id`] === userId;
 
-  if (action === 'editOffer' || action === 'reviseOffer' || action === 'withdrawOffer') {
+  if (action === 'editOffer' || action === 'reviseOffer' || action === 'withdrawOffer' || action === 'previewWithdrawal') {
     if (role !== 'seller' || !id) return fail(role !== 'seller' ? 403 : 400);
     const current = await rpc('marketplace_offer', { p_offer: id });
     if (!current.ok) return error(current);
     const offer = record(current.data);
     if (!offer || offer.id !== id || !owned(offer)) return fail(404);
+    if (action === 'previewWithdrawal' || action === 'withdrawOffer') {
+      const expected = revision(args.revision);
+      if (!expected || expected !== offer.revision || offer.can_withdraw === false ||
+          !['submitted', 'selected'].includes(String(offer.status))) return fail(409);
+      if (offer.can_withdraw === true) {
+        if (action === 'previewWithdrawal') {
+          const result = await rpc('offer_withdrawal_preview', { p_offer: id });
+          if (!result.ok) return error(result);
+          const quote = record(result.data);
+          if (!quote || !['pro', 'elite'].includes(String(quote.plan)) ||
+              ![quote.remaining, quote.refund_micro_hc, quote.release_micro_hc, quote.fee_micro_hc]
+                .every(value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) ||
+              ![quote.uses_benefit, quote.deferred, quote.lead_used].every(value => typeof value === 'boolean')) return fail(503);
+          return success(quote);
+        }
+        // The database compares this exact preview under lock before applying any charge.
+        if (!record(args.preview)) return fail(409);
+      } else {
+        if (offer.status !== 'submitted' || offer.accepted_revision_id || args.preview) return fail(409);
+        if (action === 'previewWithdrawal') return success({ legacy: true });
+      }
+    }
     const terms = items(offer.revisions).filter(row => row.status === 'proposed').at(-1);
     const schedule = terms ? {
       date: short(terms.schedule_date, 10), time: short(terms.schedule_time, 8),
@@ -99,11 +123,13 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
       const plan = entitlement.ok ? record(entitlement.data)?.effective_plan : null;
       return success({ revision: revision(offer.revision), price: (terms.price_minor / 100).toFixed(2),
         text: typeof terms.message === 'string' ? terms.message : '', photos: terms.image_media_ids ?? [], schedule,
-        canWithdraw: (plan === 'pro' || plan === 'elite') && !offer.accepted_revision_id });
+        canWithdraw: offer.can_withdraw === true || (offer.can_withdraw === undefined &&
+          (plan === 'pro' || plan === 'elite') && !offer.accepted_revision_id) });
     }
     const expected = revision(args.revision);
     if (!key || !expected) return fail(400);
     let input: Record<string, unknown> = { offer_id: id, expected_offer_revision: expected };
+    if (action === 'withdrawOffer' && offer.can_withdraw === true) input.withdrawal_preview = args.preview;
     if (action === 'reviseOffer') {
       const message = typeof args.text === 'string' && args.text.trim().length <= 500 ? args.text.trim() : null;
       const price = offerPrice(args.price);
@@ -157,9 +183,9 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
     if (role !== 'seller') return fail(403);
     const schedule = dashboardSchedule(args.schedule);
     const minor = offerPrice(args.price);
-    const message = short(args.text, 500);
+    const message = short(args.text, 250);
     const photoIds = Array.isArray(args.photos) && args.photos.length <= 6 ? args.photos.map(uuidHint) : null;
-    if (!id || !key || !schedule || minor < 1 || !message || args.approved !== true ||
+    if (!id || !key || !schedule || minor < 1 || typeof args.text !== 'string' || args.text.trim().length > 250 || args.approved !== true ||
         !photoIds || photoIds.some(photo => !photo) || new Set(photoIds).size !== photoIds.length) return fail(400);
     const input = {
       request_id: id, price_minor: minor, currency_code: 'USD', message, image_media_ids: photoIds, ...schedule,
@@ -410,12 +436,20 @@ export async function desktopDeal(config: SiteConfig, token: string, input: unkn
   if (action === 'pin') {
     const pin = role === 'seller' ? short(args.pin, 5) : null;
     if (role === 'seller' && !/^\d{5}$/.test(pin ?? '')) return fail(400);
-    const result = await rpc('sale_pin', { p_meeting: id, p_action: role === 'buyer' ? 'display' : 'verify', p_pin: pin });
+    const approval = role === 'buyer' ? 'paid_and_received' : 'I APPROVE';
+    const review = record(args.review);
+    if (args.approval !== undefined && (args.approval !== approval || review?.meeting !== id)) return fail(400);
+    const result = await rpc('sale_pin', { p_meeting: id, p_action: role === 'buyer' ? 'display' : 'verify', p_pin: pin,
+      ...(args.approval === approval ? { p_approval: approval, p_review: review } : {}) });
     if (!result.ok) return error(result);
     const data = record(result.data);
     const status = short(data?.status, 40);
     if (status === 'ready' && (role !== 'buyer' || !/^\d{5}$/.test(short(data?.pin, 5)))) return fail(503);
     if (status === 'confirmed' && !uuidHint(data?.outcome_id)) return fail(503);
+    if (status === (role === 'buyer' ? 'invoice_confirmation_required' : 'early_approval_required')) {
+      const details = record(data?.review);
+      return details?.meeting === id ? success({ status, review: details }) : fail(503);
+    }
     return status ? success({ status, pin: status === 'ready' ? data?.pin : null,
       expires: short(data?.expires_at, 64), retry: short(data?.retry_at, 64) }) : fail(503);
   }

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { revokeSession } from "../../../lib/session-revocation";
-import { siteConfig, refreshSession } from "../../../lib/website-session";
+import { siteConfig, refreshSession, callRpc } from "../../../lib/website-session";
+import { uuidHint } from "../../../lib/website-rules";
 import { NextResponse } from "next/server";
 import { guardFailure, guardMutation } from "../../../lib/website-guard";
 import { REFRESH_COOKIE, SESSION_COOKIE } from "../../../lib/website-session";
@@ -21,11 +22,13 @@ export async function POST(request: Request) {
     if (!rotated.ok && rotated.state === 'unavailable') return NextResponse.json({ error: 'logout_unavailable' }, { status: 503 });
     if (rotated.ok) access = rotated.accessToken;
   }
+  const device=uuidHint(store.get('hocalist_browser_alert')?.value);
+  if (device && config && access) await callRpc(config,access,'browser_alert_remove',{p_id:device});
   if (access && (!config || !await revokeSession(config, access))) {
     return NextResponse.json({ error: 'logout_unavailable' }, { status: 503 });
   }
   const response = NextResponse.json({ ok: true });
-  for (const name of [SESSION_COOKIE, REFRESH_COOKIE]) {
+  for (const name of [SESSION_COOKIE, REFRESH_COOKIE, 'hocalist_browser_alert']) {
     response.cookies.set(name, "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
   }
   return response;

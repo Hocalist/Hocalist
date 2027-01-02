@@ -27,6 +27,14 @@
         ]
       },
       {
+        "title": "Public request previews",
+        "body": [
+          "When you publish a new request after accepting these terms, anyone can see a preview in Find Local Buyers, even without a Hocalist account. The preview may show your public display name and profile photo, the request category, a short public summary, when you posted, your general area and an approximate distance.",
+          "The public preview excludes your budget, street address, postal code, precise location, contact details, private messages and meetup information. We keep your full request description and attached photos out of the public preview. Eligible signed-in sellers can see the request details they need to respond.",
+          "We remove the preview from the feed when you withdraw the request or it closes or expires. People who saw the preview may have saved or shared a copy."
+        ]
+      },
+      {
         "title": "Community posts and reports",
         "body": [
           "When Community is available in the app, signed-in users who can access the Feed can see the posts, photos, replies, and profile details you share there. Community does not require device location to show posts. Hocalist processes your likes, saved posts, and reports to provide Community features and keep the Feed safe.",
@@ -70,7 +78,7 @@
         ]
       }
     ],
-    "version": "2026-12-26.3",
+    "version": "2027-01-01.1",
     "support": [
       "data",
       "privacy",
@@ -103,6 +111,13 @@
         ]
       },
       {
+        "title": "Publishing a buyer request",
+        "body": [
+          "By publishing a new request after accepting these Terms, you authorize Hocalist to show a preview in Find Local Buyers. Anyone can browse these previews without signing in. The preview can include your public display name and profile photo, the category, a short public summary, the posting time and your general area or approximate distance.",
+          "Keep addresses, contact details, budgets and other private information out of public text and photos. Only share information you have permission to publish. The public feed hides the budget. Sellers must sign in and have access to the request to see the budget or send an offer."
+        ]
+      },
+      {
         "title": "Offers, meetup changes, and purchase confirmation",
         "body": [
           "Review an offer and its terms before accepting. Request changes through the applicable Hocalist controls. Use the purchase PIN only when the purchase has taken place. Either party can cancel a meetup through the app. A no-show selection records that party’s stated reason for canceling.",
@@ -122,7 +137,7 @@
         ]
       }
     ],
-    "version": "2026-12-26.3",
+    "version": "2027-01-01.1",
     "support": [
       "general",
       "legal"
@@ -259,7 +274,7 @@
         ]
       }
     ],
-    "version": "2026-12-26.3",
+    "version": "2027-01-01.1",
     "support": [
       "safety"
     ]

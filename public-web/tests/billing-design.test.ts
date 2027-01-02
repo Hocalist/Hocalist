@@ -19,7 +19,7 @@ test('the desktop wallet shows the same HC balance before and after the unit cha
 test('Elite fee descriptions explain deferred timing on both current and comparison cards',()=>{
  const html=renderToStaticMarkup(createElement(SellerBillingOverview,{plan:'elite',options:[],accessLabel:'Active',onAddCredits:()=>{},onSelectPlan:()=>{}}));
  const comparison=renderToStaticMarkup(createElement(PlanTargetingFees,{rates:{plan_code:'elite',initial_minor:180,winning_minor:450,deposits:[]}}));
- for(const text of [html,comparison]){assert.match(text,/seven-day deadline/);assert.match(text,/no initial fee if no purchase is confirmed/);assert.doesNotMatch(text,/reply triggers the initial fee/);}
+ for(const text of [html,comparison]){assert.match(text,/withdrawal protection lasts 24 hours/);assert.match(text,/contact fee only if a purchase is confirmed with any seller/);assert.doesNotMatch(text,/reply triggers the initial fee/);}
 });
 
 test('card setup returns select their own controls and reject malformed setup identities',()=>{
@@ -49,5 +49,5 @@ test('billing design renders approved section order with server rates, limits an
 test('Free and Elite layouts preserve role-specific artwork and corrected policy wording',()=>{
  const render=(plan:string)=>renderToStaticMarkup(createElement(SellerBillingOverview,{plan,entitlement:{policy:{earned_pro_threshold:7},plans:[{plan_code:plan,weekly_target_limit:10,store_listing_limit:3}]},options:[],accessLabel:'Active',onAddCredits:()=>{},onSelectPlan:()=>{}}));
  assert.match(render('free'),/free-benefits/);assert.match(render('free'),/7 PIN-confirmed sales this month unlock Pro next month/);
- assert.match(render('elite'),/elite-reference.jpg/);assert.match(render('elite'),/after buyer acceptance/);
+ assert.match(render('elite'),/elite-reference.jpg/);assert.match(render('elite'),/Invoices after offer acceptance/);assert.match(render('elite'),/Customer insights/);
 });

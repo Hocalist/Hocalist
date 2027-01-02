@@ -1,13 +1,9 @@
-import { NextResponse } from 'next/server';
-import { dashboardCache, dashboardSession } from '../../../lib/dashboard-session';
+import { dashboardSession } from '../../../lib/dashboard-session';
 import { dashboardAccess, record } from '../../../lib/marketplace-dashboard';
 import { callRpc } from '../../../lib/website-session';
 import { uuidHint } from '../../../lib/website-rules';
 
 export async function GET() {
-  if (process.env.HOCALIST_PRIVATE_REVIEWS !== 'true') {
-    return NextResponse.json({ ok: false }, { status: 404, headers: dashboardCache });
-  }
   return dashboardSession(async (config, token) => {
     const access = await dashboardAccess(config, token);
     if (!access.ok) return access;

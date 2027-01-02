@@ -13,6 +13,7 @@ type Sheet = {
 type Reply = Partial<Sheet> & {
   test_mode: boolean; subscription?: Subscription | null; trial_available?: boolean;
   balance_minor?: number; credited?: boolean; state?: string;
+  benefits?: { plan: 'free' | Plan; middle: number; high: number; remaining: number; leads: number };
 };
 type PaymentStep = { sheet: Sheet; purpose: 'subscription' | 'invoice' | 'credits'; cardId?: string };
 type Card = { mount: (element: HTMLElement) => void; destroy: () => void; on: (name: 'ready', callback: () => void) => void };
@@ -66,6 +67,7 @@ const errors: Record<string, string> = {
 export default function DesktopSellerBilling({ mode }: { mode: BillingMode }) {
   const [details, setDetails] = useState<Reply | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
+  const [benefits, setBenefits] = useState<Reply['benefits']>();
   const [notice, setNotice] = useState('');
   const [plan, setPlan] = useState<Plan>('pro');
   const [amount, setAmount] = useState('20.00');
@@ -97,6 +99,7 @@ export default function DesktopSellerBilling({ mode }: { mode: BillingMode }) {
     const [subscription, wallet] = await Promise.all([call({action:'status'}), call({action:'wallet'})]);
     setDetails(subscription);
     setBalance(wallet.balance_minor ?? null);
+    setBenefits(wallet.benefits);
   }
 
   function key(action: string) {
@@ -303,9 +306,15 @@ export default function DesktopSellerBilling({ mode }: { mode: BillingMode }) {
       <section className="billing-card" id="desktop-credits">
         <h2>HocaCredits</h2>
         {mode === 'live' && <p>1 HC = $2. Your available balance excludes reserved credits.</p>}
-        <p>{balance === null ? 'Balance unavailable' : `${(balance / 100).toFixed(2)} HC available`}</p>
+        <p>{balance === null ? 'Balance unavailable' : `${(balance / 100).toLocaleString('en-US', {
+          minimumFractionDigits: 2, maximumFractionDigits: 6 })} HC available`}</p>
+        {benefits && <>
+          <p>{benefits.plan === 'free' ? 'Free' : planName[benefits.plan]} · {benefits.remaining} of {benefits.leads} complimentary leads left this month for requests up to $100.</p>
+          <p>For requests up to $400, save {benefits.middle}% on fees with a $20–$39.99 deposit or {benefits.high}% with $40 or more.</p>
+        </>}
         <form onSubmit={buyCredits}>
           <label>Top-up amount (USD) <input inputMode="decimal" value={amount} disabled={busy || !!step || !!pendingCredit} onChange={event => setAmount(event.target.value)} required /></label>
+          {mode === 'live' && cents(amount) !== null && <p>You’ll receive {Number(cents(amount)) / 200} HC.</p>}
           <button className="button primary" type="submit" disabled={busy || !!step || !!pendingCredit}>Add HocaCredits</button>
         </form>
         {pendingCredit && <button className="button secondary" type="button" disabled={busy} onClick={checkCredits}>Check payment and refresh balance</button>}

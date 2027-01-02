@@ -1,0 +1,198 @@
+.illustrated-site:has(.mobile-access) {
+  background: #fdf9f6;
+}
+.illustrated-site:has(.mobile-access) .site-header {
+  background: #fdf9f6 !important;
+  border: 0;
+  padding: 14px 5% 0;
+}
+.illustrated-site:has(.mobile-access) .brand-wordmark {
+  width: clamp(105px, 29vw, 140px);
+  height: auto;
+}
+.illustrated-site:has(.mobile-access) .mobile-menu-button {
+  color: #080b39;
+  border-color: currentColor !important;
+  width: 44px;
+  height: 44px;
+}
+.mobile-access.dashboard-welcome {
+  width: min(92%, 450px);
+  min-height: calc(100svh - 72px);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  padding: 0 1% 20px;
+  color: #080b39;
+  container-type: inline-size;
+  overflow: visible;
+}
+.mobile-access .dashboard-sign-in {
+  overflow: visible;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+.illustrated-site .mobile-access h1 {
+  margin: 7.5cqw 0 0;
+  font-size: clamp(31px, 10.7cqw, 46px);
+  font-weight: 900;
+  letter-spacing: -.055em;
+  line-height: 1.12;
+}
+.mobile-access h1 em {
+  display: inline-block;
+  font: italic 1.1em Georgia, serif;
+  letter-spacing: -.045em;
+  color: #1717d5;
+}
+.illustrated-site .mobile-access .access-signup {
+  font-size: clamp(28px, 9.6cqw, 42px);
+}
+.access-card .access-row:has(label:only-child) {
+  margin: 18px 0 7px;
+}
+.access-confirm {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: #51536a;
+  text-align: center;
+  line-height: 1.45;
+}
+.mobile-access h1 em::after {
+  content: "";
+  display: block;
+  border-top: 3px solid;
+  height: 5px;
+  border-radius: 50%;
+  transform: rotate(-3deg);
+}
+.mobile-access .access-intro {
+  margin: 0 0 7cqw;
+  font-size: clamp(16px, 4.8cqw, 21px);
+  font-weight: 500;
+}
+.mobile-access :is(.access-card, .dashboard-account-access) {
+  background: white;
+  border: 1px solid #dedce8;
+  border-radius: 16px;
+  box-shadow: 0 6px 22px #2118420b;
+  padding: 7.5cqw 4.5% 6cqw;
+  margin: 0;
+}
+.mobile-access .dashboard-account-access {
+  margin-top: 7.5cqw;
+}
+.mobile-access .access-card .button {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 6px;
+  gap: 12px;
+  font-size: clamp(15px, 4.5cqw, 20px);
+  font-weight: 800;
+}
+.mobile-access .access-card .secondary {
+  border: 1.5px solid #c8c6d4 !important;
+  border-radius: 16px;
+  gap: 4cqw;
+}
+.mobile-access .access-card .secondary img {
+  transform: scale(1.5);
+}
+.access-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #6d6b7c;
+  font-size: 14px;
+  margin: 4cqw 0 4.5cqw;
+}
+.access-divider::before, .access-divider::after {
+  content: "";
+  height: 1px;
+  background: #dedce8;
+  flex: 1;
+}
+.mobile-access .dashboard-sign-in form {
+  margin: 0;
+  gap: 0;
+}
+.mobile-access .dashboard-account-access form {
+  gap: 16px;
+}
+.access-card label {
+  font-size: clamp(16px, 4.5cqw, 20px);
+  font-weight: 800;
+}
+.access-row, .access-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.access-field {
+  background: #f6f6f6;
+  border: 1px solid #d6d4df;
+  border-radius: 9px;
+  padding: 0 12px;
+  margin: 7px 0 0;
+}
+.access-row + .access-field { margin-top: 0; }
+.access-field:focus-within { border-color: #1717d5; }
+.illustrated-site .access-field input {
+  background: transparent !important;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  font-size: 16px;
+  outline: none;
+}
+.access-field svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.mobile-access button:not(.button) {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  color: #1717d5;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mobile-access .access-field button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  margin-right: -12px;
+  color: inherit;
+}
+.mobile-access .access-card .primary {
+  margin-top: 5.5cqw;
+  font-size: clamp(18px, 5cqw, 22px);
+}
+.access-card .primary span { font-size: 1.4em; font-weight: 400; }
+.access-create {
+  text-align: center;
+  margin: 3cqw 0 0;
+  font-size: clamp(15px, 4.2cqw, 19px);
+  font-weight: 550;
+}
+.mobile-access .access-create button {
+  font-size: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.mobile-access [role="alert"] { color: #a52932; }
+@media (max-width: 345px) {
+  .access-field { gap: 6px; padding-inline: 10px; }
+  .mobile-access .access-card { padding-inline: 4%; }
+}

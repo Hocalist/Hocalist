@@ -91,9 +91,10 @@ export function useDashboardNotifications(enabled: boolean) {
   return { page, combined, hasMore: Boolean(older ? older.next : page?.next), unavailable, busy, error, more, update, refresh, clear };
 }
 
-export function NotificationList({ notices, recent, onOpen }: {
+export function NotificationList({ notices, recent, onOpen, onAll }: {
   notices: ReturnType<typeof useDashboardNotifications>;
   recent?: boolean;
+  onAll?: () => void;
   onOpen: (destination: NotificationDestination) => void;
 }) {
   const { page, combined, hasMore, unavailable, busy, error, more, update, refresh } = notices;
@@ -103,7 +104,7 @@ export function NotificationList({ notices, recent, onOpen }: {
     if (destination) onOpen(destination);
   }
   return <section className={recent ? 'dashboard-recent' : 'dashboard-inbox'} aria-label={recent ? 'Recent activity' : 'Notification inbox'}>
-    {recent ? <h3>Recent activity</h3> : <div className="dashboard-row-actions">
+    {recent ? <header><h3>Recent activity</h3>{onAll && <button className="buyer-link" onClick={onAll}>View all</button>}</header> : <div className="dashboard-row-actions">
       <button type="button" className="button secondary" onClick={refresh} disabled={busy}>Refresh</button>
       {!!page?.unread && <button type="button" className="button secondary" onClick={() => void update('all')} disabled={busy}>Mark all as read</button>}
     </div>}
@@ -116,9 +117,10 @@ export function NotificationList({ notices, recent, onOpen }: {
         const content = <>
           <span className="dashboard-activity-icon"><DashboardIcon name={item.target?.kind === 'meeting' ? 'meeting' :
             item.target?.kind === 'offer' ? 'offers' : 'chats'} /></span>
-          <span className="dashboard-activity-copy"><strong>{item.title}</strong>{item.body && <small>{item.body}</small>}</span>
-          <span className="dashboard-activity-time">{item.created && <time dateTime={item.created}>{activityTime(item.created)}</time>}
-            {item.target && <DashboardIcon name="arrow" />}</span>
+          <span className="dashboard-activity-copy"><strong>{item.title}</strong>
+            {item.created && <time dateTime={item.created}>{activityTime(item.created)}</time>}
+          </span>
+          {item.target && <DashboardIcon name="arrow" />}
         </>;
         return <li key={item.id}>{item.target ? <button type="button" disabled={busy} onClick={() => void open(item)}>{content}</button> :
           <div>{content}</div>}</li>;

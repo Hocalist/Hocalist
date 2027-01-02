@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Script from 'next/script';
+import WebsiteAnalytics from './WebsiteAnalytics';
 import './globals.css';
 import './illustrated-site.css';
 import './approved-home.css';
@@ -42,32 +42,7 @@ export default function RootLayout({
       <body>
         <ScrollReveal />
         {children}
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-Q8XK3M608D"
-          strategy="afterInteractive"
-        />
-        <Script id="hocalist-google-analytics" strategy="afterInteractive">
-          {`
-            if (['hocalist.com', 'www.hocalist.com'].includes(window.location.hostname)) {
-              window.dataLayer = window.dataLayer || [];
-              function gtag() { window.dataLayer.push(arguments); }
-              gtag('js', new Date());
-              gtag('config', 'G-Q8XK3M608D', {
-                allow_google_signals: false,
-                allow_ad_personalization_signals: false
-              });
-              document.addEventListener('click', (event) => {
-                const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-                if (!(link instanceof HTMLAnchorElement)) return;
-
-                const destination = new URL(link.href);
-                if (destination.origin !== window.location.origin || destination.pathname !== '/download/android') return;
-
-                gtag('event', 'app_download_click', { platform: 'android' });
-              }, { capture: true });
-            }
-          `}
-        </Script>
+        <WebsiteAnalytics />
       </body>
     </html>
   );

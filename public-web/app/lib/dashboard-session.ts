@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { firstLoginAgreement } from './first-login';
 import { NextResponse } from 'next/server';
 import { refreshCookieOptions, sessionCookieOptions } from './website-rules';
 import { REFRESH_COOKIE, SESSION_COOKIE, siteConfig, withSessionRefresh, type SiteConfig } from './website-session';
@@ -7,6 +8,18 @@ type Outcome = { ok: true } | { ok: false; status: number };
 export const dashboardCache = { 'Cache-Control': 'private, no-store' };
 
 export async function dashboardSession<T extends Outcome>(
+  run: (config: SiteConfig, token: string) => Promise<T>,
+) {
+  return sessionBeforeAgreement(async (config, token) => {
+    const receipt = await firstLoginAgreement(config, token, false);
+    if (!receipt.ok) return receipt;
+    if (!receipt.accepted) return { ok: false as const, status: 428 };
+    return run(config, token);
+  });
+}
+
+// Only the agreement endpoints and mobile session bootstrap need access before acceptance.
+export async function sessionBeforeAgreement<T extends Outcome>(
   run: (config: SiteConfig, token: string) => Promise<T>,
 ) {
   const config = siteConfig();

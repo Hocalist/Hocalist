@@ -1,0 +1,44 @@
+.payment-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 14px 0; }
+.payment-actions .button { width: 100%; min-height: 46px; text-align: center; }
+.payment-list { max-height: 260px; overflow-y: auto; }
+.payment-editor, .invoice-panel { display: grid; gap: 12px; }
+.payment-editor label, .payment-dialog label, .invoice-panel label { display: grid; gap: 6px; min-width: 0; }
+.payment-provider { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; }
+.payment-provider small { display: block; overflow-wrap: anywhere; }
+.payment-url { display: flex; align-items: center; position: relative; }
+.payment-url input { width: 100%; padding-right: 46px !important; }
+.payment-url button { position: absolute; right: 0; background: transparent; border: 0; color: #17128f; width: 44px; height: 44px; font-size: 20px; }
+.payment-dialog { width: min(440px, 92vw); border-radius: 22px; border: 0; padding: 24px; color: #101533; }
+.payment-dialog::backdrop { background: #0b112b88; }
+.payment-dialog h3 { font-size: 1.2rem; margin: 0 0 12px; }
+.payment-dialog p { margin: 0 0 14px; line-height: 1.5; }
+.payment-dialog label { font-weight: 600; }
+.payment-dialog .dashboard-close { color: #2015bb; }
+.payment-links { margin: 14px 16px; }
+.payment-links .payment-actions .button { padding: 10px; }
+.payment-links .payment-provider > :first-child { min-width: 0; }
+.payment-links .payment-provider .dashboard-close { color: #2015bb; }
+.dashboard-integrated .invoice-panel .dashboard-close { color: #2015bb; }
+.payment-dialog input, .payment-editor input, .invoice-panel select { padding: 12px; border-radius: 10px; border: 1px solid #cccde3; min-width: 0; max-width: 100%; }
+.invoice-panel { margin: 10px; }
+.invoice-panel p, .invoice-panel h3 { margin: 0; }
+.payment-dialog .dashboard-close { border: 0; background: transparent; cursor: pointer; font-weight: 700; padding: 10px; }
+.payment-dialog .payment-actions .button { padding-inline: 8px; }
+.payment-dialog:focus { outline: 0; }
+.feature-card button.text-link { background: transparent; border: 0; padding: 0; cursor: pointer; color: #2015bb; }
+.review-star { min-width: 42px; min-height: 44px; border: 0; background: transparent; color: #301dc5; font-size: 26px; cursor: pointer; }
+.dashboard-confirm fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dashboard-confirm summary { cursor: pointer; color: #301dc5; font-weight: 650; padding: 10px 0; }
+.dashboard-confirm input:not([type=checkbox]) { max-width: 100%; }
+.dashboard-confirm .button { margin: 4px 6px 4px 0; }
+.dashboard-confirm article { overflow-wrap: anywhere; }
+.buyer-store .store-photos {display:flex;overflow:auto;scroll-snap-type:x mandatory;gap:8px}
+.buyer-store .store-photos img {scroll-snap-align:start;max-height:320px;object-fit:contain;flex:none;width:100%}
+.buyer-store .store-item,.buyer-store .listing-head {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.buyer-store .store-details {display:flex;align-items:center;flex:1;min-width:0;gap:12px;background:transparent;color:inherit;border:0;text-align:left;font:inherit;overflow-wrap:anywhere;cursor:pointer}
+.buyer-store .store-details img {width:75px;height:75px;object-fit:cover;border-radius:12px}
+.buyer-store .store-details strong {display:block}
+.buyer-store .listing-head button {font-size:26px}
+.buyer-store button {cursor:pointer}
+.buyer-store .text-link {color:#301dc5;border:0;background:transparent;font-weight:600;padding:10px}
+.buyer-store .dashboard-row-actions {display:flex;flex-wrap:wrap;gap:8px}
