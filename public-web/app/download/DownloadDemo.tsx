@@ -21,6 +21,7 @@ export function DownloadDemo({ android, ios, apk }: DownloadDemoProps) {
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; start: number; limit: number } | null>(null);
   const [distance, setDistance] = useState(0);
+  const [pulsing, setPulsing] = useState(false);
   const [requested, setRequested] = useState(false);
 
   function startDrag(event: PointerEvent<HTMLButtonElement>) {
@@ -29,13 +30,16 @@ export function DownloadDemo({ android, ios, apk }: DownloadDemoProps) {
     if (limit <= 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { id: event.pointerId, start: event.clientY, limit };
+    setPulsing(false);
     setRequested(false);
   }
 
   function moveDrag(event: PointerEvent<HTMLButtonElement>) {
     const active = drag.current;
     if (!active || active.id !== event.pointerId) return;
-    setDistance(Math.min(active.limit, Math.max(0, event.clientY - active.start)));
+    const offset = Math.min(active.limit, Math.max(0, event.clientY - active.start));
+    setDistance(offset);
+    if (offset >= active.limit - 3) setPulsing(true);
   }
 
   function resetDrag(event: PointerEvent<HTMLButtonElement>) {
@@ -48,11 +52,13 @@ export function DownloadDemo({ android, ios, apk }: DownloadDemoProps) {
     const active = drag.current;
     if (!active || active.id !== event.pointerId) return;
     resetDrag(event);
-    if (event.clientY - active.start >= active.limit - 3) androidLink.current?.click();
+    if (event.clientY - active.start >= active.limit - 3) {
+      setPulsing(true);
+      androidLink.current?.click();
+    }
   }
 
   const progress = drag.current ? distance / drag.current.limit : 0;
-  const dragLabel = progress >= .85 ? 'Soo Close!' : progress >= .5 ? 'Almost There' : 'Drag down\nto download';
   const step = progress < .2 ? -1 : progress < .47 ? 0 : progress < .74 ? 1 : 2;
   const motion = {
     '--drag-y': distance + 'px',
@@ -76,8 +82,8 @@ export function DownloadDemo({ android, ios, apk }: DownloadDemoProps) {
           </div>
         </div>
         {android && <div className="drag-area">
-          <span className="drag-label" id="drag-label">{dragLabel}</span>
-          <div ref={track} className="drag-track">
+          <span className="drag-label" id="drag-label">Drag down<br />to download</span>
+          <div ref={track} className={pulsing ? 'drag-track pulsing' : 'drag-track'}>
             <span className="drag-target" aria-hidden="true"><span className="download-icon" /></span>
             <button type="button" className={drag.current ? 'drag-handle dragging' : 'drag-handle'}
               aria-label="Download for Android" aria-describedby="drag-label"
