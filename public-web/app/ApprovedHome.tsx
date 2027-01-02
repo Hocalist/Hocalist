@@ -36,6 +36,7 @@ export default function ApprovedHome() {
       <a href="#" aria-label="Hocalist home"><img className="logo" src="/brand/hocalist-concept-wordmark.png" alt="Hocalist Reverse Marketplace"/></a>
       <nav aria-label="Primary navigation">
         <a href="/how-it-works">How it works</a>
+        <a href="/local-buyers">Find Local Buyers</a>
         <a href="/blog">Blog</a>
         <a href="#discover">What can I find?</a>
         <a href="#sellers">For sellers</a>
@@ -48,6 +49,7 @@ export default function ApprovedHome() {
     </header>
     <div id="home-mobile-navigation" className={menuOpen ? "nav-menu open" : "nav-menu"} onClick={() => setMenuOpen(false)}>
       <a href="/how-it-works">How it works</a>
+      <a href="/local-buyers">Find Local Buyers</a>
       <a href="/blog">Blog</a>
       <a href="#discover">What can I find?</a>
       <a href="#sellers">For sellers</a>

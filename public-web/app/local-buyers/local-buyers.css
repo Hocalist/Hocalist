@@ -1,0 +1,123 @@
+@font-face {
+  font-family: Archivo;
+  src: url('/dashboard/mobile/assets/assets/fonts/archivo/Archivo-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+body:has(#local-buyers) { background: #fdf9f6; }
+body:has(#local-buyers dialog[open]) { overflow: hidden; }
+#local-buyers {
+  --ink: #080b39;
+  --blue: #1717e5;
+  --paper: #fdf9f6;
+  --lav: #eeeaf9;
+  --shadow: 0 4px 18px #27142f12, 0 1px 3px #27142f0b;
+  color: var(--ink);
+  font: 16px/1.4 Archivo, Arial, sans-serif;
+  width: min(100%, 740px);
+  padding: 0 clamp(16px, 5vw, 32px) 40px;
+  margin: auto;
+}
+#local-buyers * { box-sizing: border-box; }
+#local-buyers button, #local-buyers select, #local-buyers a {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+#local-buyers button, #local-buyers select { background: transparent; border: 0; }
+#local-buyers :focus-visible { outline: 3px solid #0667cf; outline-offset: 3px; }
+#local-buyers .buyer-header, #local-buyers .buyer-controls, #local-buyers .buyer-heading,
+#local-buyers .request-meta, #local-buyers .request-body, #local-buyers .request-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#local-buyers .buyer-header { position: sticky; z-index: 2; top: 0; background: var(--paper); padding: 16px 0; }
+#local-buyers .buyer-header > a:first-child { margin-right: auto; }
+#local-buyers .buyer-header img { display: block; width: clamp(105px, 33vw, 156px); }
+#local-buyers .mobile-menu { display: block; position: static; }
+#local-buyers .mobile-menu-button, #local-buyers .buyer-login {
+  min-height: 46px;
+  border: 1.5px solid var(--ink);
+  border-radius: 100px;
+  display: grid;
+  place-content: center;
+  font-weight: 800;
+}
+#local-buyers .mobile-menu-button { width: 46px; }
+#local-buyers .mobile-menu-panel { right: 0; width: min(100%, 360px); max-height: 75dvh; overflow: auto; }
+#local-buyers .buyer-login { padding: 0 18px; }
+#local-buyers h1 { font-size: clamp(32px, 8vw, 48px); font-weight: 900; line-height: 1.15; letter-spacing: -.045em; margin: 15px 0; }
+#local-buyers h1 em { font: italic 1.18em Georgia, serif; color: var(--blue); position: relative; }
+#local-buyers h1 em::after {
+  content: '';
+  position: absolute;
+  inset: 95% 0 auto;
+  height: 6px;
+  border-top: 3px solid var(--blue);
+  border-radius: 50%;
+  transform: rotate(-2deg);
+}
+#local-buyers .buyer-intro { font-size: clamp(16px, 4.5vw, 20px); margin: 20px 0; }
+#local-buyers .buyer-controls > *, #local-buyers dialog select {
+  background: white;
+  border: 1px solid #dedce8;
+  border-radius: 16px;
+  padding: 10px 14px;
+  font-weight: 700;
+  min-height: 48px;
+}
+#local-buyers .buyer-controls select { flex: 1; min-width: 0; }
+#local-buyers .buyer-controls button { display: flex; align-items: center; gap: 8px; }
+#local-buyers .buyer-controls button[aria-pressed=true] { color: var(--blue); background: var(--lav); border-color: var(--blue); }
+#local-buyers .buyer-heading { margin: 20px 0 10px; }
+#local-buyers h2 { font-size: clamp(17px, 5vw, 22px); letter-spacing: -.035em; margin: 0; font-weight: 850; }
+#local-buyers .buyer-heading select { color: var(--blue); font-size: clamp(13px, 4vw, 17px); font-weight: 750; min-height: 44px; }
+#local-buyers .buyer-feed { display: grid; gap: 16px; }
+#local-buyers .request-card, #local-buyers .feed-status {
+  display: block;
+  width: 100%;
+  border-radius: 20px;
+  padding: 16px 5%;
+  background: white;
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-align: left;
+  font-size: clamp(14px, 4vw, 18px);
+  min-width: 0;
+}
+#local-buyers .feed-status { text-align: center; margin: 0; padding-block: 28px; }
+#local-buyers .request-card:hover { background: white; color: var(--ink); }
+#local-buyers .request-card:active { transform: scale(.99); }
+#local-buyers .request-meta { padding-bottom: 10px; border-bottom: 1px solid #ebe8f1; justify-content: flex-start; }
+#local-buyers .buyer-avatar, #local-buyers .request-art { display: grid; place-items: center; background: var(--lav); color: var(--blue); font-weight: 800; }
+#local-buyers .buyer-avatar { flex: 0 0 40px; height: 40px; border-radius: 50%; }
+#local-buyers time { margin-left: auto; font-size: .9em; color: #57556b; white-space: nowrap; }
+#local-buyers .request-body { margin-top: 14px; gap: 4%; }
+#local-buyers .request-art { width: 22%; max-width: 105px; flex: none; aspect-ratio: 1; border-radius: 12px; overflow: hidden; font-size: 1.45em; }
+#local-buyers .request-art img { display: block; width: 90%; mix-blend-mode: multiply; }
+#local-buyers .request-copy { flex: 1; min-width: 0; }
+#local-buyers .request-title { font-weight: 850; font-size: 1.08em; letter-spacing: -.025em; overflow-wrap: anywhere; line-height: 1.25; margin-bottom: 5px; }
+#local-buyers .locked-budget, #local-buyers .view-request { color: var(--blue); font-weight: 800; }
+#local-buyers .locked-budget { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+#local-buyers .locked-budget svg { width: 1em; height: 1em; }
+#local-buyers .view-request { display: block; margin: 8px 0 0 26%; }
+#local-buyers dialog { width: min(90%, 440px); border: none; padding: 24px; border-radius: 24px; color: var(--ink); background: var(--paper); max-height: 88dvh; }
+#local-buyers dialog::backdrop { background: #080b3959; }
+#local-buyers .close { float: right; font-size: 24px; width: 44px; height: 44px; margin-top: -8px; }
+#local-buyers dialog h2 { margin: 4px 0 22px; }
+#local-buyers dialog select { display: block; width: 100%; margin-top: 8px; }
+#local-buyers .primary { display: block; width: 100%; text-align: center; padding: 14px; background: var(--blue); color: white; font-weight: 800; border-radius: 100px; margin: 18px 0 12px; }
+#local-buyers .clear { width: 100%; font-weight: 700; color: var(--blue); min-height: 44px; }
+#local-buyers .seller-invite { text-align: center; margin-top: 22px; }
+#local-buyers .seller-invite p { font-size: 15px; margin: 0; }
+@media (max-width: 360px) {
+  #local-buyers .buyer-controls > * { padding-inline: 9px; }
+  #local-buyers .buyer-heading select { max-width: 46%; }
+  #local-buyers .request-meta { gap: 6px; }
+  #local-buyers .buyer-avatar { flex-basis: 34px; height: 34px; }
+}

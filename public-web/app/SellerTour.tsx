@@ -214,7 +214,8 @@ export default function SellerTour() {
     <h2 id="seller-menu-title">Seller menu</h2>
     <nav aria-label="Seller sections">
       <button type="button" id="seller-home">← Back to home</button>
-      <button type="button" data-section="seller-requests">Find buyers</button>
+      <a href="/local-buyers">Find Local Buyers</a>
+      <button type="button" data-section="seller-requests">Sample requests</button>
       <button type="button" data-section="seller-growth">Fees and benefits</button>
       <button type="button" data-section="store-demo">My store</button>
       <button type="button" data-section="payment-demo">Online payments</button>

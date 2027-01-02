@@ -272,7 +272,7 @@ export default function MobileHome() {
     <h2 id="dialog-title">Hocalist</h2>
     <nav className="menu-items" aria-label="Primary navigation">
       <a href="/how-it-works">How it works</a>
-      <a href="#local">Find local sellers</a>
+      <a href="/local-buyers">Find Local Buyers</a>
       <a href="#buyer-story">What can I find?</a>
       <a href="#join" data-sellers="">For sellers</a>
       <a href="/pricing">Seller plans</a>
