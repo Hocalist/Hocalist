@@ -148,6 +148,7 @@ body:has(.market-menu[open]) { overflow: hidden; }
     font-weight: 700;
     font-size: 15px;
   }
-  .market-header nav.market-desktop { margin-right: auto; }
-  .market-header .market-desktop a:hover, .market-header a.market-desktop:hover { color: #1717d5; }
+  .market-header .market-brand { margin-right: 0; }
+  .market-header nav.market-desktop { margin-left: auto; }
+  .market-header .market-desktop a:hover { color: #1717d5; }
 }

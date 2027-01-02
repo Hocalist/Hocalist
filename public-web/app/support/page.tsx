@@ -16,7 +16,7 @@ export default function SupportPage() {
       <main className="support-page">
         <section className="support-hero">
           <div className="support-hero-copy support-hero-full">
-            <h1>Help &amp; support</h1>
+            <h1>Contact us</h1>
             <p>Choose a topic to open a draft in your email app. Add your message, then send it to Hocalist.</p>
           </div>
         </section>

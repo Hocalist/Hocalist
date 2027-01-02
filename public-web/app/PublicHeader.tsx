@@ -18,7 +18,6 @@ export function PublicHeader({ view = 'site', loginHref = '/dashboard' }: Header
       <a className="market-brand" href="/" aria-label="Hocalist home">
         <img src="/mobile-home/hero.webp" alt="Hocalist Reverse Marketplace" />
       </a>
-      <nav className="market-desktop" aria-label="Primary navigation">{links}</nav>
       <button type="button" className="market-toggle" aria-label="Menu"
         aria-haspopup="dialog" aria-controls={menuId} aria-expanded={open}
         onClick={() => {
@@ -26,7 +25,11 @@ export function PublicHeader({ view = 'site', loginHref = '/dashboard' }: Header
           setOpen(true);
         }} />
       <a className="market-login" href={loginHref}>Log in</a>
-      <a className="market-desktop" href="/about">About us</a>
+      <nav className="market-desktop" aria-label="Primary navigation">
+        {links}
+        <a href="/about">About us</a>
+        <a href="/support">Contact us</a>
+      </nav>
       <dialog ref={menu} id={menuId} className="market-menu" aria-labelledby={menuId + '-title'}
         onClose={() => setOpen(false)}
         onClick={event => {
@@ -40,9 +43,10 @@ export function PublicHeader({ view = 'site', loginHref = '/dashboard' }: Header
           <nav aria-label="Primary navigation" onClickCapture={event => {
             if (event.target instanceof HTMLAnchorElement) menu.current?.close();
           }}>
-            {links}
             <a href={loginHref}>Log in / Sign up</a>
+            {links}
             <a href="/about">About us</a>
+            <a href="/support">Contact us</a>
           </nav>
         </div>
       </dialog>
