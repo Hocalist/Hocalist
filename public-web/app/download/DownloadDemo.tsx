@@ -52,6 +52,7 @@ export function DownloadDemo({ android, ios, apk }: DownloadDemoProps) {
   }
 
   const progress = drag.current ? distance / drag.current.limit : 0;
+  const dragLabel = progress >= .85 ? 'Soo Close!' : progress >= .5 ? 'Almost There' : 'Drag down\nto download';
   const step = progress < .2 ? -1 : progress < .47 ? 0 : progress < .74 ? 1 : 2;
   const motion = {
     '--drag-y': distance + 'px',
@@ -75,7 +76,7 @@ export function DownloadDemo({ android, ios, apk }: DownloadDemoProps) {
           </div>
         </div>
         {android && <div className="drag-area">
-          <span className="drag-label" id="drag-label">Drag down<br />to download</span>
+          <span className="drag-label" id="drag-label">{dragLabel}</span>
           <div ref={track} className="drag-track">
             <span className="drag-target" aria-hidden="true"><span className="download-icon" /></span>
             <button type="button" className={drag.current ? 'drag-handle dragging' : 'drag-handle'}
